@@ -1,10 +1,10 @@
 # API — Rust 백엔드 (`server/`)
 
-읽기 전용 콘텐츠 API. 서버는 시작할 때 `content/` 를 한 번 읽어 `content/schema.json` 과 계약 규칙으로 검증하고 메모리에 올린다. 요청 처리 중에는 파일 시스템을 읽지 않는다.
+콘텐츠 API + 단일 사용자 복습(FSRS) API. 서버는 시작할 때 `content/` 를 한 번 읽어 `content/schema.json` 과 계약 규칙으로 검증하고 메모리에 올린다. 요청 처리 중에는 콘텐츠 파일을 읽지 않는다. 복습 상태만 SQLite 파일(`STUDY_DB_PATH`)에 쓴다 (§4).
 
 - 근거: `docs/CONTRACT.md` §3·§3.1·§4, `content/schema.json`, `docs/GRADER.md`
 - 타입 이름과 필드는 CONTRACT §4 의 TypeScript 타입을 따른다. JSON 은 camelCase.
-- 범위: 콘텐츠 조회만 한다. 로그인, FSRS 복습, 답안 채점 호출은 아직 없다 (§5).
+- 범위: 콘텐츠 조회, FSRS 복습(§4). 로그인·계정은 없다: **혼자 쓰는 앱이라 사용자는 하나다** (주인 결정 2026-12-01). 답안 채점 호출은 아직 없다 (§5·§6).
 
 ## 1. 공통
 
@@ -12,7 +12,7 @@
 |---|---|
 | 기본 주소 | `http://127.0.0.1:8080` (컨테이너는 `0.0.0.0:8080`) |
 | 형식 | `application/json; charset=utf-8`. 모든 응답에 `X-Content-Type-Options: nosniff` |
-| 인증 | 없음. 공개 콘텐츠만 다룬다 |
+| 인증 | 없음. 단, `STUDY_API_TOKEN` 을 설정하면 **쓰기 요청**(`POST`)에 `Authorization: Bearer <token>` 이 필요하다 (§4.5) |
 | 정렬 | 카드는 `id` 오름차순. 응답이 실행마다 같다 |
 
 ### 1.1 오류 형식 (CONTRACT §4)
@@ -25,9 +25,14 @@
 |---|---|---|
 | 400 | `INVALID_ID` | 경로의 카드 id 가 `^[a-z0-9]+(-[a-z0-9]+)*$`(최대 80자)가 아님. `../` 같은 경로 문자는 여기서 걸린다 |
 | 400 | `INVALID_QUERY` | 모르는 쿼리 파라미터, 허용되지 않는 값, 없는 topic·source, `limit` 범위 밖 |
+| 400 | `INVALID_BODY` | 요청 본문이 JSON 이 아니거나, 필드가 빠졌거나 모르는 필드가 있거나, 값이 범위 밖 (`rating` 1–4) |
+| 401 | `UNAUTHORIZED` | `STUDY_API_TOKEN` 이 설정됐는데 쓰기 요청에 맞는 Bearer 토큰이 없다. `WWW-Authenticate: Bearer` 동반 |
 | 404 | `CARD_NOT_FOUND` | 형식은 맞지만 없는 카드 |
 | 404 | `NOT_FOUND` | 없는 경로 |
-| 405 | `METHOD_NOT_ALLOWED` | GET 외 메서드 |
+| 405 | `METHOD_NOT_ALLOWED` | 그 경로가 받지 않는 메서드 |
+| 413 | `PAYLOAD_TOO_LARGE` | 요청 본문이 1 KiB 초과 |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | 본문이 있는 요청의 `Content-Type` 이 `application/json` 이 아님 |
+| 500 | `STORAGE_ERROR` | DB 읽기·쓰기 실패. 원인은 서버 로그에만 남긴다 |
 
 `message` 는 요청의 무엇이 틀렸는지만 말한다. 파일 경로, 내부 상태, 스택은 넣지 않는다.
 
@@ -131,10 +136,123 @@
 | `HOST` | `127.0.0.1` | 바인드 주소. 컨테이너 이미지는 `0.0.0.0` |
 | `PORT` | `8080` | |
 | `RUST_LOG` | `info` | `tracing` 필터 (예: `info,tower_http=debug`) |
+| `STUDY_DB_PATH` | `data/study.db` | 복습 상태 SQLite 파일. 상위 디렉터리가 없으면 만든다. 컨테이너 이미지는 `/data/study.db` (볼륨) |
+| `STUDY_NEW_CARDS_PER_DAY` | `20` | 하루에 처음 보여 줄 새 카드 수 (0–1000). 큐 요청의 `newLimit` 이 이 요청만 덮어쓴다 |
+| `STUDY_UTC_OFFSET` | `+09:00` | "오늘"의 경계(자정)를 정하는 고정 UTC 오프셋 `±HH:MM`. 서머타임은 다루지 않는다 |
+| `STUDY_API_TOKEN` | (없음) | 설정하면 쓰기 요청에 Bearer 토큰 필수. 16자 이상. 비우면 꺼진다 (§4.5) |
 
-기본값은 레포 루트에서 실행한다고 가정한다 (`make -f mk/rust.mk server-run`). 시크릿은 없다.
+기본값은 레포 루트에서 실행한다고 가정한다 (`make -f mk/rust.mk server-run`). 시크릿은 `STUDY_API_TOKEN` 하나이고 로그·오류 메시지에 찍지 않는다.
 
-## 4. 채점 (GRADER.md)
+## 4. 복습 (FSRS)
+
+PLAN M3 완료 기준: 카드 10개를 평가하면 `ReviewCard.due` 가 FSRS 규칙대로 갱신된다. 단위 테스트는 `server/src/review/fsrs.rs`, HTTP 통합 테스트는 `server/tests/review.rs`.
+
+### 4.1 저장 (SQLite)
+
+- 파일 하나(`STUDY_DB_PATH`). 서버가 시작할 때 열고 `PRAGMA user_version` 으로 마이그레이션을 순서대로 적용한다. 실패하면 뜨지 않는다 (fail closed). WAL 모드
+- **DB 에는 사용자 상태만 둔다.** 카드 본문·메타데이터는 계속 `content/` 에서 읽고, DB 행은 카드 id 로만 참조한다. `content/` 에서 사라진 카드의 행은 남지만 큐·통계에서 빠진다
+- 단일 인스턴스 전제: 연결 하나를 뮤텍스로 감싸 쓴다. 서버를 2개 이상 띄우거나 네트워크 파일시스템(NFS)에 DB 를 두지 않는다 (SQLite 잠금이 보장되지 않는다)
+- SQL 은 전부 파라미터 바인딩(`?1`). 요청 값으로 SQL 문자열을 만들지 않는다
+
+| 테이블 | 행 | 열 |
+|---|---|---|
+| `review_card` | 카드당 1행 (처음 평가할 때 생김) | `card_id` PK, `state` 0 new·1 learning·2 review·3 relearning, `due`, `stability`, `difficulty`, `elapsed_days`, `scheduled_days`, `reps`, `lapses`, `last_review` |
+| `review_log` | 평가 1번당 1행 (지우지 않는다) | `id`, `card_id`, `rating` 1–4, `state_before`, `state_after`, `elapsed_days`, `scheduled_days`, `stability`, `difficulty`, `due`(평가 후), `reviewed_at`. 나중에 오답 모음은 `rating = 1` 행으로 만든다 |
+
+시각은 UTC 유닉스 밀리초 정수로 저장하고 API 에는 RFC 3339(`2026-12-01T03:00:00Z`)로 낸다. 평가 시각은 서버 시계다. 클라이언트가 보낸 시각은 받지 않는다.
+
+### 4.2 스케줄러
+
+[`rs-fsrs`](https://github.com/open-spaced-repetition/rs-fsrs) 1.2.1 (open-spaced-repetition 공식, MIT). FSRS-5, 가중치 19개 기본값, `request_retention` 0.9, 최대 간격 36500일, 단기 학습 단계 켬, fuzz 끔 (같은 입력 → 같은 일정. 테스트가 결정적이다).
+
+| 상태 | Again | Hard | Good | Easy |
+|---|---|---|---|---|
+| new | +1분, learning | +5분, learning | +10분, learning | FSRS 간격(일), review |
+| learning·relearning | +5분 | +10분 | FSRS 간격, review | FSRS 간격(Good+1일 이상), review |
+| review | relearning, lapses+1 | FSRS 간격 | FSRS 간격 | FSRS 간격 |
+
+### 4.3 "오늘"과 큐
+
+- 오늘 = `STUDY_UTC_OFFSET` 기준 자정부터 다음 자정까지
+- **복습할 카드(due)**: `review` 상태는 due 가 오늘 안이면(이미 지났거나 오늘 자정 전), `learning`·`relearning` 은 due 가 지금 이전이면. 학습 단계(분 단위)는 시간이 돼야 다시 나온다
+- **새 카드**: 상태 행이 없는 카드. 하루 한도 = `newLimit`(없으면 `STUDY_NEW_CARDS_PER_DAY`) − 오늘 처음 평가한 새 카드 수. id 오름차순
+- **draft 규칙**: 카드는 `/api/cards` 와 같은 범위(모든 status)를 쓴다. draft 는 숨기지 않고 `status` 로 내보내 UI 가 배지를 단다. draft 에서 빼는 것은 강의 생성 콘텐츠뿐이고 (CONTRACT §5) 복습 응답에는 그 필드가 없다
+- 개념·퀴즈 구분: 모든 항목에 `type` 이 있고, 쿼리 `type=concept|quiz|open|mcq` 로 거른다
+
+### `GET /api/review/queue`
+
+| 파라미터 | 값 | 의미 |
+|---|---|---|
+| `limit` | 1–200, 기본 20 | 돌려줄 항목 수 (due 먼저, 그다음 새 카드) |
+| `newLimit` | 0–1000 | 이 요청의 새 카드 하루 한도. 없으면 `STUDY_NEW_CARDS_PER_DAY` |
+| `type` | `concept` \| `quiz` \| `open` \| `mcq` | 카드 종류 |
+| `topic` | topic id | 하위 토픽 포함 |
+
+```json
+{
+  "items": [
+    { "questionId": "boost-algo-004", "type": "concept", "topicId": "algorithm", "status": "draft",
+      "state": "review", "due": "2026-11-30T23:10:00Z" },
+    { "questionId": "boost-algo-005", "type": "concept", "topicId": "algorithm", "status": "draft",
+      "state": "new", "due": null }
+  ],
+  "dueCount": 1, "newCount": 19, "laterToday": 2, "newLimit": 20, "day": "2026-12-01"
+}
+```
+
+정렬: due 항목은 `due` 오름차순(같으면 id), 새 카드는 id 오름차순. `dueCount`·`newCount` 는 `limit` 과 무관한 전체 개수다. `laterToday` = 오늘 안에 학습 단계가 끝나 다시 나올 카드 수.
+
+### `POST /api/review/{id}`
+
+본문 `{ "rating": 1 | 2 | 3 | 4 }` (Again·Hard·Good·Easy). `Content-Type: application/json`, 1 KiB 이하, 모르는 필드 거부. `STUDY_API_TOKEN` 이 있으면 Bearer 토큰 필수.
+
+```json
+{ "questionId": "boost-algo-004", "rating": 3, "state": "review", "nextDue": "2026-12-05T03:00:00Z",
+  "scheduledDays": 4, "stability": 3.17, "difficulty": 5.28, "reps": 2, "lapses": 0,
+  "lastReview": "2026-12-01T03:00:00Z" }
+```
+
+카드 상태 갱신과 로그 추가는 한 트랜잭션이다. 같은 평가를 두 번 보내면 두 번 반영된다 (멱등이 아니다. 단일 사용자라 UI 가 중복 클릭을 막는다).
+
+### `GET /api/review/{id}`
+
+카드 하나의 상태와 최근 평가 50개(최신순). 평가한 적이 없으면 `state: "new"` 이고 `due`·`stability`·`difficulty`·`lastReview` 가 `null` 이다.
+
+```json
+{ "questionId": "boost-algo-004", "type": "concept", "topicId": "algorithm", "state": "review",
+  "due": "2026-12-05T03:00:00Z", "stability": 3.17, "difficulty": 5.28, "scheduledDays": 4,
+  "reps": 2, "lapses": 0, "lastReview": "2026-12-01T03:00:00Z",
+  "logs": [ { "rating": 3, "stateBefore": "learning", "stateAfter": "review",
+              "reviewedAt": "2026-12-01T03:00:00Z", "scheduledDays": 4, "due": "2026-12-05T03:00:00Z" } ] }
+```
+
+### `GET /api/review/stats`
+
+```json
+{ "day": "2026-12-01", "utcOffset": "+09:00",
+  "reviewedToday": 12, "againToday": 3, "newToday": 5,
+  "dueNow": 4, "laterToday": 2, "newAvailable": 15, "newLimit": 20,
+  "byType": { "concept": { "reviewedToday": 10, "dueNow": 3 }, "quiz": { "reviewedToday": 2, "dueNow": 1 } },
+  "tracked": 40, "totalReviews": 133 }
+```
+
+`reviewedToday` 는 오늘 평가 횟수(같은 카드 여러 번 포함), `tracked` 는 한 번이라도 평가한 카드 수(현재 `content/` 에 있는 것만).
+
+### 4.4 web 연결
+
+web 은 `STUDY_API_URL` 이 있을 때만 이 API 로 복습한다. 브라우저는 Rust 서버를 직접 부르지 않는다: 평가는 Next Server Action 이 서버 쪽에서 `POST` 한다. 그래서 `STUDY_API_TOKEN` 은 web 서버 프로세스에만 있고 브라우저로 가지 않는다. 파일 모드(API 없음)에서 `/review` 는 저장하지 않는 데모이고 화면에 그렇게 적는다.
+
+### 4.5 보안 — 인증이 없다
+
+> **경고.** 이 서버에는 사용자·로그인이 없다. 서버 주소에 닿는 누구나 복습 기록을 읽고 바꿀 수 있다 (`STUDY_API_TOKEN` 이 있으면 쓰기만 막힌다. 읽기는 여전히 열려 있다). web 도 로그인이 없으므로 web 을 외부에 열면 방문자 누구나 평가를 제출할 수 있다.
+
+- 기본 바인딩은 `127.0.0.1`. compose 는 호스트 포트를 `127.0.0.1` 에만 연다. 컨테이너 안 `0.0.0.0` 은 compose·k8s 내부 네트워크용이다
+- 외부(인터넷·공유 네트워크)에 열려면: 앞단에 인증이 있는 리버스 프록시(예: Cloudflare Access, Tailscale, oauth2-proxy)를 두고, `STUDY_API_TOKEN` 을 설정한다. 서버 포트는 열지 않고 web 만 프록시 뒤에 둔다
+- `STUDY_API_TOKEN` 은 상수 시간 비교. 틀리거나 없으면 401 이고, 응답·로그에 토큰을 찍지 않는다
+- 입력 검증: 경로 id 는 §1.1 패턴 + `content/` 에 있는 카드만, 본문은 1 KiB·`rating` 1–4·모르는 필드 거부, 쿼리는 허용 목록
+- 속도 제한은 없다 (단일 사용자·로컬 바인딩 전제)
+
+## 5. 채점 (GRADER.md)
 
 `server/src/grader.rs` 에 **결정적 부분만** 순수 함수로 구현했다. HTTP 로는 아직 열지 않는다.
 
@@ -150,17 +268,16 @@
 
 TODO (GRADER.md §6 순서상 아직 아님):
 - 모델 호출 (Haiku → Sonnet 캐스케이드, 구조화 출력), 결과 캐시 `(questionId, rubricHash, answerHash)` (D6)
-- `POST /api/attempts` `{ questionId, answer }` → `GradeResult`. 로그인·답안 1~3000자·`open` 여부 검증, 실패 시 `GRADER_UNAVAILABLE`
+- `POST /api/attempts` `{ questionId, answer }` → `GradeResult`. 답안 1~3000자·`open` 여부 검증, 실패 시 `GRADER_UNAVAILABLE`
 - 꼬리질문 채점: GRADER.md 는 "같은 엔진에 `rubricKeywords`·`maxScore`" 라고만 한다. 항목 구조가 달라 결정 규칙이 아직 정의되지 않았다
 - `mcq` 채점 (`answerIndex` 비교). 지금 `mcq` 카드가 0개다
 
-## 5. 범위 밖 (CONTRACT §4 에 있지만 아직 구현하지 않음)
+## 6. 범위 밖 (CONTRACT §4 에 있지만 아직 구현하지 않음)
 
 | 엔드포인트 | 막는 것 |
 |---|---|
-| `GET /api/roles/:roleId/dashboard` | `dueCount`·`masteredRatio` 가 사용자 상태(DB·로그인)를 필요로 한다 |
-| `GET /api/review/queue`, `POST /api/review/:questionId` | FSRS·DB·인증 |
+| `GET /api/roles/:roleId/dashboard` | 강의 데이터가 서버에 없다. `dueCount` 는 이제 `GET /api/review/stats` 로 얻을 수 있다 |
 | `GET /api/lectures/:id` | `content/lectures/` 가 아직 없다 (AG 담당) |
-| `POST /api/attempts` | §4 |
+| `POST /api/attempts` | §5 |
 
 CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards/:id` 다. 응답은 `QuestionView` 의 상위 집합이라 UI 는 경로만 바꾸면 된다. 경로를 하나로 맞추는 일은 공용 파일인 CONTRACT 변경 PR 로 한다.

@@ -8,6 +8,7 @@ resources:
   - service.yaml
   - server-deployment.yaml
   - server-service.yaml
+  - server-pvc.yaml
 # 이름에 내용 해시가 붙어, 값이 바뀌면 파드가 자동으로 교체된다.
 configMapGenerator:
   - name: study-platform-web
@@ -23,3 +24,6 @@ configMapGenerator:
       - PORT=8080
       - STUDY_CONTENT_DIR=/app/content
       - STUDY_MANIFEST_PATH=/app/pipeline/manifests/videos.json
+      - STUDY_DB_PATH=/data/study.db
+      - STUDY_NEW_CARDS_PER_DAY=20
+      - STUDY_UTC_OFFSET=+09:00

@@ -1,4 +1,5 @@
-# Rust 읽기 전용 콘텐츠 API (server/, docs/API.md). web 이 Service study-platform-server 로 부른다.
+# Rust 콘텐츠 API + 복습(FSRS) API (server/, docs/API.md). web 이 Service study-platform-server 로 부른다.
+# 단일 인스턴스 전제: SQLite 파일 하나(PVC)를 연결 하나로 쓴다. replicas 를 올리지 않는다 (docs/API.md §4.1).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,7 +7,11 @@ metadata:
   labels:
     app.kubernetes.io/name: study-platform-server
 spec:
+  # 1 고정. 2 이상이면 같은 SQLite 에 두 프로세스가 쓰고, RWO 볼륨은 다른 노드에 붙지 않는다.
   replicas: 1
+  # 새 파드가 뜨기 전에 옛 파드를 내린다 (RollingUpdate 는 RWO 볼륨을 두 파드가 동시에 잡으려 한다).
+  strategy:
+    type: Recreate
   revisionHistoryLimit: 3
   selector:
     matchLabels:
@@ -23,6 +28,9 @@ spec:
         # distroless :nonroot 의 사용자
         runAsUser: 65532
         runAsGroup: 65532
+        # PVC 루트를 이 그룹으로 쓰기 가능하게 만든다.
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -34,6 +42,10 @@ spec:
           envFrom:
             - configMapRef:
                 name: study-platform-server
+            # STUDY_API_TOKEN (선택). 없으면 쓰기 인증이 꺼진다. k8s/secret.yaml.example
+            - secretRef:
+                name: study-platform-server
+                optional: true
           resources:
             requests:
               cpu: 20m
@@ -54,7 +66,7 @@ spec:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
-          # /api/health 는 메모리 스냅샷만 본다(외부 의존 없음). 그래서 liveness 에 써도 연쇄 재시작이 없다.
+          # /api/health 는 메모리 스냅샷만 본다(DB 도 보지 않는다). 그래서 liveness 에 써도 연쇄 재시작이 없다.
           livenessProbe:
             httpGet:
               path: /api/health
@@ -68,3 +80,11 @@ spec:
               drop: [ALL]
           # 콘텐츠는 이미지에 구운 /app/content 를 쓴다 (읽기 전용 루트라 쓰기 불가).
           # restricted 네임스페이스는 hostPath 를 막으므로 레포를 마운트하지 않는다. 바꾸려면 이미지를 다시 빌드한다.
+          # 쓰는 곳은 /data(PVC) 하나다.
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: study-platform-data

@@ -61,7 +61,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 
 ## 4. 앱 API 타입
 
-정본 구현은 Rust 서버 `server/` 이고 엔드포인트·필드는 `docs/API.md` 가 자세히 적는다 (PR #7). 문항 경로는 **`GET /api/cards/{id}`·`GET /api/cards`** 로 통일한다 (예전 `/api/questions/:id` 는 쓰지 않는다). 서버에 아직 없는 엔드포인트(대시보드·강의·복습·채점, API.md §5)는 아래 타입이 정본이다. UI 는 서버를 호출하기 전까지 `lib/content/load.ts`(서버 전용)가 같은 모양을 `content/` 에서 만들고, `tests/parity/` 가 실제 서버 응답과 필드 단위로 비교한다 (CI `web` 의 `parity` job).
+정본 구현은 Rust 서버 `server/` 이고 엔드포인트·필드는 `docs/API.md` 가 자세히 적는다 (PR #7). 문항 경로는 **`GET /api/cards/{id}`·`GET /api/cards`** 로 통일한다 (예전 `/api/questions/:id` 는 쓰지 않는다). 서버에 아직 없는 엔드포인트(대시보드·강의·채점, API.md §6)는 아래 타입이 정본이다. 복습은 서버에 구현됐고(API.md §4) 아래 타입은 그 응답의 요약이다. UI 는 서버를 호출하기 전까지 `lib/content/load.ts`(서버 전용)가 같은 모양을 `content/` 에서 만들고, `tests/parity/` 가 실제 서버 응답과 필드 단위로 비교한다 (CI `web` 의 `parity` job).
 
 ```ts
 type RoleId = "mle" | "rs" | "agent" | "ds";
@@ -79,7 +79,7 @@ type Topic = {
 // GET /api/roles/:roleId/dashboard   (서버 미구현. 숙련도 masteredRatio 는 사용자 상태 API 와 함께 정한다)
 type Dashboard = {
   role: { id: RoleId; name: string };
-  dueCount: number;                         // 오늘 복습할 카드 수 (비로그인 0)
+  dueCount: number;                         // 오늘 복습할 카드 수 (GET /api/review/stats 의 dueNow)
   topics: {                                 // 직무 가중치가 있는 하위 토픽, 가중치 내림차순
     id: string; name: string;
     weight: number;                         // 1–3. % 가 아니다
@@ -133,14 +133,24 @@ type GradeResult = {
   deductions: { desc: string; points: number }[];
   feedbackKo: string;
   modelAnswerKo?: string;
-  nextDue?: string;                         // ISO date, 로그인 시 FSRS 결과
+  nextDue?: string;                         // RFC 3339, FSRS 결과
 };
 
-// GET /api/review/queue?limit=20   (서버 미구현)
-type ReviewQueue = { items: { questionId: string; due: string; topicId: string }[] };  // due: ISO date
+// 복습 (FSRS, 단일 사용자 — 로그인 없음, 주인 결정 2026-12-01). 상세·오류·통계는 API.md §4
+type ReviewState = "new" | "learning" | "review" | "relearning";
 
-// POST /api/review/:questionId  body: { rating: 1 | 2 | 3 | 4 }   (FSRS Again/Hard/Good/Easy)
-type ReviewResult = { questionId: string; nextDue: string };
+// GET /api/review/queue?limit=20&newLimit&type&topic   due 먼저(due 오름차순), 그다음 새 카드(id 오름차순)
+type ReviewQueue = {
+  items: { questionId: string; type: "concept" | "open" | "mcq"; topicId: string; status: ContentStatus;
+           state: ReviewState; due: string | null }[];   // due: RFC 3339, 새 카드는 null
+  dueCount: number; newCount: number; laterToday: number; newLimit: number; day: string;
+};
+
+// POST /api/review/{questionId}  body: { rating: 1 | 2 | 3 | 4 }   (FSRS Again/Hard/Good/Easy)
+type ReviewResult = { questionId: string; rating: 1 | 2 | 3 | 4; state: ReviewState; nextDue: string;
+  scheduledDays: number; stability: number; difficulty: number; reps: number; lapses: number; lastReview: string };
+
+// GET /api/review/{questionId} → 상태 + logs(최근 50), GET /api/review/stats → 오늘 평가 수·남은 수 (API.md §4)
 
 type SlideStudyUnit = {
   slideId: string;
@@ -197,4 +207,5 @@ type LectureView = {
 - `status: draft` 강의 파일의 생성 콘텐츠(`summaryKo`, `syllabus`, `slideUnits`)는 학습자 화면에 보이지 않는다. 영상과 YouTube 챕터 이동만 남긴다. 검수를 통과한 `reviewed` 이상만 노출한다 (사용자 결정 2026-11-16). 가리는 곳은 데이터 로더다: draft 면 필드 자체를 빼서 HTML·RSC payload·JS 번들에 싣지 않는다. 개발 미리보기는 서버 전용 플래그 `STUDY_SHOW_DRAFT=1` 로만 켠다.
 - 강의 영상은 YouTube 임베드만 쓴다. 세그먼트를 클릭하면 `startSec` 로 이동한다.
 - 375px·1440px 에서 가로 스크롤이 없어야 한다.
-- 비로그인 사용자는 열람만 한다. 답안 제출·복습은 로그인 유도로 보낸다.
+- 로그인·계정이 없는 단일 사용자 앱이다 (주인 결정 2026-12-01). 복습은 API 모드(`STUDY_API_URL`)에서 로그인 없이 저장하고, 파일 모드에서는 저장하지 않는 데모라고 화면에 밝힌다. 문항 화면의 답안 제출은 채점 API 가 생길 때까지 데모 로그인 뒤에 둔다.
+- 복습 큐도 카드 draft 를 숨기지 않고 `검수 전 (draft)` 배지를 단다 (문항 화면과 같다). draft 에서 빼는 것은 위 강의 생성 콘텐츠뿐이다.

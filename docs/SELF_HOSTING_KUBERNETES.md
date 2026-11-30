@@ -6,27 +6,32 @@
 
 ```
 k8s/
-  base/                    web·server 각각 Deployment, Service, ConfigMap(생성)
+  base/                    web·server 각각 Deployment, Service, ConfigMap(생성), server PVC(복습 기록)
   overlays/local/          Namespace study-platform, 두 이미지 태그 local, imagePullPolicy: Never
   overlays/local-ingress/  local + Ingress (study.localhost)
   secret.yaml.example      Secret 자리. 실제 값은 k8s/secret.yaml (git 제외)
 ```
 
 - `pipeline` 은 배포하지 않는다. 결과가 git 작업 트리(`content/`)로 가야 하는 일회성 CLI 라서 compose 로 돌린다.
-- PVC 는 없다. 앱이 저장하는 데이터가 아직 없다.
+- PVC `study-platform-data` (1Gi, ReadWriteOnce) 하나. server 가 복습 기록 SQLite(`/data/study.db`)를 쓴다. 기본 StorageClass 를 쓰므로 kind·minikube·Rancher Desktop 의 local-path 로 바로 잡힌다. NFS 계열 StorageClass 는 SQLite 잠금을 보장하지 않으니 쓰지 않는다.
+- **server 는 replicas 1 고정, `strategy: Recreate`.** SQLite 파일 하나를 연결 하나로 쓰는 단일 인스턴스 전제다. RollingUpdate 는 새 파드가 RWO 볼륨을 옛 파드와 동시에 잡으려 해서 막힌다. 업데이트 동안 몇 초 API 가 끊긴다 (그동안 카드 페이지는 500).
+- `make k8s-delete-local` 은 PVC 를 지우지 않는다 (학습 기록 보존). 지우려면 직접 `kubectl -n study-platform delete pvc study-platform-data`.
+- **인증이 없다.** Ingress 로 외부에 열면 누구나 복습 기록을 바꿀 수 있다. 앞단 인증(oauth2-proxy 등) 없이 열지 않는다. Secret 으로 `STUDY_API_TOKEN` 을 넣으면 server 쓰기 API 가 Bearer 토큰을 요구한다 (`k8s/secret.yaml.example`, API.md §4.5).
 - web 은 카드·토픽·카드 상세를 server API 에서 요청 때 읽는다 (ConfigMap `STUDY_API_URL=http://study-platform-server`, 동작은 `SELF_HOSTING.md`). 시작 순서: web 파드의 initContainer `wait-for-api` 가 server `/api/health` 200 을 기다린 뒤 web 컨테이너를 띄운다. k8s 에는 compose `depends_on` 같은 순서가 없어서다. web readiness 는 `/`(정적) 라 server 가 나중에 죽어도 web 이 Service 에서 빠지지 않고, 카드 페이지만 500 이 된다.
 - server 콘텐츠는 이미지에 구운 `/app/content` 를 쓴다. 읽기 전용 루트 파일시스템이라 쓸 수 없다. compose 처럼 레포를 마운트하지 않는 이유: `restricted` 가 hostPath 를 막는다. 콘텐츠를 바꾸면 이미지를 다시 빌드한다.
 
 | | web | server |
 |---|---|---|
 | 포트 (컨테이너 → Service) | 3000 → 80 | 8080 → 80 |
-| 환경변수 (ConfigMap) | `PORT`, `HOSTNAME`, `STUDY_API_URL` | `HOST=0.0.0.0`, `PORT=8080`, `STUDY_CONTENT_DIR`, `STUDY_MANIFEST_PATH` |
+| 환경변수 (ConfigMap) | `PORT`, `HOSTNAME`, `STUDY_API_URL` | `HOST=0.0.0.0`, `PORT=8080`, `STUDY_CONTENT_DIR`, `STUDY_MANIFEST_PATH`, `STUDY_DB_PATH=/data/study.db`, `STUDY_NEW_CARDS_PER_DAY`, `STUDY_UTC_OFFSET` |
 | requests / limits | 50m·128Mi / 1·512Mi | 20m·32Mi / 500m·128Mi (실측 상주 메모리 약 7MiB) |
 | 시작 순서 | initContainer `wait-for-api` (같은 web 이미지의 busybox `wget`) | 먼저 |
 | startup·readiness | `/` | `/api/health` |
 | liveness | TCP | `/api/health` (메모리 스냅샷만 보므로 외부 장애로 재시작되지 않는다) |
 | UID | 1000 | 65532 (distroless `nonroot`) |
-| Secret | `study-platform-web` (선택) | 없음 (시크릿을 쓰지 않는다) |
+| Secret | `study-platform-web` (선택, `STUDY_API_TOKEN`) | `study-platform-server` (선택, `STUDY_API_TOKEN`) |
+| 볼륨 | `/tmp`, `.next/cache` (emptyDir) | `/data` ← PVC `study-platform-data` (fsGroup 65532) |
+| 레플리카·전략 | 1 | **1 고정**, `Recreate` |
 - 네임스페이스는 Pod Security `restricted` 를 강제한다. 파드는 비루트(UID 위 표), 읽기 전용 루트, capability 없음, 서비스 어카운트 토큰 없음으로 뜬다.
 
 ## 1. 이미지 빌드하고 클러스터에 넣기

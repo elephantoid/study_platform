@@ -64,3 +64,11 @@ coverage/
 # Playwright
 /playwright-report/
 /test-results/
+
+# 복습 기록 DB (SQLite). 개인 학습 기록이다. 레포에 커밋하지 않는다 (docs/API.md §4.1)
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
