@@ -28,8 +28,20 @@ fn real_store() -> Store {
     .unwrap()
 }
 
+/// Content routes do not touch the review DB; an in-memory one is enough.
+fn router(store: Store) -> axum::Router {
+    let review = study_server::review::Review::new(
+        study_server::review::Db::open_in_memory().unwrap(),
+        20,
+        chrono::FixedOffset::east_opt(9 * 3600).unwrap(),
+        None,
+        Arc::new(chrono::Utc::now),
+    );
+    study_server::api::router(Arc::new(store), Arc::new(review))
+}
+
 async fn get(store: Store, uri: &str) -> (StatusCode, Value) {
-    let res = study_server::api::router(Arc::new(store))
+    let res = router(store)
         .oneshot(Request::get(uri).body(Body::empty()).unwrap())
         .await
         .unwrap();

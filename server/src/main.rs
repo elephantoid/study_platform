@@ -6,6 +6,7 @@ use std::sync::Arc;
 use study_server::config::{Config, ConfigError};
 use study_server::content::{self, LoadError};
 use study_server::healthcheck;
+use study_server::review::{Db, DbError, Review};
 use tracing_subscriber::EnvFilter;
 
 #[derive(Debug, thiserror::Error)]
@@ -14,6 +15,8 @@ enum StartupError {
     Config(#[from] ConfigError),
     #[error("content is invalid; the server does not start on invalid content\n{0}")]
     Content(#[from] LoadError),
+    #[error("cannot open the review database {path}: {source}")]
+    Db { path: String, source: DbError },
     #[error("cannot listen on {addr}: {source}")]
     Bind {
         addr: String,
@@ -66,6 +69,33 @@ async fn run() -> Result<(), StartupError> {
         "content loaded"
     );
 
+    let db = Db::open(&cfg.db_path).map_err(|source| StartupError::Db {
+        path: cfg.db_path.display().to_string(),
+        source,
+    })?;
+    tracing::info!(
+        db = %cfg.db_path.display(),
+        schema_version = db.schema_version().unwrap_or(-1),
+        new_cards_per_day = cfg.new_cards_per_day,
+        utc_offset = %cfg.utc_offset,
+        write_auth = cfg.api_token.is_some(),
+        "review database ready"
+    );
+    if cfg.api_token.is_none() && !cfg.host.is_loopback() {
+        tracing::warn!(
+            host = %cfg.host,
+            "review writes are unauthenticated and the server listens beyond loopback; \
+             keep the port private or set STUDY_API_TOKEN (docs/API.md §4.5)"
+        );
+    }
+    let review = Review::new(
+        db,
+        cfg.new_cards_per_day,
+        cfg.utc_offset,
+        cfg.api_token.clone(),
+        Arc::new(chrono::Utc::now),
+    );
+
     let addr = std::net::SocketAddr::new(cfg.host, cfg.port);
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -74,14 +104,17 @@ async fn run() -> Result<(), StartupError> {
             source,
         })?;
     tracing::info!(%addr, "listening");
-    axum::serve(listener, study_server::api::router(Arc::new(store)))
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .map_err(StartupError::Serve)
+    axum::serve(
+        listener,
+        study_server::api::router(Arc::new(store), Arc::new(review)),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .map_err(StartupError::Serve)
 }
 
 /// Exit 0 when this container's server answers `GET /api/health` with 2xx, 1 otherwise.
-/// Reads only `HOST`/`PORT` and does not load content.
+/// Reads only the config (not content, not the database).
 fn healthcheck() -> ExitCode {
     let result = Config::from_env()
         .map_err(|e| e.to_string())

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, FromRef, Path, Query, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -17,6 +17,7 @@ use crate::content::model::{
     Attribution, Card, CardType, Difficulty, FollowUp, ReviewTarget, RoleId, Status,
 };
 use crate::error::ApiError;
+use crate::review::{Review, http as review_http};
 
 pub const DEFAULT_LIMIT: usize = 50;
 pub const MAX_LIMIT: usize = 200;
@@ -27,20 +28,42 @@ const QUERY_HELP: &str = "invalid query. Allowed: type=concept|quiz|open|mcq, to
 source=<id>, difficulty=basic|intermediate|advanced, role=mle|rs|agent|ds, \
 status=draft|reviewed|published, limit=1-200, offset>=0";
 
-pub fn router(store: Arc<Store>) -> Router {
+/// Shared by every route. Content handlers take `State<Arc<Store>>` (via [`FromRef`]).
+#[derive(Clone)]
+pub struct AppState {
+    pub store: Arc<Store>,
+    pub review: Arc<Review>,
+}
+
+impl FromRef<AppState> for Arc<Store> {
+    fn from_ref(s: &AppState) -> Self {
+        s.store.clone()
+    }
+}
+
+pub fn router(store: Arc<Store>, review: Arc<Review>) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/topics", get(topics))
         .route("/api/cards", get(list_cards))
         .route("/api/cards/{id}", get(get_card))
+        // Static segments win over `{id}` (no card can be named `queue`/`stats` and be
+        // reached here; docs/API.md §4).
+        .route("/api/review/queue", get(review_http::queue))
+        .route("/api/review/stats", get(review_http::stats))
+        .route(
+            "/api/review/{id}",
+            get(review_http::card_state).post(review_http::rate),
+        )
         .fallback(|| async { ApiError::RouteNotFound })
         .method_not_allowed_fallback(|| async { ApiError::MethodNotAllowed })
+        .layer(DefaultBodyLimit::max(review_http::MAX_BODY_BYTES))
         .layer(SetResponseHeaderLayer::overriding(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
         ))
         .layer(TraceLayer::new_for_http())
-        .with_state(store)
+        .with_state(AppState { store, review })
 }
 
 #[derive(Serialize)]
@@ -74,7 +97,7 @@ async fn topics(State(store): State<Arc<Store>>) -> Response {
 /// `type` filter. `quiz` = `open` + `mcq` (cards the learner answers and gets graded on).
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum TypeFilter {
+pub(crate) enum TypeFilter {
     Concept,
     Quiz,
     Open,
@@ -82,7 +105,7 @@ enum TypeFilter {
 }
 
 impl TypeFilter {
-    fn matches(self, t: CardType) -> bool {
+    pub(crate) fn matches(self, t: CardType) -> bool {
         match self {
             Self::Concept => t == CardType::Concept,
             Self::Quiz => t.is_quiz(),
@@ -146,7 +169,7 @@ struct CardPage<'a> {
 }
 
 /// Same pattern as `$defs/id` in `content/schema.json`.
-fn is_valid_id(s: &str) -> bool {
+pub(crate) fn is_valid_id(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 80
         && s.split('-').all(|part| {
@@ -157,7 +180,7 @@ fn is_valid_id(s: &str) -> bool {
         })
 }
 
-fn checked_id<'a>(
+pub(crate) fn checked_id<'a>(
     name: &str,
     value: Option<&'a str>,
     exists: impl Fn(&str) -> bool,
