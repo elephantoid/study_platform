@@ -152,7 +152,57 @@ export type LectureSummary = Pick<
   "id" | "course" | "term" | "title" | "durationSec" | "status" | "attribution"
 >;
 
-/** GET /api/review/queue */
+/** 데모 큐(lib/demo/review-queue.ts) 모양. 실제 API 응답은 ReviewQueueResponse. */
 export type ReviewQueue = { items: { questionId: string; due: string; topicId: string }[] }; // due: ISO date
 
 export type FsrsRating = 1 | 2 | 3 | 4;
+
+/** FSRS 카드 상태 (docs/API.md §4). */
+export type ReviewState = "new" | "learning" | "review" | "relearning";
+
+/** GET /api/review/queue (docs/API.md §4). due 는 RFC 3339, 새 카드는 null. */
+export type ReviewQueueResponse = {
+  items: {
+    questionId: string;
+    type: "concept" | "open" | "mcq";
+    topicId: string;
+    status: ContentStatus;
+    state: ReviewState;
+    due: string | null;
+  }[];
+  dueCount: number;
+  newCount: number;
+  laterToday: number;
+  newLimit: number;
+  day: string; // YYYY-MM-DD (서버 STUDY_UTC_OFFSET 기준)
+};
+
+/** POST /api/review/{id} */
+export type ReviewResult = {
+  questionId: string;
+  rating: FsrsRating;
+  state: ReviewState;
+  nextDue: string;
+  scheduledDays: number;
+  stability: number;
+  difficulty: number;
+  reps: number;
+  lapses: number;
+  lastReview: string;
+};
+
+/** GET /api/review/stats */
+export type ReviewStats = {
+  day: string;
+  utcOffset: string; // "+09:00"
+  reviewedToday: number;
+  againToday: number;
+  newToday: number;
+  dueNow: number;
+  laterToday: number;
+  newAvailable: number;
+  newLimit: number;
+  byType: { concept: { reviewedToday: number; dueNow: number }; quiz: { reviewedToday: number; dueNow: number } };
+  tracked: number;
+  totalReviews: number;
+};
