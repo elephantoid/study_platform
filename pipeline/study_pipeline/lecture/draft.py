@@ -23,7 +23,7 @@ from pathlib import Path
 
 from .. import config
 from . import ledger as ledger_mod
-from .judge import AiRunner, CallError, _clip, _one_line, family_of
+from .judge import AiRunner, CallError, _clip, _one_line, family_of, json_array
 
 PROMPT_ID = "lecture-draft@1"
 MAX_ATTEMPTS = 2
@@ -100,17 +100,22 @@ _CUE = re.compile(r"^c\d{4,}$")
 
 
 def parse_reply(text: str) -> list[dict]:
-    """JSON array of {kind, textKo, cites}. Malformed items are skipped; no array at all is an error."""
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
-    start, end = t.find("["), t.rfind("]")
-    if start < 0 or end < start:
-        raise DraftParseError("no JSON array in reply")
-    try:
-        data = json.loads(t[start:end + 1])
-    except json.JSONDecodeError as e:
-        raise DraftParseError(f"bad JSON: {e.msg}") from e
+    """JSON array of {kind, textKo, cites}. Malformed items are skipped; no usable sentence is an error.
+
+    Tries the reply as is, then `repair(reply)`. An unparseable outer array can still leave an inner
+    `cites` array decodable, so "usable sentences" decides, not "some array".
+    """
+    for candidate in (text, repair(text)):
+        data = json_array(candidate)
+        items = _items(data) if data is not None else []
+        if items:
+            return items
+    raise DraftParseError("reply has no usable sentence")
+
+
+def _items(data: list) -> list[dict]:
     items = []
-    for d in data if isinstance(data, list) else []:
+    for d in data:
         if not isinstance(d, dict) or not isinstance(d.get("textKo"), str) or not d["textKo"].strip():
             continue
         cites = []
@@ -119,9 +124,16 @@ def parse_reply(text: str) -> list[dict]:
                 cites.append({"from": c["from"], "to": c["to"]})
         items.append({"kind": "summary" if d.get("kind") == "summary" else "note",
                       "textKo": " ".join(d["textKo"].split()), "cites": cites})
-    if not items:
-        raise DraftParseError("reply has no usable sentence")
     return items
+
+
+_UNQUOTED = re.compile(r'("textKo"\s*:\s*)(?=[^\s"\[{0-9tfn-])')
+
+
+def repair(text: str) -> str:
+    """The one malformation seen in practice: `"textKo":단어 …"` with the opening quote missing
+    (Sonnet, CME295 L01 s04, twice on 2026-12-01). Insert it; nothing else is ever rewritten."""
+    return _UNQUOTED.sub(r'\1"', text)
 
 
 def cache_key(drafter: Drafter, pack: dict, seg_id: str) -> str:
@@ -149,9 +161,30 @@ def segments_of(pack: dict, only: set[str] | None) -> list[dict]:
     return [s for s in pack["segments"] if s["cueFrom"] and (only is None or s["id"] in only)]
 
 
+def _failed_path(key: str, root: Path | None) -> Path:
+    return (root or config.RAW_DIR) / "work" / "draft-failed" / f"{key}.txt"
+
+
+def recover(drafter: Drafter, pack: dict, seg_id: str, root: Path | None = None) -> bool:
+    """A kept failed reply that parses now (after a parser fix) is cached without a new call."""
+    key = cache_key(drafter, pack, seg_id)
+    p = _failed_path(key, root)
+    if cache_get(key, root) is not None or not p.exists():
+        return False
+    try:
+        items = parse_reply(p.read_text())
+    except DraftParseError:
+        return False
+    cache_put(key, {"raw": p.read_text(), "items": items, "backend": None, "model": None, "callId": None,
+                    "promptId": PROMPT_ID, "recovered": True}, root)
+    return True
+
+
 def plan(pack: dict, drafter: Drafter = DEFAULT_DRAFTER, only: set[str] | None = None,
          root: Path | None = None) -> list[dict]:
     """Chapters whose draft is not cached yet (one call each)."""
+    for s in segments_of(pack, only):
+        recover(drafter, pack, s["id"], root)
     return [s for s in segments_of(pack, only) if cache_get(cache_key(drafter, pack, s["id"]), root) is None]
 
 
@@ -183,6 +216,9 @@ def run(pack: dict, runner: AiRunner, max_calls: int, drafter: Drafter = DEFAULT
             continue
         prompt, last = render_prompt(pack, seg), ""
         for _ in range(MAX_ATTEMPTS):
+            if st.ok >= max_calls:  # a parse retry is a successful (charged) call: never past the budget
+                last = last or "budget reached; not called"
+                break
             try:
                 res = runner.call(drafter.role, prompt, drafter.model, drafter.effort)
             except CallError as e:
@@ -200,7 +236,11 @@ def run(pack: dict, runner: AiRunner, max_calls: int, drafter: Drafter = DEFAULT
                 items = parse_reply(res["text"])
             except DraftParseError as e:
                 last = f"unparseable reply ({_clip(res.get('callId'))}): {_clip(e, 120)}"
-                break
+                # Keep the reply for diagnosis (RAW_DIR, never committed); it is not cached, so the chapter is asked again.
+                bad = _failed_path(cache_key(drafter, pack, seg["id"]), root)
+                bad.parent.mkdir(parents=True, exist_ok=True)
+                bad.write_text(res.get("text", ""))
+                continue  # one retry: models sometimes emit one malformed quote (seen 2026-12-01, s04)
             cache_put(cache_key(drafter, pack, seg["id"]), {
                 "raw": res["text"], "items": items, "backend": res.get("backend"), "model": res.get("model"),
                 "callId": res.get("callId"), "promptId": PROMPT_ID}, root)

@@ -207,17 +207,29 @@ def render_prompt(claims: list[dict], cues: list[dict]) -> str:
     return TEMPLATE.format(tag=tag, claims=body[0], excerpt=body[1])
 
 
+def json_array(text: str) -> list | None:
+    """The first JSON array of objects in a model reply, wherever it sits.
+
+    Replies wrap the array in prose or fences that themselves contain brackets ("[c0012]"), so slicing
+    from the first "[" to the last "]" breaks. Try every "[" and keep the first that decodes to a list
+    whose items are objects (an empty list also counts).
+    """
+    dec = json.JSONDecoder()
+    for m in re.finditer(r"\[", text):
+        try:
+            val, _ = dec.raw_decode(text, m.start())
+        except json.JSONDecodeError:
+            continue
+        if isinstance(val, list) and all(isinstance(x, dict) for x in val):
+            return val
+    return None
+
+
 def parse_reply(text: str, ids: list[str]) -> dict[str, dict]:
     """JSON array of {id, verdict, why} -> {id: {...}}. Anything malformed raises ParseError (never 'unsupported')."""
-    t = text.strip()
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t)
-    start, end = t.find("["), t.rfind("]")
-    if start < 0 or end < start:
-        raise ParseError("no JSON array in reply")
-    try:
-        data = json.loads(t[start:end + 1])
-    except json.JSONDecodeError as e:
-        raise ParseError(f"bad JSON: {e.msg}") from e
+    data = json_array(text)
+    if data is None:
+        raise ParseError("no JSON array of objects in reply")
     out = {}
     for d in data if isinstance(data, list) else []:
         if not isinstance(d, dict) or d.get("id") not in ids:

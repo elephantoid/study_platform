@@ -217,3 +217,15 @@ def test_regression_with_judges_from_cache_only(monkeypatch):
     assert rep["calls"]["ok"] == 0 and rep["findingsInScope"] == 12
     # Ratchet (docs/LECTURE_PIPELINE.md): deterministic 3/12 -> with judges 12/12 on these segments.
     assert rep["deterministic"]["strict"] == 3 and rep["withJudges"]["strict"] >= 12
+
+
+@pytest.mark.parametrize("text, n", [
+    ('Here are the verdicts for [c0012] and [c0013]:\n```json\n[{"id": "x", "verdict": "supported"}]\n```\nDone [1].', 1),
+    ('[1, 2] then [{"id": "x", "verdict": "supported"}]', 1),
+    ('[]', 0),
+    ('no array', None),
+    ('[{"id": "x", "verdict": "supported"', None),
+])
+def test_json_array_finds_the_reply_inside_prose(text, n):
+    got = judge.json_array(text)
+    assert (None if got is None else len(got)) == n

@@ -41,7 +41,7 @@ from .. import config
 from . import ledger as ledger_mod
 from . import pack as pack_mod
 from . import sample
-from .judge import AiRunner, BudgetError, CallError, Judge, _clip, _one_line, excerpt_cues, family_of
+from .judge import AiRunner, BudgetError, CallError, Judge, _clip, _one_line, excerpt_cues, family_of, json_array
 
 LABEL_PROMPT_ID = "lecture-label@1"
 LOW_CONF = 0.7
@@ -95,14 +95,9 @@ class LabelParseError(ValueError):
 
 
 def parse_reply(text: str, ids: list[str]) -> dict[str, dict]:
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
-    start, end = t.find("["), t.rfind("]")
-    if start < 0 or end < start:
-        raise LabelParseError("no JSON array in reply")
-    try:
-        data = json.loads(t[start:end + 1])
-    except json.JSONDecodeError as e:
-        raise LabelParseError(f"bad JSON: {e.msg}") from e
+    data = json_array(text)
+    if data is None:
+        raise LabelParseError("no JSON array of objects in reply")
     out = {}
     for d in data if isinstance(data, list) else []:
         if not isinstance(d, dict) or d.get("id") not in ids or str(d.get("label", "")).upper() not in ("O", "X"):
