@@ -1180,6 +1180,40 @@
               }
             }
           }
+        },
+        {
+          "description": "읽기 본문(readingParagraphs)은 파이프라인 렌더만 쓴다. 화면이 '자막 근거 검증' 출처를 붙이므로 다른 생성자가 넣을 수 없다",
+          "if": {
+            "required": [
+              "segments"
+            ],
+            "properties": {
+              "segments": {
+                "contains": {
+                  "required": [
+                    "readingParagraphs"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "generation"
+            ],
+            "properties": {
+              "generation": {
+                "required": [
+                  "by"
+                ],
+                "properties": {
+                  "by": {
+                    "const": "pipeline"
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },

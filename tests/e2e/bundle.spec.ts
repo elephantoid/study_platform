@@ -24,7 +24,11 @@ function draftSnippets(): string[] {
       if ((fm.status ?? "draft") !== "draft") continue;
       for (const s of fm.segments ?? []) {
         if (s.summaryKo) out.push(String(s.summaryKo).slice(0, 30));
-        for (const u of s.slideUnits ?? []) out.push(String(u.explanationArticleMd).slice(0, 30), String(u.slideTitle));
+        for (const u of s.slideUnits ?? []) {
+          if (u.explanationArticleMd) out.push(String(u.explanationArticleMd).slice(0, 30)); // 없는 필드를 "undefined" 로 찾지 않는다
+          if (u.slideTitle) out.push(String(u.slideTitle));
+          for (const b of u.slideVisualBullets ?? []) out.push(String(b).slice(0, 30));
+        }
         for (const p of s.readingParagraphs ?? []) for (const x of p.sentences ?? []) out.push(String(x.textKo).slice(0, 30));
       }
       if (fm.syllabus?.instructor) out.push(`강사: ${fm.syllabus.instructor}`);

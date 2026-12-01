@@ -41,14 +41,14 @@ def led():
 @pytest.fixture
 def shell():
     return {"id": LID, "sourceId": "fake-2026au", "course": "cs329z", "term": "Autumn 2026", "title": "Fake", "lectureNo": 1,
-            "videoId": "AAAAAAAAAAA", "durationSec": 120, "hasCaptions": True, "status": "reviewed",
+            "videoId": "AAAAAAAAAAA", "durationSec": 300, "hasCaptions": True, "status": "reviewed",
             "review": {"by": "human", "verdict": "pass", "at": "2026-12-01"},
             "generation": {"by": "notebooklm", "model": "notebooklm", "at": "2026-11-16",
                            "sources": [{"kind": "youtube", "url": "https://www.youtube.com/watch?v=AAAAAAAAAAA"}]},
             "syllabus": {"lectureNo": 1, "date": "2026-11-09", "instructor": "x", "syllabusUrl": "https://x.edu/"},
-            "segments": [{"id": S1, "startSec": 0, "endSec": 60, "title": "생성된 제목", "summaryKo": "옛 요약", "topicIds": ["ai-agents"],
+            "segments": [{"id": S1, "startSec": 0, "endSec": 240, "title": "생성된 제목", "summaryKo": "옛 요약", "topicIds": ["ai-agents"],
                           "slideRange": "Slides 1–3"},
-                         {"id": S2, "startSec": 60, "endSec": 120, "title": "x", "summaryKo": "y", "topicIds": ["ai-agents"]}]}
+                         {"id": S2, "startSec": 240, "endSec": 300, "title": "x", "summaryKo": "y", "topicIds": ["ai-agents"]}]}
 
 
 TITLES = {S1: "Logistics", S2: "Attention"}
@@ -78,6 +78,9 @@ def test_rendered_lecture_validates_against_the_contract(led, shell):
     bad = copy.deepcopy(out)
     del bad["generation"]["claimsRef"]
     assert any("claimsRef" in e.message for e in v.iter_errors(bad))
+    hand = copy.deepcopy(out)
+    hand["generation"] = {"by": "antigravity", "model": "x", "at": "2026-12-02"}  # reading text only from the pipeline
+    assert list(v.iter_errors(hand))
     long = copy.deepcopy(out)
     long["segments"][0]["readingParagraphs"][0]["sentences"][0]["textKo"] = "가" * 301
     assert list(v.iter_errors(long))
@@ -117,6 +120,9 @@ def test_verify_accepts_the_render_and_rejects_hand_edits(repo, led, shell):
     extra = copy.deepcopy(f)
     extra["segments"][0]["slideRange"] = "Slides 1–3"
     assert any("does not write" in e for e in render.verify(extra))
+    moved = copy.deepcopy(f)
+    moved["segments"][0]["readingParagraphs"][0]["sentences"][0]["fromSec"] = 500
+    assert any("outside the segment" in e for e in render.verify(moved))
     nolink = copy.deepcopy(f)
     nolink["generation"]["claimsRef"] = "pipeline/manifests/claims/other-2026au-l01.json"
     assert any("no such ledger" in e for e in render.verify(nolink))

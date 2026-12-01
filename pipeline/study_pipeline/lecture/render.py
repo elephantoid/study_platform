@@ -193,6 +193,12 @@ def verify(front: dict, root: Path | None = None) -> list[str]:
         for k in ("title", "summaryKo", "readingParagraphs"):
             if h.get(k) != s.get(k):
                 errors.append(f"segment {s['id']}: {k} is not the render of the kept claims in {ref}")
+        for p in h.get("readingParagraphs") or []:
+            for x in p.get("sentences") or []:
+                lo, hi = h.get("startSec", 0) - 30, h.get("endSec", 0) + 30
+                if not (lo <= x.get("fromSec", -1) <= x.get("toSec", -1) <= hi):
+                    errors.append(f"segment {s['id']}: sentence evidence {x.get('fromSec')}–{x.get('toSec')}s is outside the segment ±30 s")
+                    break
         extra = set(h) - set(s)
         if extra:
             errors.append(f"segment {s['id']}: fields the renderer does not write: {sorted(extra)}")
