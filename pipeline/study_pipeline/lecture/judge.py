@@ -141,6 +141,14 @@ class AiRunner:
             return False, str(e)
         return p.returncode == 0, (p.stdout + p.stderr).strip()[-500:]
 
+    def pools(self) -> dict[str, tuple[float, float, float, float]]:
+        """`ai stat` pools: {name: (used5h, cap5h, usedWeek, capWeek)}. Empty when stat is unavailable."""
+        try:
+            p = subprocess.run([self.binary, "stat"], capture_output=True, text=True, timeout=60, cwd=self._cwd())
+        except (OSError, subprocess.TimeoutExpired):
+            return {}
+        return parse_pools(p.stdout) if p.returncode == 0 else {}
+
     def call(self, role: str, prompt: str, model: str | None = None, effort: str | None = None) -> dict:
         extra = (["--model", model] if model else []) + (["--effort", effort] if effort else [])
         try:
@@ -160,6 +168,37 @@ class AiRunner:
         if out.get("status") != "SUCCESS" or not isinstance(out.get("text"), str):
             raise CallError(f"{role}: status {out.get('status')!r}")
         return out
+
+
+_POOL_LINE = re.compile(r"^\s*(\S+)\s+5시간\s+([\d.]+)/([\d.]+)\s+주간\s+([\d.]+)/([\d.]+)", re.M)
+
+
+def parse_pools(text: str) -> dict[str, tuple[float, float, float, float]]:
+    return {m[0]: tuple(float(x) for x in m[1:]) for m in _POOL_LINE.findall(_ansi(text))}
+
+
+@dataclass(frozen=True)
+class Route:
+    """One way to make a call: who answers, which ai-harness pool pays, and the call's weight there."""
+    who: object  # Judge or draft.Drafter
+    pool: str
+    weight: float
+
+
+def pick(routes, pools: dict, calls: int = 1):
+    """Owner rule (2026-12-02): agy first; when its pool is full, codex; when that is full too, claude.
+
+    `routes` are listed in that order; the first whose pool has room for `calls` calls in both the
+    5-hour and the weekly window wins. Without pool data (stat failed) the first route is used and
+    ai-harness's own caps decide. None means every pool is full.
+    """
+    if not pools:
+        return routes[0] if routes else None
+    for r in routes:
+        p = pools.get(r.pool)
+        if p and p[0] + calls * r.weight <= p[1] and p[2] + calls * r.weight <= p[3]:
+            return r
+    return None
 
 
 def _ansi(s: str) -> str:

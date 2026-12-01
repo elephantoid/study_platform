@@ -134,6 +134,23 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
   - `draft.family: google` 이므로 판정자는 Codex + Sonnet 이다.
 - **캐시:** 챕터 단위로 `work/draft-cache/` 에 둔다. 키는 (promptId, 초안기, 챕터 cue 텍스트, transcriptSha256)이다.
 
+## 쿼터 순서: agy → codex → claude (주인 결정 2026-12-02)
+
+- 풀이 차면 다음 풀로 넘어간다. 실행 전에 `ai stat` 의 5시간·주간 잔량을 읽고, 남은 호출을 감당하는 첫 경로를 쓴다(`judge.pick`). stat 을 못 읽으면 첫 경로를 쓰고, 판단은 ai-harness 자체 상한에 맡긴다.
+- **초안기** (`draft.DRAFT_ROUTES`)
+  - 순서는 agy Sonnet → codex sol → claude Sonnet 이다.
+  - 한 실행 안에서는 초안기 하나만 쓴다. `draft.family` 는 원장 전체에 하나이기 때문이다.
+  - 이미 모든 챕터를 캐시로 가진 초안기가 있으면 그것을 쓴다. 쿼터 때문에 이미 쓴 초안을 버리지 않는다.
+  - codex 가 초안을 쓰면 판정자는 자동으로 Gemini + Sonnet 이 된다(`judges_for`).
+- **판정자:** 계열이 고정이라 이 순서를 따르지 않는다.
+  - Gemini 판정자는 agy 에만 있다. Gemini 풀이 차면 창이 풀릴 때까지 기다린다.
+  - Sonnet 판정자는 ai-harness chain 에 따라 agy → claude 로 간다.
+  - 판정자를 codex 로 바꾸면 다른 판정자와 계열이 겹쳐 결정 2 가 깨진다.
+- **라벨 검증자·tiebreak** (`autolabel.VERIFIER`·`TIEBREAK`)
+  - 검증자는 agy Sonnet → codex sol medium → claude Sonnet 순이다.
+  - tiebreak 는 agy Opus → codex sol high → claude Opus 순이다.
+  - codex 경로는 1차 라벨러(Luna)·판정자 Codex 와 계열이 같아서 독립성이 더 약하다. 어느 경로가 답했는지는 `auto/report.json` 의 `verifierModels`·`tiebreakModels` 에 남긴다.
+
 ## `lecture-run` (`study_pipeline/lecture/run.py`)
 
 - 초안 → 결정적 검사 → 판정자 2명을 한 명령으로 돌린다. `work/<lid>/run/<key>/` 에 `draft.json`·`checked.json`·`judged.json`·`report.json` 을 남긴다.

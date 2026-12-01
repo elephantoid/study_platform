@@ -57,13 +57,16 @@ def summarize(judged: dict, checked: dict) -> dict:
 
 
 def run(lecture_id: str, runner: judge.AiRunner | None, max_calls: int, only: set[str] | None = None,
-        paste_file: Path | None = None, root: Path | None = None, front: dict | None = None) -> dict:
+        paste_file: Path | None = None, root: Path | None = None, front: dict | None = None,
+        drafter: draft.Drafter | None = None) -> dict:
     pk = pack.load(lecture_id, root)
     if paste_file is not None:
         text = paste_file.read_text()
         source = "paste:" + hashlib.sha256(text.encode()).hexdigest()
     else:
-        d = draft.DEFAULT_DRAFTER
+        d = drafter or draft.choose(pk, runner, only, root)
+        if d is None:
+            raise judge.BudgetError("every drafter pool (agy, codex, claude) is full; wait for the 5-hour window")
         source = f"api:{draft.PROMPT_ID}:{d.role}:{d.expect}:{d.effort}"
     out = (root or config.RAW_DIR) / "work" / lecture_id / "run" / run_key(lecture_id, source, only)
     out.mkdir(parents=True, exist_ok=True)
@@ -73,11 +76,11 @@ def run(lecture_id: str, runner: judge.AiRunner | None, max_calls: int, only: se
         if only:
             led["claims"] = [c for c in led["claims"] if c["segmentId"] in only]
     else:
-        est = estimate(pk, only, root=root)
+        est = estimate(pk, only, d, root=root)
         if est["total"] > max_calls:
             raise judge.BudgetError(f"estimate {est['total']} calls (draft {est['draft']}, judges ≤ {est['judgeUpperBound']}) "
                                     f"> budget {max_calls}; narrow --segments or raise --max-calls")
-        led, dst = draft.run(pk, runner, max_calls, only=only, root=root)
+        led, dst = draft.run(pk, runner, max_calls, d, only=only, root=root)
     _write(out / "draft.json", led)
 
     checked = checks.run(led, pk, front=front)

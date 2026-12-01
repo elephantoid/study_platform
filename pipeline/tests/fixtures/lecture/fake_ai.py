@@ -14,6 +14,10 @@ args = sys.argv[1:]
 mode = os.environ.get("FAKE_AI_MODE", "ok")
 if args[:1] == ["doctor"]:
     sys.exit(0 if mode != "sick" else 1)
+if args[:1] == ["stat"]:  # pools: FAKE_AI_STAT overrides; default every pool empty
+    print(os.environ.get("FAKE_AI_STAT", "  agy-claude   5시간 0/24   주간 0/120\n  agy-gemini   5시간 0/60   주간 0/500\n"
+                                         "  codex        5시간 0/40   주간 0/240\n  claude-max   5시간 0/16   주간 0/80"))
+    sys.exit(0)
 role = args[0]
 prompt = sys.stdin.read()
 log = os.environ.get("FAKE_AI_LOG")
@@ -29,7 +33,10 @@ if mode == "fail" or (mode == "flaky" and n % 2 == 1):
 backend, model = {"review": ("antigravity", "gemini-4-carbon"), "plan": ("codex", "gpt-6.2-sol"),
                   "scout": ("codex", "gpt-6-luna")}[role]
 if "--model" in args:
-    backend, model = "antigravity", args[args.index("--model") + 1]
+    m = args[args.index("--model") + 1]
+    # ai-harness: agy model names on antigravity, gpt-* on codex; FAKE_AI_AGY_FULL moves claude to the claude backend
+    backend = "codex" if m.startswith("gpt") else ("claude" if os.environ.get("FAKE_AI_AGY_FULL") else "antigravity")
+    model = m
 if mode == "samefamily":
     backend, model = "antigravity", "gemini-4-carbon"
 if "auditing Korean study-note" in prompt:  # labeler / verifier

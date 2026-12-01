@@ -254,3 +254,18 @@ def test_failed_reply_is_recovered_without_a_call(pk, raw_dir):
 def test_run_rejects_unknown_segment_ids(raw_dir):
     assert cli.main(["lecture-run", "--only", LID, "--segments", f"{S1} {S2}", "--estimate"]) == 2
     assert cli.main(["lecture-run", "--only", LID, "--segments", "other-2026au-l01-s01", "--estimate"]) == 2
+
+
+def test_drafter_falls_to_codex_and_judges_follow(pk, raw_dir, monkeypatch):
+    monkeypatch.setenv("FAKE_AI_STAT", "  agy-claude   5시간 24/24   주간 78/120\n  codex        5시간 0/40   주간 0/240\n"
+                                       "  claude-max   5시간 0/16   주간 0/80\n  agy-gemini   5시간 0/60   주간 0/500")
+    d = draft.choose(pk, judge.AiRunner())
+    assert d.family == "openai"
+    rep = run_mod.run(LID, judge.AiRunner(), max_calls=6, drafter=d)
+    assert rep["drafter"]["family"] == "openai" and rep["judges"] == ["review:google", "review:anthropic"]
+
+
+def test_drafter_keeps_a_fully_cached_route(pk, raw_dir, monkeypatch):
+    draft.run(pk, judge.AiRunner(), max_calls=2)  # Sonnet drafts everything
+    monkeypatch.setenv("FAKE_AI_STAT", "  agy-claude   5시간 24/24   주간 78/120\n  codex        5시간 0/40   주간 0/240")
+    assert draft.choose(pk, judge.AiRunner()) == draft.DEFAULT_DRAFTER  # no new call needed, family unchanged

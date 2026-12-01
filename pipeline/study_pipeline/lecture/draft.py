@@ -23,7 +23,7 @@ from pathlib import Path
 
 from .. import config
 from . import ledger as ledger_mod
-from .judge import AiRunner, CallError, _clip, _one_line, family_of, json_array
+from .judge import AiRunner, CallError, Route, _clip, _one_line, family_of, json_array, pick
 
 PROMPT_ID = "lecture-draft@1"
 MAX_ATTEMPTS = 2
@@ -42,6 +42,14 @@ class Drafter:
 # Sonnet drafts: draft calls (one per chapter) are fewer than judge calls (two judges × batches), so the
 # shallowest pool (agy-claude) drafts and the two deepest pools (Gemini, Codex) judge. docs/LECTURE_PIPELINE.md
 DEFAULT_DRAFTER = Drafter("review", "anthropic", "antigravity/claude-sonnet-5-5", model="claude-sonnet-5-5", effort="medium")
+# Owner rule 2026-12-02: agy, then codex, then claude. A run uses ONE drafter for every chapter (draft.family
+# is ledger-wide); judges follow from its family (judge.judges_for): codex drafting -> Gemini + Sonnet judges.
+DRAFT_ROUTES = (
+    Route(DEFAULT_DRAFTER, "agy-claude", 2),
+    Route(Drafter("plan", "openai", "codex/gpt-6.2-sol", model="gpt-6.2-sol", effort="medium"), "codex", 2),
+    # `ai review --model claude-sonnet-5-5`: when agy-claude is capped, ai-harness moves it to claude/sonnet.
+    Route(Drafter("review", "anthropic", "claude/claude-sonnet-5-5", model="claude-sonnet-5-5", effort="medium"), "claude-max", 2),
+)
 
 TEMPLATE = """You write Korean study notes for one chapter of an English lecture, using ONLY the
 transcript excerpt below. Each cue line is "[cue-id mm:ss] text".
@@ -186,6 +194,22 @@ def plan(pack: dict, drafter: Drafter = DEFAULT_DRAFTER, only: set[str] | None =
     for s in segments_of(pack, only):
         recover(drafter, pack, s["id"], root)
     return [s for s in segments_of(pack, only) if cache_get(cache_key(drafter, pack, s["id"]), root) is None]
+
+
+def choose(pack: dict, runner: AiRunner | None, only: set[str] | None = None, root: Path | None = None,
+           routes=DRAFT_ROUTES) -> Drafter | None:
+    """The drafter for this run: one already holding every chapter in cache, else the first route whose
+    pool can pay for all missing chapters (agy -> codex -> claude). None: every pool is full."""
+    for r in routes:
+        if not plan(pack, r.who, only, root):
+            return r.who
+    pools = runner.pools() if runner else {}
+    if not pools:
+        return routes[0].who
+    for r in routes:
+        if pick([r], pools, calls=len(plan(pack, r.who, only, root))):
+            return r.who
+    return None
 
 
 @dataclass
