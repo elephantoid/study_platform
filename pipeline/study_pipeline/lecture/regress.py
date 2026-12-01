@@ -320,7 +320,9 @@ def run_judged(commit: str, segments: list[str], runner: "judge.AiRunner | None"
     total = judge.Stats()
     rows_det, rows_j, claims = [], [], []
     for lid, pk, front, checked in prepared:
-        judged, st = judge.run(checked, pk, runner, max_calls - total.ok, segments=want, root=root)
+        # Both caps are global across lectures: successes and failures each stop at max_calls.
+        judged, st = judge.run(checked, pk, runner, max_calls - total.ok, segments=want, root=root,
+                               max_failures=max(max_calls, 1) - total.failed)
         total.ok += st.ok
         total.failed += st.failed
         total.cached += st.cached
