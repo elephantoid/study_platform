@@ -348,22 +348,22 @@ uv run ingest lecture-render --only cs329z-2026au-l01 --judged ~/.cache/study-pl
 - **출력:**
   - `content/lectures/<course>/<lid>.md`
   - `pipeline/manifests/claims/<lid>.json`: 원장에 kept 문장마다 인용 시각 `evidenceSec` 을 붙인 것. commit 하며, 자막 원문은 없다.
-- **렌더 규칙:**
-  - 구간 제목: YouTube 챕터 제목(manifest)
-  - `summaryKo`: 챕터 요약 kept 문장을 순서대로 이은 것
-  - `slideUnits`: 요점 kept 문장을 강의 시간순으로 5개씩 묶은 카드. 각 카드는 아래로 구성된다.
-    - `slideTitle` = 챕터 제목(+ " (k/n)")
-    - `timestampSec` = 첫 문장 근거 시작
-    - `bulletEvidence` = 불릿별 근거 구간
-    - `generatedBy: pipeline`
+- **렌더 규칙 (`lecture-render@2`):** 강의 화면은 카드가 아니라 **교재식 읽기 본문**이다. 주인의 목적이 "1시간 강의 대신 10~15분 읽을거리"이기 때문이다(2026-12-02).
+  - 절 제목: YouTube 챕터 제목(manifest)
+  - 절 첫머리 요약(`summaryKo`): 챕터 요약 kept 문장을 순서대로 이은 것
+  - 본문(`readingParagraphs`): 요점 kept 문장을 강의 시간순으로 정렬해 문단으로 묶는다.
+    - 문단 하나는 최대 4문장이다. 앞 문장 근거와 45초 넘게 떨어지면 새 문단을 시작한다.
+    - 문장마다 근거 구간 `fromSec`·`toSec` 을 남긴다. 화면에서 문장 끝 위첨자 시각을 누르면 영상이 그 구간으로 간다.
   - `generation`: `by: pipeline`, `claimsRef`, `transcriptSha256`, 초안기·판정자 모델, 프롬프트 버전
   - dropped·`judge-failed`·`pending` 문장은 렌더하지 않는다.
-  - syllabus·`slideRange`·`slideKeyPointsPlaceholder` 는 출처 없는 메타라 렌더하지 않는다. v2 파일의 날짜는 이전 검수에서 틀렸다고 지적된 값 그대로였다.
+  - syllabus·`slideRange`·`slideUnits` 는 렌더하지 않는다. 앞의 둘은 출처 없는 메타이고, v2 파일의 날짜는 이전 검수에서 틀렸다고 지적된 값 그대로였다.
+- **화면:** 데스크톱에서는 왼쪽에 본문, 오른쪽에 고정된 영상과 목차("약 n분 읽기")가 있다. 모바일에서는 영상 뒤에 본문이 온다. 절 끝에는 그 구간의 문항 링크가 붙는다.
 - **status:** 생성 내용이 바뀌면 `status: draft` 로 돌리고 기존 `review` 를 지운다. 내용이 같으면 status 와 review 를 유지한다. draft 강의의 생성 내용은 학습자 화면에서 숨겨진다(CONTRACT §5). 로컬에서 보려면 `STUDY_SHOW_DRAFT=1 npm run dev` 로 띄운다.
 - **CI 대조:** `ingest check` 가 원장만으로 다시 렌더해 파일과 비교한다. 원장에 없는 문장, 손으로 고친 문장, 렌더러가 쓰지 않는 필드는 모두 오류다. 로컬 hook 에서는 원장 파일 전체에 12단어 복사 검사도 한다.
 - **첫 렌더(2026-12-02):** 아래 두 파일은 계속 draft 이고, 사람 검수 전이다.
-  - CME295 L01: kept 90문장 → 9구간, 카드 22장
-  - CS329Z L01: kept 87문장 → 14구간, 카드 20장
+  - CME295 L01: kept 90문장 → 9절, 31문단, 5,741자(500자/분 기준 약 11분)
+  - CS329Z L01: kept 87문장 → 14절, 25문단, 6,337자(약 13분)
+  - 문체는 아직 전달체("화자는 ~라고 말한다")가 섞여 있다(CS329Z 7문장). 교재식 서술체로 다듬으려면 초안 프롬프트를 바꿔(`lecture-draft@2`) 다시 초안·판정해야 한다. 강의당 약 50회 호출이다.
 
 ## CONTRACT 변경 (PR 4 에서 반영한 것과 남은 것)
 
@@ -372,10 +372,7 @@ uv run ingest lecture-render --only cs329z-2026au-l01 --judged ~/.cache/study-pl
 2. schema `generation`: `by: pipeline`, `claimsRef`·`transcriptSha256`·`pipeline` 을 추가했다. `pipeline` 이면 `claimsRef` 가 필수다.
 3. schema 검수: pipeline 생성물은 사람만 검수한다(계열 3개가 이미 관여했다).
 4. §3 "보충(강의 밖)" 허용 문구를 삭제했다(결정 ③).
-5. §4·schema `SlideStudyUnit`:
-   - `generatedBy: pipeline` 을 추가했다.
-   - pipeline 카드는 `slideNumberLabel`·`explanationArticleMd`·`keyTakeawayKo`·`notebookLmPrompt` 가 없고 `bulletEvidence` 가 필수다.
-   - 다른 생성자 카드는 기존 필수 필드를 그대로 유지한다.
+5. §4·schema: 구간에 `readingParagraphs`(문단 → 문장, 문장마다 근거 구간)를 추가했다. 카드(`SlideStudyUnit`) 계약은 바꾸지 않았다. 파이프라인은 카드를 만들지 않는다.
 6. §3.1: 원장은 commit 하고, `RAW_DIR/work/` 는 commit 하지 않는다. `ingest check` 가 원장과 파일 일치를 검사한다.
 
 남음:

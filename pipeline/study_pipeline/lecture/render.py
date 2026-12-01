@@ -4,8 +4,12 @@ Ownership (owner decision 6): AG keeps the lecture shell (id, course, term, vide
 boundaries, topicIds). The pipeline writes only the generated fields, and only from kept claims:
   segments[].title       YouTube chapter title from pipeline/manifests/videos.json (source metadata)
   segments[].summaryKo   kept `summaryKo` claims of the chapter, in order
-  segments[].slideUnits  kept `notes` claims in lecture time order, CARD_SIZE per card; each bullet
-                         carries its cited seconds (bulletEvidence) so the UI can jump to the video
+  segments[].readingParagraphs
+                         kept `notes` claims in lecture time order, grouped into paragraphs (a new one
+                         after PARAGRAPH_MAX sentences or a gap of more than PARAGRAPH_GAP_SEC between cited
+                         ranges); every sentence carries its cited seconds so the reader can jump to the video.
+                         The page reads as a short textbook chapter (owner, 2026-12-02: 10–15 min of reading
+                         instead of a one-hour video), not as cards.
   generation             by: pipeline, claimsRef, transcriptSha256, drafter and judge models
 syllabus and slideRange are dropped: they are meta the pipeline has no source for (D8), and the
 v2 files carried dates the 2026-11-16 review found wrong.
@@ -23,12 +27,13 @@ import yaml
 from .. import config
 from .pack import cue_index
 
-RENDER_ID = "lecture-render@1"
-CARD_SIZE = 5
+RENDER_ID = "lecture-render@2"
+PARAGRAPH_MAX = 4
+PARAGRAPH_GAP_SEC = 45
 SHELL_KEYS = ("id", "sourceId", "course", "term", "title", "lectureNo", "videoId", "durationSec", "hasCaptions")
-BODY = ("## 강의 학습 가이드\n\n"
-        "이 문서의 구간 요약과 학습 카드 문장은 자막 근거 검증 파이프라인이 만들었다. 문장마다 자막 구간을 인용했고, "
-        "서로 다른 계열의 판정자 두 명이 모두 자막이 뒷받침한다고 본 문장만 남겼다. 카드의 각 문장은 근거 구간으로 영상을 옮길 수 있다.\n")
+BODY = ("## 강의 읽기 자료\n\n"
+        "이 문서의 구간 요약과 본문 문장은 자막 근거 검증 파이프라인이 만들었다. 문장마다 자막 구간을 인용했고, "
+        "서로 다른 계열의 판정자 두 명이 모두 자막이 뒷받침한다고 본 문장만 남겼다. 각 문장의 시각을 누르면 근거 구간으로 영상이 이동한다.\n")
 
 
 class RenderError(ValueError):
@@ -93,16 +98,16 @@ def generated(ledger: dict, shell_segments: list[dict], titles: dict[str, str]) 
                "summaryKo": " ".join(c["textKo"] for c in sorted(_kept(ledger, sid, "summaryKo"), key=lambda c: c["order"])),
                "topicIds": s["topicIds"]}
         notes = sorted(_kept(ledger, sid, "notes"), key=lambda c: (_span(c)["fromSec"], c["order"]))
-        cards = [notes[i:i + CARD_SIZE] for i in range(0, len(notes), CARD_SIZE)]
-        if cards:
-            seg["slideUnits"] = [{
-                "slideId": f"{sid}-u{k:02d}",
-                "slideTitle": title if len(cards) == 1 else f"{title} ({k}/{len(cards)})",
-                "timestampSec": int(_span(card[0])["fromSec"]),
-                "slideVisualBullets": [c["textKo"] for c in card],
-                "bulletEvidence": [_span(c) for c in card],
-                "generatedBy": "pipeline",
-            } for k, card in enumerate(cards, 1)]
+        paragraphs: list[list[dict]] = []
+        for c in notes:
+            sent = {"textKo": c["textKo"], **_span(c)}
+            last = paragraphs[-1] if paragraphs else None
+            if last and len(last) < PARAGRAPH_MAX and sent["fromSec"] - last[-1]["toSec"] <= PARAGRAPH_GAP_SEC:
+                last.append(sent)
+            else:
+                paragraphs.append([sent])
+        if paragraphs:
+            seg["readingParagraphs"] = [{"sentences": p} for p in paragraphs]
         out.append(seg)
     return out
 
@@ -185,7 +190,7 @@ def verify(front: dict, root: Path | None = None) -> list[str]:
     have = {s["id"]: s for s in front.get("segments") or []}
     for s in want["segments"]:
         h = have.get(s["id"], {})
-        for k in ("title", "summaryKo", "slideUnits"):
+        for k in ("title", "summaryKo", "readingParagraphs"):
             if h.get(k) != s.get(k):
                 errors.append(f"segment {s['id']}: {k} is not the render of the kept claims in {ref}")
         extra = set(h) - set(s)

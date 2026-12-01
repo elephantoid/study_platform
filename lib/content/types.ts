@@ -96,22 +96,20 @@ export type Dashboard = {
   }[];
 };
 
-/**
- * 학습 카드. generatedBy: "pipeline" 카드(자막 근거 검증 파이프라인 렌더)는 슬라이드 번호·해설·한 줄 핵심·
- * NotebookLM 질문이 없고, 불릿마다 근거 자막 구간(bulletEvidence)이 있다 (content/schema.json slideUnit).
- */
 export type SlideStudyUnit = {
   slideId: string;
-  slideNumberLabel?: string;
+  slideNumberLabel: string;
   slideTitle: string;
   timestampSec: number;
   slideVisualBullets: string[];
-  bulletEvidence?: { fromSec: number; toSec: number }[];
-  explanationArticleMd?: string;
-  keyTakeawayKo?: string;
-  notebookLmPrompt?: string;
-  generatedBy: "antigravity" | "notebooklm" | "human" | "pipeline";
+  explanationArticleMd: string;
+  keyTakeawayKo: string;
+  notebookLmPrompt: string;
+  generatedBy: "antigravity" | "notebooklm" | "human";
 };
+
+export type ReadingSentence = { textKo: string; fromSec: number; toSec: number };
+export type ReadingParagraph = { sentences: ReadingSentence[] };
 
 export type LectureSyllabus = {
   lectureNo: number;
@@ -133,6 +131,8 @@ export type LectureSegmentView = {
   summaryKo?: string; // 생성 콘텐츠: draft 면 서버가 뺀다
   slideRange?: string; // 생성 콘텐츠
   slideUnits?: SlideStudyUnit[]; // 생성 콘텐츠
+  /** 생성 콘텐츠(파이프라인): 교재식 읽기 본문. 문장마다 근거 자막 구간(초) */
+  readingParagraphs?: ReadingParagraph[];
   questions: { id: string; type: CardType }[]; // content/questions 의 reviewTarget.segmentId 에서 역으로 만든다
 };
 

@@ -357,8 +357,11 @@ def cmd_render(args) -> int:
         print("lecture-render: the written file does not verify:\n  " + "\n  ".join(errs[:10]), file=sys.stderr)
         return 1
     kept = sum(c["status"] == "kept" for c in led["claims"])
-    cards = sum(len(s.get("slideUnits") or []) for s in new["segments"])
-    print(f"lecture-render {lid}: {kept} kept claims -> {len(new['segments'])} segments, {cards} cards; status {new['status']}")
+    paras = sum(len(s.get("readingParagraphs") or []) for s in new["segments"])
+    chars = sum(len(x["textKo"]) for s in new["segments"] for p in s.get("readingParagraphs") or [] for x in p["sentences"])
+    chars += sum(len(s["summaryKo"]) for s in new["segments"])
+    print(f"lecture-render {lid}: {kept} kept claims -> {len(new['segments'])} sections, {paras} paragraphs, "
+          f"{chars} chars (~{round(chars / 500)} min at 500 chars/min); status {new['status']}")
     print(f"  -> {hits[0].relative_to(config.ROOT)} + {lp.relative_to(config.ROOT)}")
     return 0
 

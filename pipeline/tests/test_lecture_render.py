@@ -28,7 +28,9 @@ def claim(n, seg, field, text, status="kept", sec=(10.0, 20.0)):
 
 @pytest.fixture
 def led():
-    notes = [claim(i, S1, f"segments/s01/notes/{i}", f"요점 {i}", sec=(60 - i, 61 - i)) for i in range(1, 8)]
+    # 7 notes at 53..59 s (contiguous) and one far away at 200 s
+    notes = [claim(i, S1, f"segments/s01/notes/{i}", f"요점 {i}.", sec=(60 - i, 61 - i)) for i in range(1, 8)]
+    notes.append(claim(8, S1, "segments/s01/notes/8", "멀리 떨어진 요점.", sec=(200.0, 210.0)))
     return {"version": ledger.VERSION, "lectureId": LID, "transcriptSha256": "a" * 64,
             "draft": {"by": "ai-harness", "family": "anthropic", "model": "claude-sonnet-5-5", "via": "api", "at": "2026-12-02",
                       "promptId": "lecture-draft@1"},
@@ -58,12 +60,12 @@ def test_render_uses_only_kept_claims(led, shell):
     assert s1["title"] == "Logistics" and s1["summaryKo"] == "요약 하나. 요약 둘."
     assert "slideRange" not in s1 and "syllabus" not in out  # unsourced meta is not rendered
     assert s1["topicIds"] == ["ai-agents"]  # AG shell kept
-    cards = s1["slideUnits"]
-    assert [len(c["slideVisualBullets"]) for c in cards] == [5, 2]
-    assert cards[0]["slideVisualBullets"][0] == "요점 7"  # lecture time order (7 has the earliest evidence)
-    assert cards[0]["timestampSec"] == 53 and cards[0]["slideTitle"] == "Logistics (1/2)"
-    assert all("버린 문장" not in b for c in cards for b in c["slideVisualBullets"])
-    assert s2["summaryKo"] == "" and "slideUnits" not in s2
+    paras = [[x["textKo"] for x in p["sentences"]] for p in s1["readingParagraphs"]]
+    # time order (7 has the earliest evidence), at most 4 per paragraph, a long gap starts a new one
+    assert paras == [["요점 7.", "요점 6.", "요점 5.", "요점 4."], ["요점 3.", "요점 2.", "요점 1."], ["멀리 떨어진 요점."]]
+    assert s1["readingParagraphs"][0]["sentences"][0] == {"textKo": "요점 7.", "fromSec": 53, "toSec": 54}
+    assert all("버린 문장" not in t for p in paras for t in p)
+    assert "slideUnits" not in s1 and s2["summaryKo"] == "" and "readingParagraphs" not in s2
     assert out["status"] == "draft" and "review" not in out  # new text: the old review no longer applies
     assert out["generation"]["claimsRef"] == f"pipeline/manifests/claims/{LID}.json"
 
@@ -76,9 +78,9 @@ def test_rendered_lecture_validates_against_the_contract(led, shell):
     bad = copy.deepcopy(out)
     del bad["generation"]["claimsRef"]
     assert any("claimsRef" in e.message for e in v.iter_errors(bad))
-    old = copy.deepcopy(out)
-    old["segments"][0]["slideUnits"][0]["generatedBy"] = "antigravity"  # non-pipeline cards keep every old field
-    assert any("slideNumberLabel" in e.message for e in v.iter_errors(old))
+    long = copy.deepcopy(out)
+    long["segments"][0]["readingParagraphs"][0]["sentences"][0]["textKo"] = "가" * 301
+    assert list(v.iter_errors(long))
     rv = copy.deepcopy(out)
     rv["review"] = {"by": "claude-code", "verdict": "pass", "at": "2026-12-02"}
     assert list(v.iter_errors(rv))  # pipeline output: human review only
@@ -107,8 +109,8 @@ def test_verify_accepts_the_render_and_rejects_hand_edits(repo, led, shell):
     f = split_front(render.dump(render.render(shell, led, render.manifest_titles(LID))))[0]
     assert render.verify(f) == []
     added = copy.deepcopy(f)
-    added["segments"][0]["slideUnits"][0]["slideVisualBullets"].append("손으로 넣은 문장")
-    assert any("slideUnits is not the render" in e for e in render.verify(added))
+    added["segments"][0]["readingParagraphs"][0]["sentences"].append({"textKo": "손으로 넣은 문장.", "fromSec": 1, "toSec": 2})
+    assert any("readingParagraphs is not the render" in e for e in render.verify(added))
     edited = copy.deepcopy(f)
     edited["segments"][0]["summaryKo"] = "요약 하나. 바꾼 요약."
     assert any("summaryKo" in e for e in render.verify(edited))

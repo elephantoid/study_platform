@@ -80,6 +80,41 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
       ...(syllabus?.readingLinks ?? []).map((r, i) => `${i + 2}. ${r.title}: ${r.url}`),
     ].join("\n");
 
+  const videoCard = (
+    <Card className="overflow-hidden">
+      <div className="relative aspect-video w-full bg-slate-950">
+        <iframe
+          ref={iframeRef}
+          data-testid="youtube-embed-iframe"
+          data-current-sec={currentSec}
+          src={embedUrl}
+          title={lecture.title}
+          className="h-full w-full border-0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+        />
+      </div>
+      <CardContent className="space-y-3 p-4">
+        <Badge variant="info" data-testid="current-timestamp-badge">
+          현재 이동 위치: {formatTimestamp(currentSec)} ({currentSec}초)
+        </Badge>
+        <AttributionBadge attribution={lecture.attribution} />
+      </CardContent>
+    </Card>
+  );
+
+  // 파이프라인 강의는 카드가 아니라 교재식 읽기 본문이다 (10–15분 분량, 문장마다 근거 시각).
+  const reading = shown && segments.some((sg) => (sg.readingParagraphs?.length ?? 0) > 0);
+  const readingChars = segments.reduce(
+    (n, sg) =>
+      n + (sg.summaryKo?.length ?? 0) + (sg.readingParagraphs ?? []).reduce((m, p) => m + p.sentences.reduce((k, x) => k + x.textKo.length, 0), 0),
+    0,
+  );
+  const jumpTo = (sec: number) => {
+    setCurrentSec(sec);
+    setActiveSegmentId(segmentAt(segments, sec)?.id);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center">
@@ -150,11 +185,6 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
                     NotebookLM 생성
                   </Badge>
                 )}
-                {unit.generatedBy === "pipeline" && (
-                  <Badge variant="success" data-testid="pipeline-generated-badge">
-                    자막 근거 검증
-                  </Badge>
-                )}
               </div>
               <h2 className="text-base font-bold text-slate-900 sm:text-lg">📖 구간 학습 카드 — {activeSegment.title}</h2>
             </div>
@@ -174,7 +204,7 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
                     idx === slideIndex ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                   }`}
                 >
-                  {u.slideNumberLabel ?? `카드 ${idx + 1}`}
+                  {u.slideNumberLabel}
                 </button>
               ))}
             </div>
@@ -184,25 +214,11 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-900 p-5 text-white lg:col-span-5">
               <h3 className="text-base font-bold leading-snug sm:text-lg">{unit.slideTitle}</h3>
               <ul className="space-y-2 border-t border-slate-800 pt-3 text-xs leading-relaxed text-slate-200 sm:text-sm">
-                {unit.slideVisualBullets.map((b, i) => {
-                  const ev = unit.bulletEvidence?.[i];
-                  return (
-                    <li key={i} className="break-words">
-                      • {b}
-                      {ev && (
-                        <button
-                          type="button"
-                          onClick={() => setCurrentSec(Math.floor(ev.fromSec))}
-                          data-testid={`bullet-evidence-${i + 1}`}
-                          className="ml-1.5 cursor-pointer whitespace-nowrap text-[11px] font-semibold text-indigo-300 hover:underline"
-                          title="이 문장의 근거 자막 구간으로 영상 이동"
-                        >
-                          ▶ {formatTimestamp(Math.floor(ev.fromSec))}–{formatTimestamp(Math.ceil(ev.toSec))}
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
+                {unit.slideVisualBullets.map((b, i) => (
+                  <li key={i} className="break-words">
+                    • {b}
+                  </li>
+                ))}
               </ul>
               <button
                 type="button"
@@ -216,39 +232,20 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
             <div className="space-y-4 rounded-xl border border-indigo-100 bg-indigo-50/30 p-5 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Badge variant={unit.generatedBy === "notebooklm" ? "info" : "outline"} data-testid="article-generated-by-badge">
-                  {unit.generatedBy === "notebooklm"
-                    ? "NotebookLM 생성"
-                    : unit.generatedBy === "pipeline"
-                      ? "생성: 자막 근거 검증 파이프라인"
-                      : `생성: ${unit.generatedBy}`}
+                  {unit.generatedBy === "notebooklm" ? "NotebookLM 생성" : `생성: ${unit.generatedBy}`}
                 </Badge>
-                {unit.notebookLmPrompt && (
-                  <CopyButton
-                    getText={() => `[${lecture.course} ${unit.slideNumberLabel ?? unit.slideTitle} — ${unit.slideTitle}]\n${unit.notebookLmPrompt}`}
-                    label="📓 NotebookLM 질문 복사"
-                    copiedLabel="✓ 질문 프롬프트 복사됨"
-                    testId="copy-slide-notebooklm-prompt"
-                  />
-                )}
+                <CopyButton
+                  getText={() => `[${lecture.course} ${unit.slideNumberLabel} — ${unit.slideTitle}]\n${unit.notebookLmPrompt}`}
+                  label="📓 NotebookLM 질문 복사"
+                  copiedLabel="✓ 질문 프롬프트 복사됨"
+                  testId="copy-slide-notebooklm-prompt"
+                />
               </div>
-              {activeSegment.summaryKo && unit.generatedBy === "pipeline" && (
-                <p className="text-sm leading-relaxed text-slate-800" data-testid="pipeline-segment-summary">
-                  {activeSegment.summaryKo}
-                </p>
-              )}
-              {unit.explanationArticleMd && <Markdown>{unit.explanationArticleMd}</Markdown>}
-              {unit.keyTakeawayKo && (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-950">
-                  <span className="font-bold">💡 한 줄 핵심: </span>
-                  {unit.keyTakeawayKo}
-                </div>
-              )}
-              {unit.generatedBy === "pipeline" && (
-                <p className="text-xs text-slate-500" data-testid="pipeline-provenance-note">
-                  카드의 문장마다 자막 구간을 인용했고, 서로 다른 계열 판정자 두 명이 모두 자막이 뒷받침한다고 본 문장만 남겼습니다.
-                  ▶ 시각을 누르면 그 근거 구간으로 영상이 이동합니다.
-                </p>
-              )}
+              <Markdown>{unit.explanationArticleMd}</Markdown>
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-950">
+                <span className="font-bold">💡 한 줄 핵심: </span>
+                {unit.keyTakeawayKo}
+              </div>
               <div className="flex items-center gap-2 border-t border-indigo-100 pt-3">
                 <Button type="button" variant="outline" size="sm" disabled={slideIndex === 0} onClick={() => setSlideIndex((i) => Math.max(0, i - 1))}>
                   ← 이전 카드
@@ -268,28 +265,90 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
         </section>
       )}
 
+      {reading ? (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12" data-testid="lecture-reading-view">
+          <aside className="order-first lg:order-last lg:col-span-5">
+            {/* 데스크톱에서만 영상·목차를 고정한다. 모바일에서 고정하면 영상 카드가 본문을 가린다. */}
+            <div className="space-y-3 lg:sticky lg:top-4">
+              {videoCard}
+              <Card className="hidden lg:block">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm">목차 · 약 {Math.max(1, Math.round(readingChars / 500))}분 읽기</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-1 pt-0 text-xs">
+                  {segments.map((seg, idx) => (
+                    <a
+                      key={seg.id}
+                      href={`#${seg.id}`}
+                      className={`block truncate rounded px-2 py-1 hover:bg-slate-100 ${seg.id === activeSegment?.id ? "font-bold text-indigo-700" : "text-slate-700"}`}
+                    >
+                      {idx + 1}. {seg.title}
+                    </a>
+                  ))}
+                </CardContent>
+              </Card>
+            </div>
+          </aside>
+          <article className="space-y-10 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7">
+            <p className="text-xs text-slate-500" data-testid="pipeline-provenance-note">
+              자막 근거 검증 파이프라인이 만든 읽기 자료입니다. 문장마다 강의 자막 구간을 인용했고, 서로 다른 계열 판정자 두 명이 모두
+              자막이 뒷받침한다고 본 문장만 남겼습니다. 문장 끝 시각을 누르면 그 근거 구간으로 영상이 이동합니다.
+            </p>
+            {segments.map((seg, idx) => (
+              <section key={seg.id} id={seg.id} data-testid={`reading-section-${seg.id}`} className="scroll-mt-4 space-y-4">
+                <div className="space-y-1">
+                  <h2 className="text-lg font-bold leading-snug text-slate-900 sm:text-xl">
+                    {idx + 1}. {seg.title}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => jumpToSegment(seg)}
+                    className="cursor-pointer text-xs font-semibold text-indigo-600 hover:underline"
+                  >
+                    ▶ 영상 {formatTimestamp(seg.startSec)}–{formatTimestamp(seg.endSec)}
+                  </button>
+                </div>
+                {seg.summaryKo && (
+                  <p className="border-l-4 border-indigo-200 pl-4 text-[15px] leading-7 text-slate-600" data-testid={`segment-summary-${seg.id}`}>
+                    {seg.summaryKo}
+                  </p>
+                )}
+                {(seg.readingParagraphs ?? []).map((p, pi) => (
+                  <p key={pi} className="text-[15px] leading-8 text-slate-900 sm:text-base">
+                    {p.sentences.map((x, si) => (
+                      <React.Fragment key={si}>
+                        {x.textKo}
+                        <button
+                          type="button"
+                          onClick={() => jumpTo(Math.floor(x.fromSec))}
+                          data-testid={`evidence-${seg.id}-${pi + 1}-${si + 1}`}
+                          title="이 문장의 근거 자막 구간으로 영상 이동"
+                          className="mx-0.5 cursor-pointer align-super text-[10px] font-semibold text-indigo-500 hover:underline"
+                        >
+                          {formatTimestamp(Math.floor(x.fromSec))}
+                        </button>{" "}
+                      </React.Fragment>
+                    ))}
+                  </p>
+                ))}
+                {seg.questions.length > 0 && (
+                  <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                    <span className="text-xs text-slate-500">이 절의 문항:</span>
+                    {seg.questions.map((q) => (
+                      <Link key={q.id} href={`/questions/${q.id}`} className="text-xs font-semibold text-indigo-600 hover:underline">
+                        [{isQuizType(q.type) ? "퀴즈" : "개념"}] {q.id} →
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+            ))}
+          </article>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
-          <Card className="overflow-hidden">
-            <div className="relative aspect-video w-full bg-slate-950">
-              <iframe
-                ref={iframeRef}
-                data-testid="youtube-embed-iframe"
-                data-current-sec={currentSec}
-                src={embedUrl}
-                title={lecture.title}
-                className="h-full w-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            </div>
-            <CardContent className="space-y-3 p-4">
-              <Badge variant="info" data-testid="current-timestamp-badge">
-                현재 이동 위치: {formatTimestamp(currentSec)} ({currentSec}초)
-              </Badge>
-              <AttributionBadge attribution={lecture.attribution} />
-            </CardContent>
-          </Card>
+          {videoCard}
 
           {shown && syllabus && (
             <Card data-testid="syllabus-metadata-card">
@@ -371,6 +430,7 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
           </Card>
         </div>
       </div>
+      )}
     </div>
   );
 }
