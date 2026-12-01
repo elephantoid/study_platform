@@ -6,6 +6,7 @@ caches every answer so the same inputs give the same ledger without new calls.
 
 import hashlib
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -187,6 +188,10 @@ def cmd_draft(args) -> int:
               f"then run lecture-draft --from-paste <file>")
         return 0
     only = set(args.segments) if args.segments else None
+    if only and (bad := sorted(x for x in only if not x.startswith(f"{args.only[0] if args.only else ''}-s")
+                               or not re.fullmatch(r"[a-z0-9-]+-l\d\d-s\d\d", x))):
+        print(f"unknown segment id(s): {bad}", file=sys.stderr)  # a typo must not become a silent 0-claim run
+        return 2
     if args.from_paste:
         led = paste.to_ledger(Path(args.from_paste).read_text(), pk)
     else:
@@ -219,6 +224,10 @@ def cmd_run(args) -> int:
     if lid is None:
         return 2
     only = set(args.segments) if args.segments else None
+    if only and (bad := sorted(x for x in only if not x.startswith(f"{args.only[0] if args.only else ''}-s")
+                               or not re.fullmatch(r"[a-z0-9-]+-l\d\d-s\d\d", x))):
+        print(f"unknown segment id(s): {bad}", file=sys.stderr)  # a typo must not become a silent 0-claim run
+        return 2
     try:
         pk = pack.load(lid)
     except pack.PackError as e:

@@ -249,3 +249,8 @@ def test_failed_reply_is_recovered_without_a_call(pk, raw_dir):
     assert draft.plan(pk, only={seg["id"]}) == []
     led, st = draft.run(pk, judge.AiRunner(), max_calls=0, only={seg["id"]})
     assert [c["textKo"] for c in led["claims"]] == ["문장이다."] and raw_dir() == []
+
+
+def test_run_rejects_unknown_segment_ids(raw_dir):
+    assert cli.main(["lecture-run", "--only", LID, "--segments", f"{S1} {S2}", "--estimate"]) == 2
+    assert cli.main(["lecture-run", "--only", LID, "--segments", "other-2026au-l01-s01", "--estimate"]) == 2
