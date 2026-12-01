@@ -1,0 +1,7 @@
+# D4 (lecture.checks): spellings the transcript uses for a term a claim writes differently.
+# Key "*" applies to every lecture; a lectureId key applies to that lecture only.
+# Add an alias only with evidence that the lecture says the term (e.g. ASR or caption spelling),
+# never to silence an alert about a term the lecture does not say.
+"*":
+  # The CS329Z L01 captions mostly spell the paper name as "reflection" (design report §1.3).
+  Reflexion: [reflection]

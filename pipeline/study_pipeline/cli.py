@@ -6,6 +6,7 @@ import sys
 from . import audit, check, extract_interview, extract_notes, gate, repos, sources, transcripts, youtube
 from .config import MANIFEST_DIR
 from .failguard import Aborted, FailGuard
+from .lecture import cli as lecture_cli
 
 
 def _read(name: str) -> dict:
@@ -20,12 +21,23 @@ def _write(name: str, data: dict) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ingest")
-    ap.add_argument("step", choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "all"])
+    ap.add_argument(
+        "step",
+        choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "all",
+                 # Lecture grounding (docs/LECTURE_PIPELINE.md). Deterministic, never part of `all`.
+                 "lecture-pack", "lecture-check", "lecture-regress"],
+    )
     ap.add_argument("--refresh", action="store_true", help="re-fetch videos / transcripts already fetched")
     ap.add_argument("--only", nargs="*", help="transcripts: limit to these lectureIds or sourceIds")
     ap.add_argument("--require-transcripts", action="store_true", help="check: missing transcript is an error (local hook)")
     ap.add_argument("--base", help="gate: compare HEAD with this ref (CI); default compares the staged index (hook)")
+    ap.add_argument("--claims", help="lecture-check: claims ledger JSON (lecture-claims@1)")
+    ap.add_argument("--commit", default="ddf2e2e", help="lecture-regress: labelled commit (tests/fixtures/lecture_regression/<commit>.yaml)")
+    ap.add_argument("--fetch", action="store_true", help="lecture-regress: first copy the failed files out of git history into RAW_DIR")
     args = ap.parse_args(argv)
+
+    if args.step.startswith("lecture-"):
+        return lecture_cli.main(args)
 
     if args.step == "check":
         errors, warnings = check.check(require_transcripts=args.require_transcripts)

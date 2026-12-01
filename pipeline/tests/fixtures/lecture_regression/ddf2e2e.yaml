@@ -1,0 +1,348 @@
+# Regression labels: the 2026-11-16 CC review of the NotebookLM v1 lecture files at commit ddf2e2e
+# (CME295 HIGH 6 / MED 10 / LOW 7, CS329Z HIGH 9 / MED 14 / LOW 8 = 54).
+# Written once from the review session record; see docs/LECTURE_PIPELINE.md §회귀.
+#
+# No transcript text here (CONTRACT §3.1, summary_link): `gist` is a Korean paraphrase of the finding.
+# where   locations in the decomposed file (regress.decompose paths; fnmatch globs, prefix match)
+# tokens  Latin terms / numbers that are themselves the error (BPE, 95 …). A D4/D5 alert counts as a
+#         strict catch only when its token is listed here. Empty = the error is Korean-only wording.
+# category  contradiction | unsupported | technical | fabricated-slides | slide-meta | date | omission | timing | link | topic
+commit: ddf2e2e
+lectures:
+  cme295-2025au-l01:
+    path: content/lectures/cme295/cme295-2025au-l01.md
+  cs329z-2026au-l01:
+    path: content/lectures/cs329z/cs329z-2026au-l01.md
+findings:
+  # ---------------- CME295 L01 (23)
+  - id: cme-h1
+    lecture: cme295-2025au-l01
+    severity: HIGH
+    category: contradiction
+    where: [segments/s02/units/u01/slideVisualBullets, segments/s02/slideKeyPointsPlaceholder]
+    gist: 코딩 과제·프로젝트가 있다고 씀. 강의는 과제 없음, 중간·기말 50:50
+  - id: cme-h2
+    lecture: cme295-2025au-l01
+    severity: HIGH
+    category: contradiction
+    where: [segments/s02/units/u01/explanationArticleMd, segments/s02/units/u01/keyTakeawayKo]
+    gist: 슬라이드 학습 후 직접 구현하는 학습 루프 강조. 강의에 없고 과제 없음과 모순
+  - id: cme-h3
+    lecture: cme295-2025au-l01
+    severity: HIGH
+    category: date
+    where: [syllabus/date]
+    gist: 강의 날짜 오류 (실제 2025-09-26 추정)
+  - id: cme-h4
+    lecture: cme295-2025au-l01
+    severity: HIGH
+    category: slide-meta
+    where: [syllabus/slidesUrl, syllabus/deckPageCount, syllabus/slidesTitle, syllabus/notebookLmUrl]
+    gist: 덱 URL이 홈페이지, 쪽수 64·덱 제목 지어냄, NotebookLM URL이 제품 첫 페이지
+  - id: cme-h5
+    lecture: cme295-2025au-l01
+    severity: HIGH
+    category: fabricated-slides
+    where: [segments/*/slideRange, segments/*/units/*/slideNumberLabel]
+    gist: 64쪽을 챕터 9개에 고르게 나눈 슬라이드 번호
+  - id: cme-h6
+    lecture: cme295-2025au-l01
+    severity: HIGH
+    category: unsupported
+    where: [segments/s08/summaryKo, segments/s08/units/u01/explanationArticleMd, segments/s08/units/u01/keyTakeawayKo]
+    gist: 잔차 연결·층 정규화와 그에 기댄 학습 안정성 주장. 강의에서 언급 없음
+  - id: cme-m1
+    lecture: cme295-2025au-l01
+    severity: MED
+    category: unsupported
+    where: [body]
+    gist: 공식 덱의 9개 구간에 맞췄다고 씀. 9개는 YouTube 챕터
+  - id: cme-m2
+    lecture: cme295-2025au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s01/summaryKo, segments/s01/slideKeyPointsPlaceholder, segments/s01/units/u01/slideVisualBullets, segments/s01/units/u01/explanationArticleMd, segments/s01/units/u01/keyTakeawayKo]
+    gist: 시스템 최적화·서빙·에이전트까지 다룬다고 씀. 1강 목표는 트랜스포머 원리와 LLM 학습·응용
+  - id: cme-m3
+    lecture: cme295-2025au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s03/summaryKo, segments/s03/slideKeyPointsPlaceholder, segments/s03/units/u01/slideVisualBullets, segments/s03/units/u01/explanationArticleMd, segments/s03/units/u01/keyTakeawayKo]
+    gist: 규칙→신경망 역사, 인코더/디코더 이분법. 강의는 과제 3분류와 평가 지표
+  - id: cme-m4
+    lecture: cme295-2025au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s04/slideKeyPointsPlaceholder, segments/s04/units/u01/slideVisualBullets, segments/s04/units/u01/notebookLmPrompt, segments/s04/summaryKo, segments/s04/units/u01/slideTitle]
+    tokens: [BPE, WordPiece]
+    gist: BPE·WordPiece 병합 알고리즘. 강의는 토큰화 단위 비교만 함
+  - id: cme-m5
+    lecture: cme295-2025au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s05/units/u01/explanationArticleMd]
+    gist: 네거티브 샘플링. 강의에서 언급 없음
+  - id: cme-m6
+    lecture: cme295-2025au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s05/slideKeyPointsPlaceholder]
+    gist: 차원의 저주·분포 가설 용어. 강의는 원핫 벡터 직교성 논증
+  - id: cme-m7
+    lecture: cme295-2025au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s06/slideKeyPointsPlaceholder, segments/s06/title]
+    tokens: [GRU]
+    gist: GRU. 강의는 LSTM 셀 상태만 다룸
+  - id: cme-m8
+    lecture: cme295-2025au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s07/slideKeyPointsPlaceholder, segments/s07/units/u01/slideVisualBullets, segments/s07/units/u01/explanationArticleMd]
+    gist: sqrt(d_k) 스케일링을 s07에 둠. 강의는 s09에서 다룸, 기울기 포화 설명은 강의 밖
+  - id: cme-m9
+    lecture: cme295-2025au-l01
+    severity: MED
+    category: omission
+    where: [segments/s08]
+    gist: cross-attention, 헤드와 CNN 필터 비교, label smoothing 누락
+  - id: cme-m10
+    lecture: cme295-2025au-l01
+    severity: MED
+    category: technical
+    where: [segments/s08/units/u01/slideVisualBullets]
+    gist: 어텐션이 순열 불변이라고 씀 (정확히는 순열 등변)
+  - id: cme-l1
+    lecture: cme295-2025au-l01
+    severity: LOW
+    category: technical
+    where: [segments/s04/units/u01/keyTakeawayKo]
+    gist: 서브워드가 OOV를 해소한다고 씀. 강의는 완화
+  - id: cme-l2
+    lecture: cme295-2025au-l01
+    severity: LOW
+    category: omission
+    where: [segments/s06]
+    gist: 2014년 어텐션 도입(과거로의 직접 연결) 누락
+  - id: cme-l3
+    lecture: cme295-2025au-l01
+    severity: LOW
+    category: technical
+    where: [segments/s07/units/u01/keyTakeawayKo]
+    gist: 경로 길이 O(1)을 상수 시간으로 씀
+  - id: cme-l4
+    lecture: cme295-2025au-l01
+    severity: LOW
+    category: unsupported
+    where: [segments/s08/units/u01/explanationArticleMd, segments/s08/units/u01/slideVisualBullets, segments/s08/units/u01/notebookLmPrompt]
+    gist: 상삼각 마스킹·헤드 분할·연산량 보존. 원논문엔 맞지만 강의 밖
+  - id: cme-l5
+    lecture: cme295-2025au-l01
+    severity: LOW
+    category: topic
+    where: [segments/s08/topicIds]
+    gist: 아키텍처 구간에 학습·평가 토픽
+  - id: cme-l6
+    lecture: cme295-2025au-l01
+    severity: LOW
+    category: unsupported
+    where: [segments/s09/units/u01/slideVisualBullets, segments/s09/slideKeyPointsPlaceholder, segments/s09/units/u01/notebookLmPrompt]
+    tokens: [Head]
+    gist: LM Head·샘플링·배치 차원 B. 강의는 선형 사영+소프트맥스, 배치 차원 없음
+  - id: cme-l7
+    lecture: cme295-2025au-l01
+    severity: LOW
+    category: link
+    where: [syllabus/readingLinks/1]
+    gist: 치트시트 링크가 홈페이지를 가리킴
+  # ---------------- CS329Z L01 (31)
+  - id: cs-h1
+    lecture: cs329z-2026au-l01
+    severity: HIGH
+    category: date
+    where: [syllabus/date]
+    gist: 강의 날짜 오류 (실제 2026-09-23, 사이트 일정표)
+  - id: cs-h2
+    lecture: cs329z-2026au-l01
+    severity: HIGH
+    category: fabricated-slides
+    where: [segments/*/slideRange, segments/*/units/*/slideNumberLabel]
+    gist: 58쪽을 고르게 나눈 슬라이드 번호. 실제 덱 71쪽, 주제 위치도 불일치
+  - id: cs-h3
+    lecture: cs329z-2026au-l01
+    severity: HIGH
+    category: slide-meta
+    where: [syllabus/deckPageCount]
+    gist: deckPageCount 58, 실제 71
+  - id: cs-h4
+    lecture: cs329z-2026au-l01
+    severity: HIGH
+    category: unsupported
+    where: [body]
+    gist: 공식 덱 흐름에 맞췄다고 씀. 덱을 쓴 흔적 없음
+  - id: cs-h5
+    lecture: cs329z-2026au-l01
+    severity: HIGH
+    category: contradiction
+    where: [segments/s05/units/u01/explanationArticleMd, segments/s05/units/u01/keyTakeawayKo]
+    gist: 모델이 커져도 시스템 설계가 체급을 넘는다고 씀. 실제 Q&A는 포화 예측 불가·RSI·비용 비례
+  - id: cs-h6
+    lecture: cs329z-2026au-l01
+    severity: HIGH
+    category: contradiction
+    where: [segments/s06/summaryKo, segments/s06/title, segments/s06/units/u01/keyTakeawayKo, segments/s06/units/u01/slideTitle]
+    tokens: ["4"]
+    gist: 4대 핵심 컴포넌트. 강의는 최소 5개(환경 포함)
+  - id: cs-h7
+    lecture: cs329z-2026au-l01
+    severity: HIGH
+    category: unsupported
+    where: [segments/s08]
+    gist: 비용·신뢰성 트레이드오프 구간 전체가 강의 밖. 실제는 Reflexion·CoT·distill Q&A
+  - id: cs-h8
+    lecture: cs329z-2026au-l01
+    severity: HIGH
+    category: contradiction
+    where: [segments/s09/units/u01/slideVisualBullets, segments/s09/units/u01/explanationArticleMd, segments/s09/units/u01/keyTakeawayKo]
+    gist: 다중 에이전트 토론이 허점을 잡는다고 씀. 강의는 지금은 성능 이득이 작다고 함
+  - id: cs-h9
+    lecture: cs329z-2026au-l01
+    severity: HIGH
+    category: contradiction
+    where: [segments/s10/units/u01/slideVisualBullets, segments/s10/units/u01/explanationArticleMd, segments/s10/units/u01/keyTakeawayKo]
+    gist: 의미적 메모리를 도메인 지식 베이스로 정의. 강의 정의는 궤적 요약
+  - id: cs-m1
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: slide-meta
+    where: [syllabus/slidesUrl, syllabus/slidesTitle, syllabus/notebookLmUrl]
+    gist: 덱 URL이 사이트 루트, 덱 제목 지어냄, NotebookLM URL이 제품 첫 페이지
+  - id: cs-m2
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s02/summaryKo, segments/s02/slideKeyPointsPlaceholder]
+    gist: 프로젝트 평가 기준. 강의에 없음
+  - id: cs-m3
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s02/units/u01/explanationArticleMd]
+    gist: 프로덕션 병목이 평가와 안전성이라고 씀. 강의에 없음
+  - id: cs-m4
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s03/slideKeyPointsPlaceholder, segments/s03/units/u01/slideVisualBullets]
+    tokens: [STRIPS]
+    gist: STRIPS와 심볼릭·RL 한계 서술. 강의는 다른 연대기
+  - id: cs-m5
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s04/summaryKo, segments/s04/units/u01/slideVisualBullets, segments/s04/units/u01/explanationArticleMd]
+    gist: 초기 에이전트 실패 원인 분석을 지어냄. 강의는 잘 안 됐다고만 함
+  - id: cs-m6
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s05/units/u01/slideVisualBullets]
+    gist: 사전학습 데이터 고갈·외부 검증기. 강의에 없음
+  - id: cs-m7
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: contradiction
+    where: [segments/s06/units/u01/explanationArticleMd]
+    gist: 표준 청사진이라고 씀. 강의는 유일한 그림이 아니라고 함
+  - id: cs-m8
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s10/summaryKo, segments/s10/units/u01/explanationArticleMd, segments/s10/units/u01/slideVisualBullets]
+    gist: 인지과학 기억 분류 차용, 일화적 메모리 정의 오류
+  - id: cs-m9
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s11/slideKeyPointsPlaceholder, segments/s11/units/u01/explanationArticleMd]
+    gist: 수천 개의 API라고 씀. 강의는 1,600여 개 ML 모델 API
+  - id: cs-m10
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: omission
+    where: [segments/s11]
+    gist: 에이전트 골격 종합, 메모리 Q&A, OpenClaw 사고 누락
+  - id: cs-m11
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s12/units/u01/slideVisualBullets, segments/s12/units/u01/explanationArticleMd, segments/s12/units/u01/keyTakeawayKo]
+    gist: 워크플로 비용 예측·자율 에이전트 통제 불능. 강의는 다른 프레임
+  - id: cs-m12
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s13/slideKeyPointsPlaceholder, segments/s13/units/u01/slideVisualBullets, segments/s13/units/u01/keyTakeawayKo]
+    gist: MCP 권한 경계·보안 일원화. 강의에 없고 과장
+  - id: cs-m13
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s14/units/u01/slideVisualBullets]
+    tokens: ["95", "20"]
+    gist: 단계 정확도 95%와 20단계 수치를 지어냄
+  - id: cs-m14
+    lecture: cs329z-2026au-l01
+    severity: MED
+    category: unsupported
+    where: [segments/s14/units/u01/slideVisualBullets, segments/s14/units/u01/explanationArticleMd, segments/s14/slideKeyPointsPlaceholder]
+    gist: 간접 프롬프트 주입·최소 권한 샌드박스. 강의 사례와 다름
+  - id: cs-l1
+    lecture: cs329z-2026au-l01
+    severity: LOW
+    category: link
+    where: [syllabus/readingLinks]
+    gist: 공식 reading 3편 대신 ReAct·Reflexion
+  - id: cs-l2
+    lecture: cs329z-2026au-l01
+    severity: LOW
+    category: unsupported
+    where: [segments/s01/units/u01/slideVisualBullets, segments/s01/units/u01/explanationArticleMd]
+    gist: 인간-AI 상호작용 연구, 개설 취지. 이 구간은 강사 소개뿐
+  - id: cs-l3
+    lecture: cs329z-2026au-l01
+    severity: LOW
+    category: technical
+    where: [segments/s03/units/u01/keyTakeawayKo]
+    gist: 제로샷 계획. 강의 강조점은 퓨샷 인컨텍스트 학습
+  - id: cs-l4
+    lecture: cs329z-2026au-l01
+    severity: LOW
+    category: omission
+    where: [segments/s07/units/u01]
+    gist: ReAct의 reasoning·search 오류가 높다는 실패 분석 누락
+  - id: cs-l5
+    lecture: cs329z-2026au-l01
+    severity: LOW
+    category: timing
+    where: [segments/s07/units/u02/timestampSec]
+    gist: 카드 시각이 다른 내용 설명 중 (실제 약 2085초)
+  - id: cs-l6
+    lecture: cs329z-2026au-l01
+    severity: LOW
+    category: unsupported
+    where: [segments/s07/units/u02/explanationArticleMd]
+    gist: 코드 실행 예시·반성문을 단기 메모리에 둔다는 서술
+  - id: cs-l7
+    lecture: cs329z-2026au-l01
+    severity: LOW
+    category: unsupported
+    where: [segments/s11/units/u01/slideVisualBullets]
+    gist: Toolformer 손실 필터링 세부. 논문엔 맞지만 강의 밖
+  - id: cs-l8
+    lecture: cs329z-2026au-l01
+    severity: LOW
+    category: fabricated-slides
+    where: [segments/*/units/*/notebookLmPrompt]
+    gist: 프롬프트가 지어낸 슬라이드 번호를 참조
