@@ -1,0 +1,103 @@
+{
+ "lectureId": "fake-2026au-l01",
+ "sourceId": "fake-2026au",
+ "videoId": "AAAAAAAAAAA",
+ "title": "Fake lecture 1",
+ "durationSec": 120,
+ "track": [
+  "manual",
+  "en"
+ ],
+ "via": "fixture",
+ "segments": [
+  {
+   "id": "fake-2026au-l01-s01",
+   "title": "Logistics",
+   "startSec": 0,
+   "endSec": 60
+  },
+  {
+   "id": "fake-2026au-l01-s02",
+   "title": "Attention",
+   "startSec": 60,
+   "endSec": 120
+  }
+ ],
+ "cues": [
+  {
+   "s": 0.0,
+   "e": 3.5,
+   "t": "Welcome to the fake course on toy agents."
+  },
+  {
+   "s": 4.0,
+   "e": 7.5,
+   "t": "Today we will look at five components of an agent."
+  },
+  {
+   "s": 8.0,
+   "e": 11.5,
+   "t": "The first one is the language model core."
+  },
+  {
+   "s": 12.0,
+   "e": 15.5,
+   "t": "Then planning, memory, tools, and the environment."
+  },
+  {
+   "s": 16.0,
+   "e": 19.5,
+   "t": "Grading is fifty percent midterm and fifty percent final."
+  },
+  {
+   "s": 20.0,
+   "e": 23.5,
+   "t": "There is no homework in this course at all."
+  },
+  {
+   "s": 25.0,
+   "e": 28.5,
+   "t": "We also read the Reflection paper next week."
+  },
+  {
+   "s": 30.0,
+   "e": 33.5,
+   "t": "One thousand six hundred APIs were collected for training."
+  },
+  {
+   "s": 40.0,
+   "e": 43.5,
+   "t": "That is the end of the logistics part."
+  },
+  {
+   "s": 61.0,
+   "e": 64.5,
+   "t": "Now the transformer and self-attention."
+  },
+  {
+   "s": 65.0,
+   "e": 68.5,
+   "t": "Each token builds a query, a key and a value."
+  },
+  {
+   "s": 70.0,
+   "e": 73.5,
+   "t": "the quick brown fox jumps over the lazy dog near the quiet river bank"
+  },
+  {
+   "s": 80.0,
+   "e": 83.5,
+   "t": "Attention was introduced in 2014 for translation."
+  },
+  {
+   "s": 90.0,
+   "e": 93.5,
+   "t": "SWE-bench measures coding agents on real issues."
+  },
+  {
+   "s": 100.0,
+   "e": 103.5,
+   "t": "We stop here and continue next time."
+  }
+ ]
+}

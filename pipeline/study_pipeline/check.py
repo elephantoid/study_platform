@@ -29,12 +29,20 @@ def _transcript_shingles(lecture_id: str) -> frozenset[tuple[str, ...]] | None:
     p = RAW_DIR / "yt" / f"{lecture_id}.json"
     if not p.exists():
         return None  # CI has no raw transcripts; this check runs where they exist (local / pipeline)
-    words = _WORD.findall(" ".join(c["t"] for c in json.loads(p.read_text())["cues"]).lower())
+    return shingles_of(" ".join(c["t"] for c in json.loads(p.read_text())["cues"]))
+
+
+def shingles_of(text: str) -> frozenset[tuple[str, ...]]:
+    """Every run of QUOTE_WORDS consecutive words in `text` (lowercased). Shared with lecture.checks D7."""
+    words = _WORD.findall(text.lower())
     return frozenset(tuple(words[i:i + QUOTE_WORDS]) for i in range(len(words) - QUOTE_WORDS + 1))
 
 
 def copied_span(text: str, lecture_id: str) -> str | None:
-    shingles = _transcript_shingles(lecture_id)
+    return find_copy(text, _transcript_shingles(lecture_id))
+
+
+def find_copy(text: str, shingles: frozenset[tuple[str, ...]] | None) -> str | None:
     if not shingles:
         return None
     words = _WORD.findall(text.lower())
