@@ -437,3 +437,15 @@ def test_extract_interview_rejects_override_for_unknown_card(monkeypatch, tmp_pa
     run, _ = _interview(monkeypatch, tmp_path, "b-algo-009: {drop: b-algo-001}\n")
     with pytest.raises(ValueError, match="b-algo-009"):
         run()
+
+
+def test_scan_keeps_ids_of_a_manifest_without_lecture_ids_map(monkeypatch):
+    """Old manifests had ids only on the records: a rescan must not renumber them."""
+    src = Source(id="ibm-x", url="https://www.youtube.com/playlist?list=PL", kind="youtube-playlist", license="x",
+                 reuse="link_only", attribution="x", checkedAt="2026-12-01", uploader="IBM")
+    manifest = {"ibm-x": {"videos": {"old": {"videoId": "old", "title": "Agents", "lectureId": "ibm-x-l01", "durationSec": 10}}}}
+    monkeypatch.setattr(youtube, "list_playlist", lambda pid, limit=None: ["new", "old"])
+    monkeypatch.setattr(youtube, "_video_record", lambda s, v, g: {"videoId": v, "title": "Part 1 of something", "durationSec": 10})
+    youtube.scan([src], manifest, FailGuard())
+    ids = {v: r["lectureId"] for v, r in manifest["ibm-x"]["videos"].items()}
+    assert ids == {"old": "ibm-x-l01", "new": "ibm-x-l02"}
