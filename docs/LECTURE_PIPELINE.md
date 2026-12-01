@@ -37,7 +37,7 @@ RAW_DIR/yt/<lid>.json ──P1 lecture-pack──▶ work/<lid>/pack/evidence.{j
    lecture-sample → work/labels/<name>/sheet.md·csv (사람 라벨, 결정 5)                 [PR 3]
                        P4b 재지정(J2)    ──▶ 판정 탈락 문장의 근거 구간 재탐색     [다음 PR]
                        P5 xreview       ──▶ 파일 단위 교차 검수                     [모델, 다음 PR]
-                       P6 render        ──▶ content/lectures/… (kept 만)            [계약 변경 후, PR 4]
+                       P6 lecture-render ─▶ content/lectures/… (kept 만) + manifests/claims/<lid>.json  [PR 4]
 ```
 
 `RAW_DIR` 는 `~/.cache/study-platform/raw` 이고 `STUDY_RAW_DIR` 로 바꿀 수 있다. `work/` 에는 자막 원문이 들어가므로 **어떤 경우에도 commit 하지 않는다** (CONTRACT §3.1, `summary_link`). 저장소에는 스키마, 코드, 직접 쓴 가짜 자막 fixture, 원문 인용이 없는 회귀 라벨만 둔다.
@@ -338,26 +338,49 @@ ai-harness 5시간 쿼터 창을 따라 09:43Z~22:50Z 에 나눠 돌렸고, 캐�
   - disputed 17 + agreed 40 = 57건, 15~20분 분량이다. 모델 라벨은 보이지 않는다.
   - 2026-12-02 기준 주인은 "레이아웃이 나오면 본다" 고 했다. 감사 전까지 위 수치는 추정이다.
 
-## CONTRACT 변경 제안 (PR 4 에서 계약 변경 PR 로, AG 승인 필요)
+## 렌더 (`study_pipeline/lecture/render.py`, `ingest lecture-render`, PR 4)
 
-1. **§1 소유권(결정 6 반영):** 생성 문장 필드는 파이프라인이 렌더하고, AG 는 구간 분할과 UI 메타만 맡는다.
-2. **schema `generation`:**
-   - 추가 필드: `claimsRef`, `transcriptSha256`, `pipeline: lecture-claims@1`, `draftVia: api|paste`, `drafterFamily`
-   - `by` 에 파이프라인 값을 추가한다(예: `pipeline`). 지금 enum 에는 claude-code·antigravity·human·notebooklm 만 있다.
-3. **schema `review`:** `pass` 의 전제로 "원장 kept 전부 2계열 supported(초안기 계열 제외)" 를 `ingest check` 가 강제한다.
-4. **§3 "보충(강의 밖)" 문구:** 삭제한다(결정 3). D11 이 이미 버린다.
-5. **§4 `SlideStudyUnit`:**
-   - `timestampSec` = 첫 인용 cue 시작 시각
-   - `evidence: {fromSec,toSec}[]` 추가
-   - `slideNumberLabel`·`notebookLmPrompt` 를 선택 필드로. 덱 없는 파이프라인 카드에는 둘 다 없다. 지금 schema 는 필수다.
-   - `generatedBy` 에 파이프라인 값 추가
-6. **`notebookLmPrompt`:** 검증 제외 필드로 명시한다.
-7. **§3.1:** 원장 `pipeline/manifests/claims/<lid>.json` 은 commit 하고, `RAW_DIR/work/` 는 commit 하지 않는다. `work/labels/`(라벨 시트)도 commit 하지 않는다.
-8. **syllabus 메타:** `date`·`instructor` 는 메타 출처(`m*`) 스냅샷을 남긴다.
-9. **렌더 규칙:**
-   - `summaryKo` = 챕터 요약 kept 문장들
-   - `slideUnits` = `notes` kept 문장을 시간순으로 묶은 카드
-   - `judge-failed`·`pending` 문장은 렌더하지 않는다.
+```sh
+uv run ingest lecture-render --only cs329z-2026au-l01 --judged ~/.cache/study-platform/raw/work/cs329z-2026au-l01/run/<key>/judged.json
+```
+
+- **입력:** 판정까지 끝난 원장과 AG 가 만든 강의 파일 뼈대다. 뼈대가 없으면 렌더하지 않는다(결정 ⑥).
+- **출력:**
+  - `content/lectures/<course>/<lid>.md`
+  - `pipeline/manifests/claims/<lid>.json`: 원장에 kept 문장마다 인용 시각 `evidenceSec` 을 붙인 것. commit 하며, 자막 원문은 없다.
+- **렌더 규칙:**
+  - 구간 제목: YouTube 챕터 제목(manifest)
+  - `summaryKo`: 챕터 요약 kept 문장을 순서대로 이은 것
+  - `slideUnits`: 요점 kept 문장을 강의 시간순으로 5개씩 묶은 카드. 각 카드는 아래로 구성된다.
+    - `slideTitle` = 챕터 제목(+ " (k/n)")
+    - `timestampSec` = 첫 문장 근거 시작
+    - `bulletEvidence` = 불릿별 근거 구간
+    - `generatedBy: pipeline`
+  - `generation`: `by: pipeline`, `claimsRef`, `transcriptSha256`, 초안기·판정자 모델, 프롬프트 버전
+  - dropped·`judge-failed`·`pending` 문장은 렌더하지 않는다.
+  - syllabus·`slideRange`·`slideKeyPointsPlaceholder` 는 출처 없는 메타라 렌더하지 않는다. v2 파일의 날짜는 이전 검수에서 틀렸다고 지적된 값 그대로였다.
+- **status:** 생성 내용이 바뀌면 `status: draft` 로 돌리고 기존 `review` 를 지운다. 내용이 같으면 status 와 review 를 유지한다. draft 강의의 생성 내용은 학습자 화면에서 숨겨진다(CONTRACT §5). 로컬에서 보려면 `STUDY_SHOW_DRAFT=1 npm run dev` 로 띄운다.
+- **CI 대조:** `ingest check` 가 원장만으로 다시 렌더해 파일과 비교한다. 원장에 없는 문장, 손으로 고친 문장, 렌더러가 쓰지 않는 필드는 모두 오류다. 로컬 hook 에서는 원장 파일 전체에 12단어 복사 검사도 한다.
+- **첫 렌더(2026-12-02):** 아래 두 파일은 계속 draft 이고, 사람 검수 전이다.
+  - CME295 L01: kept 90문장 → 9구간, 카드 22장
+  - CS329Z L01: kept 87문장 → 14구간, 카드 20장
+
+## CONTRACT 변경 (PR 4 에서 반영한 것과 남은 것)
+
+반영(이 PR, AG 승인 필요):
+1. §1 소유권: `content/lectures/` 의 생성 필드는 파이프라인이 쓰고, 뼈대·UI 메타는 AG 가 쓴다(결정 ⑥). `pipeline/manifests/claims/` 를 추가했다.
+2. schema `generation`: `by: pipeline`, `claimsRef`·`transcriptSha256`·`pipeline` 을 추가했다. `pipeline` 이면 `claimsRef` 가 필수다.
+3. schema 검수: pipeline 생성물은 사람만 검수한다(계열 3개가 이미 관여했다).
+4. §3 "보충(강의 밖)" 허용 문구를 삭제했다(결정 ③).
+5. §4·schema `SlideStudyUnit`:
+   - `generatedBy: pipeline` 을 추가했다.
+   - pipeline 카드는 `slideNumberLabel`·`explanationArticleMd`·`keyTakeawayKo`·`notebookLmPrompt` 가 없고 `bulletEvidence` 가 필수다.
+   - 다른 생성자 카드는 기존 필수 필드를 그대로 유지한다.
+6. §3.1: 원장은 commit 하고, `RAW_DIR/work/` 는 commit 하지 않는다. `ingest check` 가 원장과 파일 일치를 검사한다.
+
+남음:
+- `review.verdict: pass` 의 추가 전제(교차 검수 xreview HIGH 0)는 xreview 단계가 생긴 뒤에 넣는다.
+- syllabus 메타(`date`·`instructor`)의 출처 스냅샷(`m*`)은 메타 수집 단계와 함께 넣는다. 그때까지 파이프라인 강의에는 syllabus 가 없다.
 
 ## 알려진 한계
 

@@ -14,7 +14,8 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 | `server/`, `docs/API.md` | CC | §4 의 API 구현 (Rust, PR #7). 예전 `app/api/` route handler 계획을 대체 |
 | `lib/content/`, `tests/parity/` | AG | UI 서버 전용 콘텐츠 로더. 모양은 `server/` 와 같고 패리티 테스트가 지킨다 (§4) |
 | `content/questions/`, `content/notes/` | CC | 면접 문항·개념 노트 생성 |
-| `content/lectures/` | AG | 강의 세그먼트·요약 생성 |
+| `content/lectures/` | AG + CC 파이프라인 | 뼈대(id·영상·구간 경계·`topicIds`·UI 메타·syllabus)는 AG. 생성 필드(`segments[].title`·`summaryKo`·`slideUnits`, `generation`)는 파이프라인 렌더(`ingest lecture-render`)만 쓴다 (주인 결정 2026-12-01 ⑥) |
+| `pipeline/manifests/claims/` | CC | 강의 claims 원장. 렌더된 강의 파일의 근거이며 commit 한다 (자막 원문 없음) |
 | `app/`, `components/`, `lib/demo/` | AG | 화면, UI 컴포넌트, 데모 세션 데이터 |
 | `content/sources.yaml`, `content/topics.yaml` | 공용 | 계약 변경 PR 로만 고친다 |
 | `content/schema.json`, `docs/CONTRACT.md` | 공용 | 계약 변경 PR 로만 고친다 |
@@ -35,6 +36,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 
 - 검수는 **생성한 쪽의 반대편**이 한다. CC 문항은 AG(Gemini)가, AG 강의 요약은 CC(Claude)가 본다.
 - **NotebookLM 산출물**(강의 `slideUnits` 해설 등)은 AG가 돌려서 `content/lectures/`에 넣되 `generation.by: notebooklm`으로 기록한다. 파일 안의 카드마다 `slideUnits[].generatedBy`도 적는다. NotebookLM은 Gemini 계열이므로, 파일이나 카드 중 하나라도 AG·NotebookLM이 쓴 것이면 검수는 CC 또는 사람만 한다(스키마가 강제). 자막 12단어 연속 복사 검사는 frontmatter 전체에 적용되고, 로컬 hook 에서는 참조한 강의의 자막이 없으면 오류다(CI 에는 자막이 없어 건너뛴다). 슬라이드 문장 원문 복사는 기계로 못 잡으므로 검수 체크리스트로 본다.
+- **강의 근거 검증 파이프라인 산출물** (`generation.by: pipeline`, `docs/LECTURE_PIPELINE.md`). 문장마다 자막 cue 를 인용하고, 결정적 검사와 초안기와 다른 계열 판정자 2명이 모두 `supported` 로 본 문장(`kept`)만 렌더한다. 파일의 생성 필드는 `generation.claimsRef` 원장을 다시 렌더한 결과와 정확히 같아야 하며 `ingest check` 가 CI 에서 대조한다(원장에 없는 문장 = 오류). 카드(`generatedBy: pipeline`)에는 슬라이드 번호·해설·한 줄 핵심·NotebookLM 질문이 없고 불릿마다 근거 구간(`bulletEvidence`)이 있다. 출처 없는 메타(syllabus·`slideRange`)는 렌더하지 않는다. 생성 내용이 바뀌면 `status: draft` 로 돌아가고, 검수(`review`)는 사람만 한다(초안기·판정자가 이미 세 계열을 다 썼다. 스키마가 강제).
 - **NotebookLM 입력과 슬라이드 출처** (2026-11-16 검수에서 두 강의가 fail 한 뒤 추가). 노트북에 넣은 소스를 `generation.sources[]` 에 적고, 강의 영상(`youtube`) 또는 자막(`transcript`)이 반드시 들어가야 한다(스키마). AG 파일 안의 NotebookLM 카드도 같다(`ingest check`). 슬라이드 번호(`slideRange`·`slideNumberLabel`)는 `syllabus.slidesUrl`(실제 PDF)의 쪽수로만 매기고 `deckPageCount` 를 넘으면 오류다. 덱이 없으면 슬라이드 필드를 모두 뺀다. `notebookLmUrl` 은 `…/notebook/<id>` 공유 URL 만 허용한다. 카드 시각이 전부 구간 시작과 같으면 경고한다. 이 규칙들은 지어내기를 어렵게 만들 뿐이며, 마지막 방어선은 자막 대조 검수다.
 - 검수자는 frontmatter 의 `review` 만 쓴다. 본문은 고치지 않고 `reasons` 에 적는다. 수정은 소유자가 한다.
 - `fail` 이면 소유자가 고친 뒤 `review` 를 지우고 다시 요청한다.
@@ -44,7 +46,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
   - GitHub: `.github/workflows/content.yml`. published 전환이 있는 PR 은 `publish-approved` 라벨이 없으면 실패한다.
   - 한계: `--no-verify` 나 라벨 직접 부착은 막지 못한다. 최종 관문은 사람의 병합이다. 이 장치는 전환을 눈에 띄게 만들 뿐이다.
 - 라이선스는 닫힌 목록이다. `verbatim` 은 허용 목록(`verbatimLicense`)의 라이선스만 쓸 수 있다 (fail closed).
-- 검수 체크리스트: 사실 오류 / 강의에서 말하지 않은 일반 지식이 "보충(강의 밖)" 표시 없이 섞였는가 / 슬라이드 번호가 실제 덱과 맞는가 / `reviewTarget`·`segmentId` 가 실재하는가 / 타임스탬프가 영상 길이 안에 있는가 / 자막 원문이 섞였는가 / 슬라이드 문장이 그대로 옮겨졌는가 / `link_only` 소스 원문이 섞였는가 / 기존 문항과 중복되는가.
+- 검수 체크리스트: 사실 오류 / 강의에서 말하지 않은 일반 지식이 섞였는가 ("보충(강의 밖)" 표기도 허용하지 않는다, 주인 결정 2026-12-01 ③) / 슬라이드 번호가 실제 덱과 맞는가 / `reviewTarget`·`segmentId` 가 실재하는가 / 타임스탬프가 영상 길이 안에 있는가 / 자막 원문이 섞였는가 / 슬라이드 문장이 그대로 옮겨졌는가 / `link_only` 소스 원문이 섞였는가 / 기존 문항과 중복되는가.
 - `followUps`(꼬리질문)는 선택 항목이며, 넣을 때는 정확히 3개다. 생성은 CC 문항 생성기가 한다. 개념 카드(`concept`)에도 둘 수 있다 (근거: PR #3 이 concept 11개에 붙였고 PR #7 API 가 그대로 내보낸다). 개념 카드의 꼬리질문은 해설을 펼친 뒤 채점 없는 자가 점검으로만 연다. 퀴즈 카드의 꼬리질문은 본 문항을 제출한 뒤 연다. 어느 쪽이든 `rubricKeywords`·`modelAnswerKo` 는 그 꼬리질문 답을 확정하기 전에는 화면에 보이지 않는다.
 - `syllabus`·`slideRange`·`slideUnits`는 선택 항목이다. 강의계획서·슬라이드가 없는 재생목록(IBM)은 생략한다.
 
@@ -57,7 +59,8 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - **문항 본문**: `## 문제` 로 시작한다. `concept` 은 `## 해설` 이 필수다. `open` 의 모범답안은 `rubric.modelAnswerKo` 에 둔다.
 - **개념 카드와 퀴즈 카드**: `type` 으로만 가른다. `concept` = 개념 카드(문제 + 해설). 채점하지 않으며 해설(`explanationMd`)을 펼친 뒤 FSRS 1–4 자가 평가만 한다. `open`·`mcq` = 퀴즈 카드(답을 내고 채점받는 카드). API 의 `type=quiz` 가 둘을 묶는다 (PR #7 `docs/API.md`). 채점(`POST /api/attempts`)이 없는 동안 UI 는 점수를 만들지 않고, draft 문항은 GRADER R2 대로 제출 뒤 모범답안만 보여 준다.
 - **원본 자막 위치**: `~/.cache/study-platform/raw/yt/<lectureId>.json` (전체 cue) 과 `<lectureId>.md` (챕터별 30초 단위 압축본, LLM 입력용). `ingest transcripts` 가 만든다. 두 worktree 가 같은 경로를 공유하며, 어떤 경우에도 repo 에 commit 하지 않는다. `STUDY_RAW_DIR` 로 경로를 바꿀 수 있다.
-- **검증**: `cd pipeline && uv run ingest check`. 스키마, 참조 무결성(topic, source, note, segment), link_only 본문 길이, 구간 시각 범위를 검사한다. 0 errors 가 PR 조건이다.
+- **검증**: `cd pipeline && uv run ingest check`. 스키마, 참조 무결성(topic, source, note, segment), link_only 본문 길이, 구간 시각 범위, 파이프라인 강의 파일과 claims 원장의 일치(원장 스키마·판정 규칙 포함)를 검사한다. 0 errors 가 PR 조건이다.
+- **claims 원장**: `pipeline/manifests/claims/<lectureId>.json` 은 commit 한다. 한국어 문장·cue ID·인용 시각(초)·판정 결과만 있고 자막 원문은 없다(로컬 hook 이 12단어 복사를 검사). 자막·근거 팩·캐시·라벨 시트가 있는 `RAW_DIR/work/` 는 commit 하지 않는다.
 
 ## 4. 앱 API 타입
 
@@ -154,14 +157,15 @@ type ReviewResult = { questionId: string; rating: 1 | 2 | 3 | 4; state: ReviewSt
 
 type SlideStudyUnit = {
   slideId: string;
-  slideNumberLabel: string;                 // 예: "Slides 01–04"
-  slideTitle: string;
-  timestampSec: number;
+  slideNumberLabel?: string;                // 예: "Slides 01–04". pipeline 카드에는 없다 (덱 근거 없음)
+  slideTitle: string;                       // pipeline 카드: YouTube 챕터 제목 (+ " (k/n)")
+  timestampSec: number;                     // pipeline 카드: 첫 불릿 근거 구간의 시작
   slideVisualBullets: string[];             // 슬라이드 요점을 한국어로 재구성. 원문 복사 금지
-  explanationArticleMd: string;             // 해설 글 (NotebookLM 생성 가능)
-  keyTakeawayKo: string;
-  notebookLmPrompt: string;                 // NotebookLM 심화 질문 프롬프트
-  generatedBy: "antigravity" | "notebooklm" | "human"; // 카드별 생성자 (frontmatter slideUnits[].generatedBy). UI 출처 표기와 교차 검수에 쓴다
+  bulletEvidence?: { fromSec: number; toSec: number }[]; // pipeline 카드: 불릿마다 근거 자막 구간
+  explanationArticleMd?: string;            // 해설 글 (NotebookLM 생성 가능). pipeline 카드에는 없다
+  keyTakeawayKo?: string;                   // pipeline 카드에는 없다
+  notebookLmPrompt?: string;                // NotebookLM 심화 질문 프롬프트. 검증 대상이 아니다. pipeline 카드에는 없다
+  generatedBy: "antigravity" | "notebooklm" | "human" | "pipeline"; // 카드별 생성자. pipeline 이 아닌 카드는 위 선택 필드를 모두 가진다 (스키마)
 };
 
 type LectureSyllabus = {

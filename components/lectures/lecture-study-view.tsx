@@ -150,6 +150,11 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
                     NotebookLM 생성
                   </Badge>
                 )}
+                {unit.generatedBy === "pipeline" && (
+                  <Badge variant="success" data-testid="pipeline-generated-badge">
+                    자막 근거 검증
+                  </Badge>
+                )}
               </div>
               <h2 className="text-base font-bold text-slate-900 sm:text-lg">📖 구간 학습 카드 — {activeSegment.title}</h2>
             </div>
@@ -169,7 +174,7 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
                     idx === slideIndex ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                   }`}
                 >
-                  {u.slideNumberLabel}
+                  {u.slideNumberLabel ?? `카드 ${idx + 1}`}
                 </button>
               ))}
             </div>
@@ -179,11 +184,25 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-900 p-5 text-white lg:col-span-5">
               <h3 className="text-base font-bold leading-snug sm:text-lg">{unit.slideTitle}</h3>
               <ul className="space-y-2 border-t border-slate-800 pt-3 text-xs leading-relaxed text-slate-200 sm:text-sm">
-                {unit.slideVisualBullets.map((b, i) => (
-                  <li key={i} className="break-words">
-                    • {b}
-                  </li>
-                ))}
+                {unit.slideVisualBullets.map((b, i) => {
+                  const ev = unit.bulletEvidence?.[i];
+                  return (
+                    <li key={i} className="break-words">
+                      • {b}
+                      {ev && (
+                        <button
+                          type="button"
+                          onClick={() => setCurrentSec(Math.floor(ev.fromSec))}
+                          data-testid={`bullet-evidence-${i + 1}`}
+                          className="ml-1.5 cursor-pointer whitespace-nowrap text-[11px] font-semibold text-indigo-300 hover:underline"
+                          title="이 문장의 근거 자막 구간으로 영상 이동"
+                        >
+                          ▶ {formatTimestamp(Math.floor(ev.fromSec))}–{formatTimestamp(Math.ceil(ev.toSec))}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
               <button
                 type="button"
@@ -197,20 +216,39 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
             <div className="space-y-4 rounded-xl border border-indigo-100 bg-indigo-50/30 p-5 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Badge variant={unit.generatedBy === "notebooklm" ? "info" : "outline"} data-testid="article-generated-by-badge">
-                  {unit.generatedBy === "notebooklm" ? "NotebookLM 생성" : `생성: ${unit.generatedBy}`}
+                  {unit.generatedBy === "notebooklm"
+                    ? "NotebookLM 생성"
+                    : unit.generatedBy === "pipeline"
+                      ? "생성: 자막 근거 검증 파이프라인"
+                      : `생성: ${unit.generatedBy}`}
                 </Badge>
-                <CopyButton
-                  getText={() => `[${lecture.course} ${unit.slideNumberLabel} — ${unit.slideTitle}]\n${unit.notebookLmPrompt}`}
-                  label="📓 NotebookLM 질문 복사"
-                  copiedLabel="✓ 질문 프롬프트 복사됨"
-                  testId="copy-slide-notebooklm-prompt"
-                />
+                {unit.notebookLmPrompt && (
+                  <CopyButton
+                    getText={() => `[${lecture.course} ${unit.slideNumberLabel ?? unit.slideTitle} — ${unit.slideTitle}]\n${unit.notebookLmPrompt}`}
+                    label="📓 NotebookLM 질문 복사"
+                    copiedLabel="✓ 질문 프롬프트 복사됨"
+                    testId="copy-slide-notebooklm-prompt"
+                  />
+                )}
               </div>
-              <Markdown>{unit.explanationArticleMd}</Markdown>
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-950">
-                <span className="font-bold">💡 한 줄 핵심: </span>
-                {unit.keyTakeawayKo}
-              </div>
+              {activeSegment.summaryKo && unit.generatedBy === "pipeline" && (
+                <p className="text-sm leading-relaxed text-slate-800" data-testid="pipeline-segment-summary">
+                  {activeSegment.summaryKo}
+                </p>
+              )}
+              {unit.explanationArticleMd && <Markdown>{unit.explanationArticleMd}</Markdown>}
+              {unit.keyTakeawayKo && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-950">
+                  <span className="font-bold">💡 한 줄 핵심: </span>
+                  {unit.keyTakeawayKo}
+                </div>
+              )}
+              {unit.generatedBy === "pipeline" && (
+                <p className="text-xs text-slate-500" data-testid="pipeline-provenance-note">
+                  카드의 문장마다 자막 구간을 인용했고, 서로 다른 계열 판정자 두 명이 모두 자막이 뒷받침한다고 본 문장만 남겼습니다.
+                  ▶ 시각을 누르면 그 근거 구간으로 영상이 이동합니다.
+                </p>
+              )}
               <div className="flex items-center gap-2 border-t border-indigo-100 pt-3">
                 <Button type="button" variant="outline" size="sm" disabled={slideIndex === 0} onClick={() => setSlideIndex((i) => Math.max(0, i - 1))}>
                   ← 이전 카드

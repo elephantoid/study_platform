@@ -24,7 +24,11 @@ function draftSnippets(): string[] {
       if ((fm.status ?? "draft") !== "draft") continue;
       for (const s of fm.segments ?? []) {
         if (s.summaryKo) out.push(String(s.summaryKo).slice(0, 30));
-        for (const u of s.slideUnits ?? []) out.push(String(u.explanationArticleMd).slice(0, 30), String(u.slideTitle));
+        for (const u of s.slideUnits ?? []) {
+          // pipeline 카드에는 해설이 없다: 없는 필드를 "undefined" 로 찾으면 엉뚱한 곳이 걸린다.
+          if (u.explanationArticleMd) out.push(String(u.explanationArticleMd).slice(0, 30));
+          for (const b of u.slideVisualBullets ?? []) out.push(String(b).slice(0, 30));
+        }
       }
       if (fm.syllabus?.instructor) out.push(`강사: ${fm.syllabus.instructor}`);
     }

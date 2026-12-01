@@ -91,7 +91,10 @@
         "relocated": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/cueRange"}]},
         "status": {"enum": ["pending", "kept", "dropped", "judge-failed"], "description": "pending = passed deterministic checks, awaiting judges. kept needs two judges of different families, both supported (owner decision 2). judge-failed = a call failed, a reply was not parseable, or both answers came from one family: not a content verdict, re-judged next run"},
         "judgeErrors": {"type": "array", "items": {"type": "string", "maxLength": 300}, "description": "Why judging did not finish (judge-failed only)"},
-        "dropReasons": {"type": "array", "items": {"type": "string"}}
+        "dropReasons": {"type": "array", "items": {"type": "string"}},
+        "evidenceSec": {"type": "array", "items": {"type": "object", "required": ["fromSec", "toSec"], "additionalProperties": false,
+                        "properties": {"fromSec": {"type": "number", "minimum": 0}, "toSec": {"type": "number", "minimum": 0}}},
+                        "description": "Seconds of each cited cue range, added by lecture-render so the committed ledger can be re-rendered without the transcript (CI)"}
       },
       "allOf": [
         {

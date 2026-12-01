@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .. import config
 from ..check import split_front
-from . import autolabel, checks, draft, judge, ledger, pack, paste, regress, sample
+from . import autolabel, checks, draft, judge, ledger, pack, paste, regress, render, sample
 from . import run as run_mod
 
 
@@ -328,6 +328,41 @@ def cmd_label(args) -> int:
     return 0
 
 
+def cmd_render(args) -> int:
+    """Kept claims -> content/lectures/<course>/<lid>.md, and the ledger (with evidenceSec) -> pipeline/manifests/claims/."""
+    lid = _one_lecture(args.only)
+    if lid is None or not args.judged or len(args.judged) != 1:
+        print("lecture-render: --only <lectureId> --judged <judged.json> (one) are required", file=sys.stderr)
+        return 2
+    hits = sorted((config.CONTENT / "lectures").glob(f"*/{lid}.md"))
+    if not hits:
+        print(f"lecture-render: no content/lectures/*/{lid}.md; AG creates the lecture shell first (decision 6)", file=sys.stderr)
+        return 1
+    try:
+        led = ledger.load(Path(args.judged[0]))
+        led = render.with_evidence(led, pack.load(lid))
+        front = split_front(hits[0].read_text())[0]
+        new = render.render(front, led, render.manifest_titles(lid))
+    except (ValueError, pack.PackError) as e:
+        print(f"lecture-render: {e}", file=sys.stderr)
+        return 1
+    if led["lectureId"] != lid:
+        print(f"lecture-render: ledger is for {led['lectureId']}", file=sys.stderr)
+        return 1
+    lp = render.ledger_path(lid)
+    lp.parent.mkdir(parents=True, exist_ok=True)
+    lp.write_text(ledger.dump(led))
+    hits[0].write_text(render.dump(new))
+    if errs := render.verify(split_front(hits[0].read_text())[0]):
+        print("lecture-render: the written file does not verify:\n  " + "\n  ".join(errs[:10]), file=sys.stderr)
+        return 1
+    kept = sum(c["status"] == "kept" for c in led["claims"])
+    cards = sum(len(s.get("slideUnits") or []) for s in new["segments"])
+    print(f"lecture-render {lid}: {kept} kept claims -> {len(new['segments'])} segments, {cards} cards; status {new['status']}")
+    print(f"  -> {hits[0].relative_to(config.ROOT)} + {lp.relative_to(config.ROOT)}")
+    return 0
+
+
 def main(args) -> int:
     if args.step == "lecture-pack":
         return cmd_pack(args.only)
@@ -337,6 +372,8 @@ def main(args) -> int:
         return cmd_draft(args)
     if args.step == "lecture-run":
         return cmd_run(args)
+    if args.step == "lecture-render":
+        return cmd_render(args)
     if args.step == "lecture-label":
         return cmd_label(args)
     if args.step == "lecture-sample":

@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
         choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "all",
                  # Lecture grounding (docs/LECTURE_PIPELINE.md). Deterministic, never part of `all`.
                  "lecture-pack", "lecture-check", "lecture-draft", "lecture-judge", "lecture-run",
-                 "lecture-regress", "lecture-sample", "lecture-label"],
+                 "lecture-regress", "lecture-sample", "lecture-label", "lecture-render"],
     )
     ap.add_argument("--refresh", action="store_true", help="re-fetch videos / transcripts already fetched")
     ap.add_argument("--only", nargs="*", help="transcripts: limit to these lectureIds or sourceIds")
