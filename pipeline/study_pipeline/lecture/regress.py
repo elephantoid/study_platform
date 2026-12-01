@@ -26,6 +26,7 @@ Scoring per finding (labels locate a finding to a field, not to one sentence)
 """
 
 import json
+import re
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -54,6 +55,8 @@ _META = ["lectureNo", "date", "instructor", "syllabusUrl", "slidesTitle", "slide
 
 
 def load_labels(commit: str) -> dict:
+    if not _COMMIT.fullmatch(commit):
+        raise ValueError(f"refusing commit {commit!r}")
     data = yaml.safe_load((LABELS_DIR / f"{commit}.yaml").read_text())
     ids = [f["id"] for f in data["findings"]]
     if len(ids) != len(set(ids)):
@@ -64,7 +67,14 @@ def load_labels(commit: str) -> dict:
     return data
 
 
+_COMMIT = re.compile(r"[0-9a-f]{7,40}")
+_LECTURE_PATH = re.compile(r"content/lectures/[a-z0-9]+/[a-z0-9]+(?:-[a-z0-9]+)*-l[0-9]{2}\.md")
+
+
 def failure_path(commit: str, repo_path: str, root: Path | None = None) -> Path:
+    # Both parts come from a CLI flag and a labels file; neither may reach outside RAW_DIR/regression.
+    if not _COMMIT.fullmatch(commit) or not _LECTURE_PATH.fullmatch(repo_path):
+        raise ValueError(f"refusing commit {commit!r} / path {repo_path!r}")
     return (root or config.RAW_DIR) / "regression" / commit / repo_path
 
 
@@ -73,7 +83,7 @@ def fetch(commit: str, labels: dict, root: Path | None = None) -> list[Path]:
     out = []
     for lec in labels["lectures"].values():
         dest = failure_path(commit, lec["path"], root)
-        blob = subprocess.run(["git", "-C", str(config.ROOT), "show", f"{commit}:{lec['path']}"],
+        blob = subprocess.run(["git", "-C", str(config.ROOT), "show", "--end-of-options", f"{commit}:{lec['path']}"],
                               check=True, capture_output=True).stdout
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(blob)

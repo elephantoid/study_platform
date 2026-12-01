@@ -334,7 +334,8 @@ def check_claim(claim: dict, ev: Evidence, cfg: Config, deck_pages: int | None, 
 
     # D3: several ranges run forward and do not overlap.
     for (a1, b1), (a2, b2) in zip(ranges, ranges[1:]):
-        if a2["s"] < b1["e"] and cue_index(a2["id"]) <= cue_index(b1["id"]):
+        # By cue index only: neighbouring YouTube cues overlap in time, so a time test would misfire.
+        if cue_index(a2["id"]) <= cue_index(b1["id"]):
             f.append(Finding("D3", "ranges-out-of-order", "drop", detail=f"{a2['id']} starts before {b1['id']} ends"))
 
     # D2: inside the claim's segment.

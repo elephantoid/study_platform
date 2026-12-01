@@ -28,7 +28,8 @@ def pk(raw) -> dict:
     return pack.build(raw)
 
 
-def claim(text, cites=(("c0002", "c0004"),), seg=S1, kind="lecture", n=1, field="segments/s01/summaryKo/0", **kw):
+def claim(text, cites=(("c0002", "c0004"),), seg=S1, kind="lecture", n=1, field=None, **kw):
+    field = field or (f"segments/{seg.rsplit('-', 1)[-1]}/summaryKo/{n}" if seg else f"body/{n}")
     prefix = seg or f"{LID}-{'meta' if kind == 'meta' else 'body'}"
     c = {"id": f"{prefix}-k{n:03d}", "segmentId": seg, "field": field, "order": n, "textKo": text, "kind": kind,
          "cites": [{"from": a, "to": b} for a, b in cites], "status": "pending"}
@@ -141,7 +142,9 @@ def test_ledger_schema_accepts_minimal(pk):
                                    {"family": "google", "model": "b", "verdict": "partial"}]}, "supported"),
     ({"status": "dropped"}, "dropReasons"),
     ({"cites": [{"from": "12", "to": "c0003"}]}, "from"),
-    ({"segmentId": "other-2026au-l01-s01"}, "not in lecture"),
+    ({"segmentId": "other-2026au-l01-s01"}, "needs segmentId"),
+    ({"segmentId": None}, "needs segmentId"),  # would otherwise skip D2
+    ({"segmentId": S2}, "needs segmentId"),  # field says s01
 ])
 def test_ledger_schema_rejects(pk, change, needle):
     errs = ledger.validate(led(pk, claim("문장.", **change)))
@@ -206,6 +209,7 @@ def test_window_padding_reaches_neighbouring_cues(pk):
     ((("c0013", "c0014"),), S1, "outside-segment"),  # D2: cites the next chapter (80 s+, beyond 60 + 30)
     ((("c0004", "c0002"),), S1, "range-reversed"),  # D3
     ((("c0005", "c0006"), ("c0002", "c0003")), S1, "ranges-out-of-order"),  # D3
+    ((("c0002", "c0004"), ("c0004", "c0005")), S1, "ranges-out-of-order"),  # D3: shared cue
     ((("c0001", "c0009"),), S1, "range-too-long"),  # D1: 0..43.5 s is fine, see next case
     ((("c0001", "c0099"),), S1, "unknown-cue"),  # D1
     ((("c0001", "c0002"),) * 4, S1, "too-many-ranges"),  # D1
@@ -361,3 +365,13 @@ def test_evidence_numbers(text, has, hasnt):
 def test_acronym_needs_content_words():
     assert checks.Window("we use natural language processing here").has_term("NLP", {})
     assert not checks.Window("you go read us the paper").has_term("GRU", {})
+
+
+@pytest.mark.parametrize("commit, path", [
+    ("ddf2e2e", "../../etc/passwd"),
+    ("ddf2e2e", "/abs/content/lectures/x/x-l01.md"),
+    ("--output=x", "content/lectures/cme295/cme295-2025au-l01.md"),
+])
+def test_regress_refuses_paths_outside_raw(commit, path):
+    with pytest.raises(ValueError):
+        regress.failure_path(commit, path)

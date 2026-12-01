@@ -1,6 +1,7 @@
 """Claims ledger (lecture-claims@1): load, validate, and the rules JSON Schema cannot express."""
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -29,8 +30,11 @@ def validate(ledger: dict) -> list[str]:
         seen.add(c["id"])
         if not c["id"].startswith(lid + "-"):
             errors.append(f"claim {c['id']}: id is not under lecture {lid}")
-        if c["segmentId"] and not c["segmentId"].startswith(lid + "-s"):
-            errors.append(f"claim {c['id']}: segment {c['segmentId']} is not in lecture {lid}")
+        # field and segmentId must agree, or a null segmentId would skip the in-segment check (D2).
+        m = re.match(r"segments/(s\d\d)(/|$)", c["field"])
+        want = f"{lid}-{m.group(1)}" if m else None
+        if c["segmentId"] != want:
+            errors.append(f"claim {c['id']}: field {c['field']} needs segmentId {want}, got {c['segmentId']}")
         if c["status"] == "kept":
             # Owner decision 2: two judges of *different* families, both supported.
             fams = {j["family"] for j in c.get("judges") or [] if j["verdict"] == "supported"}
