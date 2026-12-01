@@ -25,7 +25,8 @@ def main(argv: list[str] | None = None) -> int:
         "step",
         choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "all",
                  # Lecture grounding (docs/LECTURE_PIPELINE.md). Deterministic, never part of `all`.
-                 "lecture-pack", "lecture-check", "lecture-judge", "lecture-regress"],
+                 "lecture-pack", "lecture-check", "lecture-draft", "lecture-judge", "lecture-run",
+                 "lecture-regress", "lecture-sample", "lecture-label"],
     )
     ap.add_argument("--refresh", action="store_true", help="re-fetch videos / transcripts already fetched")
     ap.add_argument("--only", nargs="*", help="transcripts: limit to these lectureIds or sourceIds")
@@ -38,7 +39,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--segments", nargs="*", help="lecture-judge / lecture-regress --judge: only these segmentIds")
     ap.add_argument("--max-calls", type=int, default=0,
                     help="lecture-judge / regress --judge: budget of successful ai calls; the run refuses if the estimate is higher")
-    ap.add_argument("--estimate", action="store_true", help="lecture-judge / regress --judge: print the call estimate and stop")
+    ap.add_argument("--estimate", action="store_true", help="lecture-draft/judge/run, regress --judge: print the call estimate and stop")
+    ap.add_argument("--from-paste", help="lecture-draft / lecture-run: read a pasted NotebookLM answer instead of calling a drafter")
+    ap.add_argument("--notebooklm-prompt", action="store_true", help="lecture-draft: write the fixed NotebookLM prompt next to the pack and stop")
+    ap.add_argument("--judged", nargs="*", help="lecture-sample: judged ledgers (lecture-run judged.json) to sample from")
+    ap.add_argument("--labels", help="lecture-sample: a filled sheet.md / sheet.csv; prints precision and recall")
+    ap.add_argument("--name", help="lecture-sample: sheet folder name under RAW_DIR/work/labels/")
+    ap.add_argument("--sheet", help="lecture-label: a lecture-sample folder (with key.json)")
+    ap.add_argument("--stage", choices=["label", "verify", "tiebreak", "report"], default="report",
+                    help="lecture-label: label (cheap model) | verify (stronger model) | tiebreak (Opus on disputes) | report (no calls)")
+    ap.add_argument("--audit-labels", help="lecture-label: the owner's filled audit/sheet.md or .csv; prints the model labels' error rate")
     args = ap.parse_args(argv)
 
     if args.step.startswith("lecture-"):

@@ -5,13 +5,15 @@ caches every answer so the same inputs give the same ledger without new calls.
 """
 
 import hashlib
+import json
 import sys
 from collections import Counter
 from pathlib import Path
 
 from .. import config
 from ..check import split_front
-from . import checks, judge, ledger, pack, regress
+from . import autolabel, checks, draft, judge, ledger, pack, paste, regress, sample
+from . import run as run_mod
 
 
 def _lecture_front(lecture_id: str) -> dict | None:
@@ -161,11 +163,164 @@ def cmd_regress(commit: str, fetch: bool, judged: bool = False, segments: list[s
     return 0
 
 
+def _one_lecture(only: list[str] | None) -> str | None:
+    if not only or len(only) != 1:
+        print("--only <lectureId> (exactly one) is required", file=sys.stderr)
+        return None
+    return only[0]
+
+
+def cmd_draft(args) -> int:
+    lid = _one_lecture(args.only)
+    if lid is None:
+        return 2
+    try:
+        pk = pack.load(lid)
+    except pack.PackError as e:
+        print(f"lecture-draft: {e}", file=sys.stderr)
+        return 1
+    d = pack.work_dir(lid)
+    if args.notebooklm_prompt:
+        p = pack.write(pk) / "notebooklm-prompt.txt"
+        p.write_text(paste.NOTEBOOKLM_PROMPT)
+        print(f"lecture-draft: upload {p.parent / 'evidence.txt'} as a text source, ask with {p}, save the answer, "
+              f"then run lecture-draft --from-paste <file>")
+        return 0
+    only = set(args.segments) if args.segments else None
+    if args.from_paste:
+        led = paste.to_ledger(Path(args.from_paste).read_text(), pk)
+    else:
+        todo = draft.plan(pk, only=only)
+        print(f"lecture-draft {lid}: estimate {len(todo)} calls ({draft.DEFAULT_DRAFTER.expect}, {draft.PROMPT_ID}), budget {args.max_calls}")
+        if args.estimate:
+            return 0
+        runner = judge.AiRunner()
+        if todo and not _preflight(runner):
+            return 1
+        try:
+            led, st = draft.run(pk, runner, args.max_calls, only=only)
+        except judge.BudgetError as e:
+            print(f"lecture-draft: {e}", file=sys.stderr)
+            return 1
+        print(f"  calls ok {st.ok}, failed {st.failed} (not charged), cached chapters {st.cached}; failed chapters {st.failedSegments or '-'}")
+    if errs := ledger.validate(led):
+        print("lecture-draft: produced an invalid ledger:\n  " + "\n  ".join(errs[:10]), file=sys.stderr)
+        return 1
+    out = d / "draft"
+    out.mkdir(parents=True, exist_ok=True)
+    dest = out / f"{hashlib.sha256(ledger.dump(led).encode()).hexdigest()[:12]}.json"
+    dest.write_text(ledger.dump(led))
+    print(f"  {len(led['claims'])} claims ({led['draft']['via']}, family {led['draft'].get('family')}) -> {dest}")
+    return 0
+
+
+def cmd_run(args) -> int:
+    lid = _one_lecture(args.only)
+    if lid is None:
+        return 2
+    only = set(args.segments) if args.segments else None
+    try:
+        pk = pack.load(lid)
+    except pack.PackError as e:
+        print(f"lecture-run: {e}", file=sys.stderr)
+        return 1
+    if not args.from_paste:
+        est = run_mod.estimate(pk, only)
+        print(f"lecture-run {lid}: estimate draft {est['draft']} + judges ≤ {est['judgeUpperBound']} = {est['total']} calls, budget {args.max_calls}")
+        if args.estimate:
+            return 0
+    runner = judge.AiRunner()
+    if not _preflight(runner):
+        return 1
+    try:
+        rep = run_mod.run(lid, runner, args.max_calls, only, Path(args.from_paste) if args.from_paste else None,
+                          front=_lecture_front(lid))
+    except judge.BudgetError as e:
+        print(f"lecture-run: {e}", file=sys.stderr)
+        return 1
+    print(run_mod.format_report(rep))
+    return 0
+
+
+def cmd_sample(args) -> int:
+    if args.labels:
+        lp = Path(args.labels)
+        key = json.loads((lp.parent / "key.json").read_text())
+        print(json.dumps(sample.metrics(key, sample.read_labels(lp)), ensure_ascii=False, indent=1))
+        return 0
+    if not args.judged:
+        print("lecture-sample: --judged <judged.json …> or --labels <filled sheet> is required", file=sys.stderr)
+        return 2
+    items = []
+    for p in map(Path, args.judged):
+        led = ledger.load(p)
+        items.append((led, pack.load(led["lectureId"])))
+    sh = sample.build(items)
+    sh["key"]["sources"] = [str(Path(p).resolve()) for p in args.judged]  # lecture-label reloads the claims from these
+    d = sample.write(sh, args.name or sample.sheet_name([Path(p).resolve() for p in args.judged]))
+    print(f"lecture-sample: {len(sh['rows'])} items (population {sh['key']['population']}) -> {d}/sheet.md, sheet.csv")
+    return 0
+
+
+def cmd_label(args) -> int:
+    if not args.sheet:
+        print("lecture-label: --sheet <RAW_DIR/work/labels/<name>> is required", file=sys.stderr)
+        return 2
+    d = Path(args.sheet)
+    if args.audit_labels:
+        print(json.dumps(autolabel.audit_metrics(d / "audit", Path(args.audit_labels)), ensure_ascii=False, indent=1))
+        return 0
+    items, key = autolabel.load_items(d)
+    _, why = autolabel.to_verify(items)
+    who, todo = {
+        "label": (autolabel.LABELER, items),
+        "verify": (autolabel.VERIFIER, [i for i in items if i.sid in why]),
+        "tiebreak": (autolabel.TIEBREAK, [r for r in items if r.sid in {x["sid"] for x in autolabel.combine(items, why)["rows"] if x["outcome"] == "disputed"}]),
+        "report": (None, []),
+    }[args.stage]
+    if who is not None:
+        n = len(autolabel.plan(todo, who))
+        print(f"lecture-label {args.stage}: {len(todo)} items, estimate {n} calls ({who.expect}, {autolabel.LABEL_PROMPT_ID}), budget {args.max_calls}")
+        if args.estimate:
+            return 0
+        runner = judge.AiRunner()
+        if n and not _preflight(runner):
+            return 1
+        try:
+            st = autolabel.ask(todo, who, runner, args.max_calls)
+        except judge.BudgetError as e:
+            print(f"lecture-label: {e}", file=sys.stderr)
+            return 1
+        print(f"  calls ok {st['ok']}, failed {st['failed']} (not charged); item errors {len(st['errors'])}")
+        _, why = autolabel.to_verify(items)
+    comb = autolabel.combine(items, why, use_tiebreak=args.stage == "tiebreak" or any(
+        autolabel.answer(i, autolabel.TIEBREAK) for i in items))
+    rep = autolabel.report(comb, key)
+    out = d / "auto"
+    out.mkdir(exist_ok=True)
+    (out / "combined.json").write_text(ledger.dump(comb))
+    (out / "report.json").write_text(ledger.dump(rep))
+    audit = autolabel.audit_sheet(comb, d, items)
+    print(json.dumps({k: rep[k] for k in ("basis", "outcomes", "verifyReasons", "firstVsSystemAgree", "firstLabelled", "evidenceOutsideCites")}, ensure_ascii=False))
+    m = rep["metrics"]
+    print(f"  (estimate, model-assisted) kept precision {m['keptPrecision']}, over-drop {m['overDrop']}, recall {m['unsupportedRecall']}")
+    print(f"  owner audit sheet -> {audit}/sheet.md ({len(json.loads((audit / 'key.json').read_text())['items'])} items)")
+    return 0
+
+
 def main(args) -> int:
     if args.step == "lecture-pack":
         return cmd_pack(args.only)
     if args.step == "lecture-check":
         return cmd_check(args.claims)
+    if args.step == "lecture-draft":
+        return cmd_draft(args)
+    if args.step == "lecture-run":
+        return cmd_run(args)
+    if args.step == "lecture-label":
+        return cmd_label(args)
+    if args.step == "lecture-sample":
+        return cmd_sample(args)
     if args.step == "lecture-judge":
         return cmd_judge(args.claims, args.segments, args.max_calls, args.estimate)
     return cmd_regress(args.commit, args.fetch, args.judge, args.segments, args.max_calls, args.estimate)

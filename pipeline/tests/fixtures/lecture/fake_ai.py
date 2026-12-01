@@ -26,11 +26,31 @@ else:
 if mode == "fail" or (mode == "flaky" and n % 2 == 1):
     sys.stderr.write("error backend timed out\n")
     sys.exit(1)
-backend, model = {"review": ("antigravity", "gemini-4-carbon"), "plan": ("codex", "gpt-6.2-sol")}[role]
+backend, model = {"review": ("antigravity", "gemini-4-carbon"), "plan": ("codex", "gpt-6.2-sol"),
+                  "scout": ("codex", "gpt-6-luna")}[role]
 if "--model" in args:
     backend, model = "antigravity", args[args.index("--model") + 1]
 if mode == "samefamily":
     backend, model = "antigravity", "gemini-4-carbon"
+if "auditing Korean study-note" in prompt:  # labeler / verifier
+    out = []
+    for sid, text in re.findall(r"^- id (\S+): (.*)$", prompt, re.M):
+        lab = "X" if "NOPE" in text or ("FLIP" in text and "sonnet" in model) else "O"
+        out.append({"id": sid, "label": lab, "evidence": [], "confidence": 0.5 if "LOWC" in text else 0.9, "why": "t"})
+    print(json.dumps({"text": json.dumps(out), "status": "SUCCESS", "backend": backend, "model": model, "callId": f"fake-{n}"}))
+    sys.exit(0)
+if "Korean study notes" in prompt:  # drafter
+    cues = re.findall(r"^\[(c\d{4,}) ", prompt, re.M)
+    if mode == "garbage":
+        out = "sorry"
+    else:
+        out = json.dumps([
+            {"kind": "summary", "textKo": "이 챕터는 구성 요소를 다룬다.", "cites": [{"from": cues[0], "to": cues[0]}]},
+            {"kind": "note", "textKo": "에이전트 구성 요소는 다섯 가지다.", "cites": [{"from": cues[1], "to": cues[min(3, len(cues) - 1)]}]},
+            {"kind": "note", "textKo": "NOPE 인용 없는 일반론이다.", "cites": []},
+        ], ensure_ascii=False)
+    print(json.dumps({"text": out, "status": "SUCCESS", "backend": backend, "model": model, "callId": f"fake-{n}"}))
+    sys.exit(0)
 items = []
 for cid, text in re.findall(r"^- id (\S+) \(cites [^)]*\): (.*)$", prompt, re.M):
     if "DROPME" in text:
