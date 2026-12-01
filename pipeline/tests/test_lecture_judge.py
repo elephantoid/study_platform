@@ -81,8 +81,8 @@ def test_failures_are_judge_failed_not_unsupported(pk, fake_ai, monkeypatch, mod
     if mode == "fail":
         # Failure cap = budget (2): review's call + retry fail, then plan is not even tried.
         assert (st.ok, st.failed) == (0, 2) and fake_ai() == ["review", "review"]
-    if mode == "garbage":
-        assert judge.plan(out, pk)  # nothing cached: the next run asks again
+    if mode in ("garbage", "samefamily"):
+        assert judge.plan(out, pk)  # nothing usable cached: the next run asks again
 
 
 def test_missing_claim_in_reply_is_judge_failed(pk, fake_ai):

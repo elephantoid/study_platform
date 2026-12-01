@@ -286,7 +286,9 @@ def plan(ledger: dict, pack: dict, judges=None, segments: set[str] | None = None
     for j in judges or judges_for(ledger):
         by_seg: dict = {}
         for c in ledger["claims"]:
-            if judgeable(c, segments) and cache_get(cache_key(j, c, pack), root) is None:
+            hit = cache_get(cache_key(j, c, pack), root) if judgeable(c, segments) else None
+            # A cached answer from the wrong family (role fallback) is no answer: ask again.
+            if judgeable(c, segments) and (hit is None or hit.get("family") != j.family):
                 by_seg.setdefault(c["segmentId"] or "", []).append(c)
         for seg in sorted(by_seg):
             cs = by_seg[seg]
