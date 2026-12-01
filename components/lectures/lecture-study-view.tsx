@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LectureReadingView } from "@/components/lectures/lecture-reading-view";
 
 const YT_ORIGIN = "https://www.youtube.com";
 
@@ -105,11 +106,6 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
 
   // 파이프라인 강의는 카드가 아니라 교재식 읽기 본문이다 (10–15분 분량, 문장마다 근거 시각).
   const reading = shown && segments.some((sg) => (sg.readingParagraphs?.length ?? 0) > 0);
-  const readingChars = segments.reduce(
-    (n, sg) =>
-      n + (sg.summaryKo?.length ?? 0) + (sg.readingParagraphs ?? []).reduce((m, p) => m + p.sentences.reduce((k, x) => k + x.textKo.length, 0), 0),
-    0,
-  );
   const jumpTo = (sec: number) => {
     setCurrentSec(sec);
     setActiveSegmentId(segmentAt(segments, sec)?.id);
@@ -266,85 +262,7 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
       )}
 
       {reading ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12" data-testid="lecture-reading-view">
-          <aside className="order-first lg:order-last lg:col-span-5">
-            {/* 데스크톱에서만 영상·목차를 고정한다. 모바일에서 고정하면 영상 카드가 본문을 가린다. */}
-            <div className="space-y-3 lg:sticky lg:top-4">
-              {videoCard}
-              <Card className="hidden lg:block">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm">목차 · 약 {Math.max(1, Math.round(readingChars / 500))}분 읽기</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-1 pt-0 text-xs">
-                  {segments.map((seg, idx) => (
-                    <a
-                      key={seg.id}
-                      href={`#${seg.id}`}
-                      className={`block truncate rounded px-2 py-1 hover:bg-slate-100 ${seg.id === activeSegment?.id ? "font-bold text-indigo-700" : "text-slate-700"}`}
-                    >
-                      {idx + 1}. {seg.title}
-                    </a>
-                  ))}
-                </CardContent>
-              </Card>
-            </div>
-          </aside>
-          <article className="space-y-10 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7">
-            <p className="text-xs text-slate-500" data-testid="pipeline-provenance-note">
-              자막 근거 검증 파이프라인이 만든 읽기 자료입니다. 문장마다 강의 자막 구간을 인용했고, 서로 다른 계열 판정자 두 명이 모두
-              자막이 뒷받침한다고 본 문장만 남겼습니다. 문장 끝 시각을 누르면 그 근거 구간으로 영상이 이동합니다.
-            </p>
-            {segments.map((seg, idx) => (
-              <section key={seg.id} id={seg.id} data-testid={`reading-section-${seg.id}`} className="scroll-mt-4 space-y-4">
-                <div className="space-y-1">
-                  <h2 className="text-lg font-bold leading-snug text-slate-900 sm:text-xl">
-                    {idx + 1}. {seg.title}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => jumpToSegment(seg)}
-                    className="cursor-pointer text-xs font-semibold text-indigo-600 hover:underline"
-                  >
-                    ▶ 영상 {formatTimestamp(seg.startSec)}–{formatTimestamp(seg.endSec)}
-                  </button>
-                </div>
-                {seg.summaryKo && (
-                  <p className="border-l-4 border-indigo-200 pl-4 text-[15px] leading-7 text-slate-600" data-testid={`segment-summary-${seg.id}`}>
-                    {seg.summaryKo}
-                  </p>
-                )}
-                {(seg.readingParagraphs ?? []).map((p, pi) => (
-                  <p key={pi} className="text-[15px] leading-8 text-slate-900 sm:text-base">
-                    {p.sentences.map((x, si) => (
-                      <React.Fragment key={si}>
-                        {x.textKo}
-                        <button
-                          type="button"
-                          onClick={() => jumpTo(Math.floor(x.fromSec))}
-                          data-testid={`evidence-${seg.id}-${pi + 1}-${si + 1}`}
-                          title="이 문장의 근거 자막 구간으로 영상 이동"
-                          className="mx-0.5 cursor-pointer align-super text-[10px] font-semibold text-indigo-500 hover:underline"
-                        >
-                          {formatTimestamp(Math.floor(x.fromSec))}
-                        </button>{" "}
-                      </React.Fragment>
-                    ))}
-                  </p>
-                ))}
-                {seg.questions.length > 0 && (
-                  <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-                    <span className="text-xs text-slate-500">이 절의 문항:</span>
-                    {seg.questions.map((q) => (
-                      <Link key={q.id} href={`/questions/${q.id}`} className="text-xs font-semibold text-indigo-600 hover:underline">
-                        [{isQuizType(q.type) ? "퀴즈" : "개념"}] {q.id} →
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </section>
-            ))}
-          </article>
-        </div>
+        <LectureReadingView segments={segments} videoCard={videoCard} onSeek={jumpTo} onJumpSegment={jumpToSegment} />
       ) : (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">

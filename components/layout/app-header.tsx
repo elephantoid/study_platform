@@ -104,7 +104,8 @@ export function AppHeader() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 w-full border-b border-slate-200 bg-white/95 backdrop-blur">
+      {/* sm 이상에서만 고정. 모바일 헤더는 메뉴가 줄바꿈돼 높아서 고정하면 본문을 가린다 (overflow-x-clip 으로 sticky 가 실제로 동작하게 된 뒤의 조정) */}
+      <header className="top-0 z-30 w-full border-b border-slate-200 bg-white/95 backdrop-blur sm:sticky">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <Link href="/roles/agent" className="flex items-center gap-2 font-bold tracking-tight text-slate-900">
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-extrabold text-white">AI</span>

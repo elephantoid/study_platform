@@ -357,7 +357,11 @@ uv run ingest lecture-render --only cs329z-2026au-l01 --judged ~/.cache/study-pl
   - `generation`: `by: pipeline`, `claimsRef`, `transcriptSha256`, 초안기·판정자 모델, 프롬프트 버전
   - dropped·`judge-failed`·`pending` 문장은 렌더하지 않는다.
   - syllabus·`slideRange`·`slideUnits` 는 렌더하지 않는다. 앞의 둘은 출처 없는 메타이고, v2 파일의 날짜는 이전 검수에서 틀렸다고 지적된 값 그대로였다.
-- **화면:** 데스크톱에서는 왼쪽에 본문, 오른쪽에 고정된 영상과 목차("약 n분 읽기")가 있다. 모바일에서는 영상 뒤에 본문이 온다. 절 끝에는 그 구간의 문항 링크가 붙는다.
+- **화면** (`components/lectures/lecture-reading-view.tsx`)
+  - 데스크톱: 왼쪽에 본문, 오른쪽에 앱 헤더 아래로 고정된 영상과 목차("약 n분 읽기")가 있다. 목차는 스크롤 위치에 따라 지금 읽는 절을 표시한다.
+  - 모바일: 영상 다음에 접는 목차와 본문이 온다. 아무것도 고정하지 않는다.
+  - 문장 끝 위첨자 시각을 누르면 그 문장을 옅게 강조하고 영상을 근거 구간으로 옮긴다. 시각 버튼에는 스크린리더용 이름("근거 구간 …로 영상 이동")이 있다.
+  - 절 끝에는 그 구간의 문항 링크("이 절로 연습하기")가 붙는다.
 - **status:** 생성 내용이 바뀌면 `status: draft` 로 돌리고 기존 `review` 를 지운다. 내용이 같으면 status 와 review 를 유지한다. draft 강의의 생성 내용은 학습자 화면에서 숨겨진다(CONTRACT §5). 로컬에서 보려면 `STUDY_SHOW_DRAFT=1 npm run dev` 로 띄운다.
 - **CI 대조:** `ingest check` 가 원장만으로 다시 렌더해 파일과 비교한다. 원장에 없는 문장, 손으로 고친 문장, 렌더러가 쓰지 않는 필드는 모두 오류다. 로컬 hook 에서는 원장 파일 전체에 12단어 복사 검사도 한다.
 - **첫 렌더(2026-12-02):** 아래 두 파일은 계속 draft 이고, 사람 검수 전이다.
