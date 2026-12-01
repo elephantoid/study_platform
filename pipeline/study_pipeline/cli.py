@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
         "step",
         choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "all",
                  # Lecture grounding (docs/LECTURE_PIPELINE.md). Deterministic, never part of `all`.
-                 "lecture-pack", "lecture-check", "lecture-regress"],
+                 "lecture-pack", "lecture-check", "lecture-judge", "lecture-regress"],
     )
     ap.add_argument("--refresh", action="store_true", help="re-fetch videos / transcripts already fetched")
     ap.add_argument("--only", nargs="*", help="transcripts: limit to these lectureIds or sourceIds")
@@ -34,6 +34,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--claims", help="lecture-check: claims ledger JSON (lecture-claims@1)")
     ap.add_argument("--commit", default="ddf2e2e", help="lecture-regress: labelled commit (tests/fixtures/lecture_regression/<commit>.yaml)")
     ap.add_argument("--fetch", action="store_true", help="lecture-regress: first copy the failed files out of git history into RAW_DIR")
+    ap.add_argument("--judge", action="store_true", help="lecture-regress: also run the two model judges on --segments")
+    ap.add_argument("--segments", nargs="*", help="lecture-judge / lecture-regress --judge: only these segmentIds")
+    ap.add_argument("--max-calls", type=int, default=0,
+                    help="lecture-judge / regress --judge: budget of successful ai calls; the run refuses if the estimate is higher")
+    ap.add_argument("--estimate", action="store_true", help="lecture-judge / regress --judge: print the call estimate and stop")
     args = ap.parse_args(argv)
 
     if args.step.startswith("lecture-"):

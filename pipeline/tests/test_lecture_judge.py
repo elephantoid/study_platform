@@ -1,0 +1,210 @@
+"""Judge stage (PR 2) with a fake `ai` executable: no model is ever called here."""
+
+import json
+import os
+import shutil
+import stat
+
+import pytest
+
+from study_pipeline import cli, config
+from study_pipeline.lecture import checks, judge, ledger, pack
+
+from test_lecture import FIX, LID, S1, S2, claim, led
+
+
+@pytest.fixture
+def pk():
+    return pack.build(json.loads((FIX / f"{LID}.json").read_text()))
+
+
+@pytest.fixture
+def fake_ai(tmp_path, monkeypatch):
+    exe = tmp_path / "bin" / "ai"
+    exe.parent.mkdir()
+    shutil.copy(FIX / "fake_ai.py", exe)
+    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    log = tmp_path / "calls.log"
+    monkeypatch.setenv("STUDY_AI_BIN", str(exe))
+    monkeypatch.setenv("FAKE_AI_LOG", str(log))
+    monkeypatch.setattr(config, "RAW_DIR", tmp_path / "raw")
+
+    def calls():
+        return log.read_text().split() if log.exists() else []
+    return calls
+
+
+def checked(pk, *cs):
+    return checks.run(led(pk, *cs), pk)
+
+
+def by_id(ledger_):
+    return {c["id"]: c for c in ledger_["claims"]}
+
+
+def test_both_supported_is_kept_and_cached(pk, fake_ai):
+    src = checked(pk, claim("에이전트 구성 요소는 다섯 가지다."), claim("인용이 없다.", cites=(), n=2))
+    assert judge.plan(src, pk) and len(judge.plan(src, pk)) == 2  # one batch per judge; the uncited claim is not judged
+    out, st = judge.run(src, pk, judge.AiRunner(), max_calls=2)
+    assert ledger.validate(out) == []
+    a, b = out["claims"]
+    assert a["status"] == "kept" and {j["family"] for j in a["judges"]} == {"google", "openai"}
+    assert b["status"] == "dropped" and "judges" not in b  # deterministic drop is never sent to a judge
+    assert (st.ok, st.failed, st.cached) == (2, 0, 0) and fake_ai() == ["review", "plan"]
+    again, st2 = judge.run(src, pk, judge.AiRunner(), max_calls=0)  # cache: no budget needed, no calls
+    assert again == out and (st2.ok, st2.cached) == (0, 2) and len(fake_ai()) == 2
+
+
+@pytest.mark.parametrize("text, status, reasons", [
+    ("NOPE 강의에 없는 문장이다.", "dropped", ["judge-unsupported"]),
+    ("SPLIT 한쪽만 동의한다.", "dropped", ["judge-partial", "judges-disagree"]),
+])
+def test_anything_but_two_supported_is_dropped(pk, fake_ai, text, status, reasons):
+    out, _ = judge.run(checked(pk, claim(text)), pk, judge.AiRunner(), max_calls=2)
+    c = out["claims"][0]
+    assert (c["status"], c["dropReasons"]) == (status, reasons)
+    assert ledger.validate(out) == []
+
+
+@pytest.mark.parametrize("mode, err", [
+    ("garbage", "unparseable reply"),
+    ("fail", "call failed"),
+    ("samefamily", "expected openai"),
+])
+def test_failures_are_judge_failed_not_unsupported(pk, fake_ai, monkeypatch, mode, err):
+    monkeypatch.setenv("FAKE_AI_MODE", mode)
+    out, st = judge.run(checked(pk, claim("에이전트 구성 요소는 다섯 가지다.")), pk, judge.AiRunner(), max_calls=2)
+    c = out["claims"][0]
+    assert c["status"] == "judge-failed" and "dropReasons" not in c
+    assert any(err in e for e in c["judgeErrors"]), c["judgeErrors"]
+    assert ledger.validate(out) == []
+    if mode == "fail":
+        # Failure cap = budget (2): review's call + retry fail, then plan is not even tried.
+        assert (st.ok, st.failed) == (0, 2) and fake_ai() == ["review", "review"]
+    if mode == "garbage":
+        assert judge.plan(out, pk)  # nothing cached: the next run asks again
+
+
+def test_missing_claim_in_reply_is_judge_failed(pk, fake_ai):
+    out, _ = judge.run(checked(pk, claim("에이전트 구성 요소는 다섯 가지다."), claim("DROPME 빠진다.", n=2)),
+                       pk, judge.AiRunner(), max_calls=2)
+    a, b = out["claims"]
+    assert a["status"] == "kept"
+    assert b["status"] == "judge-failed" and "missing from reply" in b["judgeErrors"][0]
+
+
+def test_retry_recovers_flaky_call(pk, fake_ai, monkeypatch):
+    monkeypatch.setenv("FAKE_AI_MODE", "flaky")  # every odd call fails
+    out, st = judge.run(checked(pk, claim("에이전트 구성 요소는 다섯 가지다.")), pk, judge.AiRunner(), max_calls=2)
+    assert out["claims"][0]["status"] == "kept" and (st.ok, st.failed) == (2, 2)
+
+
+def test_budget_is_checked_before_any_call(pk, fake_ai):
+    src = checked(pk, claim("에이전트 구성 요소는 다섯 가지다."), claim("Attention 을 다룬다.", seg=S2, cites=(("c0013", "c0013"),), n=2))
+    assert len(judge.plan(src, pk)) == 4  # 2 segments x 2 judges
+    with pytest.raises(judge.BudgetError):
+        judge.run(src, pk, judge.AiRunner(), max_calls=3)
+    assert fake_ai() == []
+    out, _ = judge.run(src, pk, judge.AiRunner(), max_calls=2, segments={S1})  # narrowing fits the budget
+    assert [c["status"] for c in out["claims"]] == ["kept", "pending"]
+
+
+def test_batches_split_by_segment_and_size(pk):
+    cs = [claim(f"문장 {i}.", n=i) for i in range(1, 11)]
+    batches = judge.plan(checked(pk, *cs), pk)
+    assert [len(b) for _, b in batches] == [8, 2, 8, 2]
+
+
+def test_prompt_is_fixed_and_carries_only_cited_excerpt(pk):
+    c = claim("구성 요소는 다섯 가지다.", cites=(("c0002", "c0002"),))
+    cues = judge.excerpt_cues(pk, [c])
+    assert [x["id"] for x in cues] == ["c0001", "c0002", "c0003", "c0004", "c0005", "c0006", "c0007", "c0008"]  # 4 s cue, ±30 s
+    p = judge.render_prompt([c], cues)
+    assert "even when the sentence is true\n  in general" in p
+    assert f"- id {c['id']} (cites c0002): 구성 요소는 다섯 가지다." in p
+    assert "[c0013]" not in p  # outside the cite ±30 s
+
+
+def test_cache_key_changes_with_inputs(pk):
+    j = judge.DEFAULT_JUDGES[0]
+    c = claim("구성 요소는 다섯 가지다.")
+    k = judge.cache_key(j, c, pk)
+    assert judge.cache_key(j, {**c, "textKo": "다르다."}, pk) != k
+    assert judge.cache_key(j, {**c, "cites": [{"from": "c0003", "to": "c0004"}]}, pk) != k
+    assert judge.cache_key(judge.DEFAULT_JUDGES[1], c, pk) != k
+    assert judge.cache_key(j, c, {**pk, "transcriptSha256": "0" * 64}) != k
+
+
+@pytest.mark.parametrize("text", ["", "[]", "[{\"id\": \"x\", \"verdict\": \"maybe\"}]", "{\"id\": 1}"])
+def test_parse_reply_rejects_malformed(text):
+    with pytest.raises(judge.ParseError):
+        judge.parse_reply(text, ["x"])
+
+
+def test_family_of():
+    assert judge.family_of("antigravity", "gemini-4-carbon") == "google"
+    assert judge.family_of("antigravity", "claude-sonnet-5-5") == "anthropic"
+    assert judge.family_of("codex", "gpt-6.2-sol") == "openai"
+    assert judge.family_of("claude", "sonnet") == "anthropic"
+    assert judge.family_of("ollama", "qwen2.5-coder:7b") is None
+
+
+def test_cli_judge_estimate_then_run(pk, fake_ai, tmp_path, capsys):
+    (config.RAW_DIR / "yt").mkdir(parents=True)
+    shutil.copy(FIX / f"{LID}.json", config.RAW_DIR / "yt" / f"{LID}.json")
+    src = tmp_path / "claims.json"
+    src.write_text(json.dumps(led(pk, claim("에이전트 구성 요소는 다섯 가지다."))))
+    assert cli.main(["lecture-judge", "--claims", str(src), "--estimate"]) == 0
+    assert "estimate 2 calls" in capsys.readouterr().out and fake_ai() == []
+    assert cli.main(["lecture-judge", "--claims", str(src), "--max-calls", "1"]) == 1  # over budget: refuses
+    assert fake_ai() == []
+    assert cli.main(["lecture-judge", "--claims", str(src), "--max-calls", "2"]) == 0
+    [out] = (config.RAW_DIR / "work" / LID / "judged").glob("*.json")
+    assert by_id(json.loads(out.read_text()))[f"{S1}-k001"]["status"] == "kept"
+
+
+def test_cli_judge_refuses_when_doctor_fails(pk, fake_ai, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_AI_MODE", "sick")
+    (config.RAW_DIR / "yt").mkdir(parents=True)
+    shutil.copy(FIX / f"{LID}.json", config.RAW_DIR / "yt" / f"{LID}.json")
+    src = tmp_path / "claims.json"
+    src.write_text(json.dumps(led(pk, claim("에이전트 구성 요소는 다섯 가지다."))))
+    assert cli.main(["lecture-judge", "--claims", str(src), "--max-calls", "2"]) == 1
+    assert fake_ai() == []
+
+
+def test_judge_runs_in_empty_sandbox(pk, fake_ai):
+    r = judge.AiRunner()
+    assert r._cwd() == config.RAW_DIR / "work" / "judge-sandbox" and not os.listdir(r._cwd())
+
+
+def test_judges_never_share_the_drafter_family(pk, fake_ai):
+    fam = {by: {j.family for j in judge.judges_for({"draft": {"by": by}})} for by in
+           ("claude-code", "notebooklm", "antigravity", "codex", "human", "regression")}
+    assert fam["claude-code"] == {"google", "openai"}
+    assert fam["notebooklm"] == fam["antigravity"] == {"openai", "anthropic"}
+    assert fam["codex"] == {"google", "anthropic"}
+    assert fam["human"] == fam["regression"] == {"google", "openai"}
+    src = checked(pk, claim("에이전트 구성 요소는 다섯 가지다."))
+    src["draft"]["by"] = "notebooklm"
+    out, _ = judge.run(src, pk, judge.AiRunner(), max_calls=2)
+    c = out["claims"][0]
+    assert c["status"] == "kept" and {(j["family"], j["model"]) for j in c["judges"]} == {
+        ("openai", "gpt-6.2-sol"), ("anthropic", "claude-sonnet-5-5")}
+    assert fake_ai() == ["plan", "review"]
+
+
+JUDGED_SEGMENTS = ["cme295-2025au-l01-s02", "cme295-2025au-l01-s08", "cs329z-2026au-l01-s08",
+                   "cs329z-2026au-l01-s09", "cs329z-2026au-l01-s10"]
+
+
+def test_regression_with_judges_from_cache_only():
+    """Replays the 2026-12-01 judge run from RAW_DIR/work/judge-cache with zero calls; skips without it."""
+    from study_pipeline.lecture import regress
+    est = regress.run_judged("ddf2e2e", JUDGED_SEGMENTS, None, 0, estimate_only=True)
+    if est is None or est["estimate"]:
+        pytest.skip("failed files, transcripts or cached judge answers not on this machine")
+    rep = regress.run_judged("ddf2e2e", JUDGED_SEGMENTS, None, 0)
+    assert rep["calls"]["ok"] == 0 and rep["findingsInScope"] == 12
+    # Ratchet (docs/LECTURE_PIPELINE.md): deterministic 3/12 -> with judges 12/12 on these segments.
+    assert rep["deterministic"]["strict"] == 3 and rep["withJudges"]["strict"] >= 12

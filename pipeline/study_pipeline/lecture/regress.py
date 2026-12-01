@@ -35,7 +35,7 @@ import yaml
 
 from .. import config
 from ..check import split_front
-from . import checks, ledger, pack
+from . import checks, judge, ledger, pack
 
 LABELS_DIR = config.ROOT / "pipeline" / "tests" / "fixtures" / "lecture_regression"
 # Which finding categories a structural check is evidence for.
@@ -45,6 +45,8 @@ DOMAIN = {
     "D8": {"slide-meta", "date", "link"},
     "D3": {"timing"},
     "D11": {"unsupported"},
+    # Judges (J1) answer "is this sentence stated by the excerpt"; that is evidence for content errors only.
+    "J1": {"unsupported", "contradiction", "technical"},
 }
 TOKEN_CHECKS = {"D4", "D5"}
 SEVERITIES = ("HIGH", "MED", "LOW")
@@ -91,7 +93,7 @@ def fetch(commit: str, labels: dict, root: Path | None = None) -> list[Path]:
     return out
 
 
-def decompose(front: dict, body: str, by: str = "regression", at: str = "2026-11-16") -> dict:
+def decompose(front: dict, body: str, by: str | None = None, at: str = "2026-11-16") -> dict:
     """Split a lecture file into one claim per sentence/bullet, in reading order. Citations left empty."""
     lid = front["id"]
     claims: list[dict] = []
@@ -129,8 +131,12 @@ def decompose(front: dict, body: str, by: str = "regression", at: str = "2026-11
     lines = [ln for ln in body.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
     for i, t in enumerate(checks.sentences(" ".join(lines))):
         add(None, f"{lid}-body", f"body/{i}", t)
+    # Keep who really drafted the file: the judges must come from other families.
+    drafter = by or (front.get("generation") or {}).get("by")
+    if drafter not in judge.DRAFTER_FAMILY and drafter != "human":
+        drafter = "regression"
     return {"version": ledger.VERSION, "lectureId": lid, "transcriptSha256": "0" * 64,
-            "draft": {"by": by, "via": "regression", "at": at}, "claims": claims}
+            "draft": {"by": drafter, "via": "regression", "at": at}, "claims": claims}
 
 
 def _items(v) -> list[str]:
@@ -269,3 +275,114 @@ def format_report(rep: dict) -> str:
                     lines.append(f"  caught {r['id']:8} {r['severity']:4} {r['category']:17} {', '.join(r['strict'])}")
     lines.append(f"artifacts: {rep.get('workDir', '')}")
     return "\n".join(lines)
+
+
+def judge_hits(judged: dict) -> list[dict]:
+    return [{"path": c["field"], "claim": c["id"], "check": "J1", "code": r, "level": "drop"}
+            for c in judged["claims"] if c["status"] == "dropped" and c.get("judges")
+            for r in c["dropReasons"] if r.startswith("judge")]
+
+
+def run_judged(commit: str, segments: list[str], runner: "judge.AiRunner | None", max_calls: int,
+               estimate_only: bool = False, root: Path | None = None) -> dict | None:
+    """segment-cite regression on chosen segments, deterministic checks vs. checks + two judges.
+
+    Only findings that have at least one claim in the chosen segments are scored, so both numbers
+    are over the same subset. `estimate_only` plans the calls and makes none.
+    """
+    labels = load_labels(commit)
+    want = set(segments)
+    work = (root or config.RAW_DIR) / "work" / "regression" / commit
+    lids = sorted({s.rsplit("-s", 1)[0] for s in want})
+    unknown = [lid for lid in lids if lid not in labels["lectures"]]
+    if unknown:
+        raise ValueError(f"segments of unlabelled lectures: {unknown}")
+    prepared, batches = [], 0
+    for lid in lids:
+        fp = failure_path(commit, labels["lectures"][lid]["path"], root)
+        try:
+            pk = pack.load(lid, root)
+        except pack.PackError:
+            return None
+        if not fp.exists():
+            return None
+        front, body = split_front(fp.read_text())
+        led = decompose(front, body)
+        led["transcriptSha256"] = pk["transcriptSha256"]
+        checked = checks.run(cite_segments(led, pk), pk, checks.Config(max_ranges=None, max_range_sec=None), front=front)
+        batches += len(judge.plan(checked, pk, segments=want, root=root))
+        prepared.append((lid, pk, front, checked))
+    if estimate_only:
+        return {"estimate": batches}
+    if batches > max_calls:
+        raise judge.BudgetError(f"{batches} calls needed > budget {max_calls}; raise --max-calls or narrow --segments")
+
+    total = judge.Stats()
+    rows_det, rows_j, claims = [], [], []
+    for lid, pk, front, checked in prepared:
+        judged, st = judge.run(checked, pk, runner, max_calls - total.ok, segments=want, root=root)
+        total.ok += st.ok
+        total.failed += st.failed
+        total.cached += st.cached
+        total.calls += st.calls
+        work.mkdir(parents=True, exist_ok=True)
+        (work / f"claims-{lid}-judged.json").write_text(ledger.dump(judged))
+        in_scope = [c for c in judged["claims"] if c["segmentId"] in want]
+        fs = [f for f in labels["findings"] if f["lecture"] == lid and f.get("category") != "omission"
+              and any(checks.path_matches(c["field"], w) for c in in_scope for w in f["where"])]
+        det = [h for h in hits_of(checked, front) if _in(h, in_scope)]
+        rows_det += score(fs, det)
+        rows_j += score(fs, det + judge_hits(judged))
+        wheres = [w for f in labels["findings"] if f["lecture"] == lid for w in f["where"]]
+        for c in in_scope:
+            claims.append({**c, "_labelled": any(checks.path_matches(c["field"], w) for w in wheres)})
+
+    def caught(rows):
+        return {"strict": sum(bool(r["strict"]) for r in rows),
+                **{k: f"{sum(bool(r['strict']) for r in rows if r['severity'] == k)}/{sum(r['severity'] == k for r in rows)}" for k in SEVERITIES}}
+
+    judged_claims = [c for c in claims if c.get("judges") or c["status"] == "judge-failed"]
+    rep = {
+        "commit": commit, "segments": sorted(want), "promptId": judge.PROMPT_ID,
+        "judges": sorted({f"{j.role}:{j.family}" for _, _, _, c in prepared for j in judge.judges_for(c)}),
+        "findingsInScope": len(rows_det),
+        "deterministic": caught(rows_det), "withJudges": caught(rows_j),
+        "newlyCaught": sorted(r["id"] for r, d in zip(rows_j, rows_det) if r["strict"] and not d["strict"]),
+        "stillMissed": sorted(r["id"] for r in rows_j if not r["strict"]),
+        "claims": {
+            "inScope": len(claims),
+            "droppedDeterministic": sum(c["status"] == "dropped" and not c.get("judges") for c in claims),
+            "judged": len(judged_claims),
+            "kept": sum(c["status"] == "kept" for c in claims),
+            "droppedByJudges": sum(c["status"] == "dropped" and bool(c.get("judges")) for c in claims),
+            "judgeFailed": sum(c["status"] == "judge-failed" for c in claims),
+            "disagree": sum("judges-disagree" in c.get("dropReasons", []) for c in claims),
+            "keptAtLabelledLocation": sum(c["status"] == "kept" and c["_labelled"] for c in claims),
+            "judgeDroppedOutsideAnyFinding": sum(c["status"] == "dropped" and bool(c.get("judges")) and not c["_labelled"] for c in claims),
+        },
+        "calls": {"ok": total.ok, "failed": total.failed, "cachedAnswers": total.cached, "detail": total.calls},
+    }
+    (work / "report-judged.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    rep["workDir"] = str(work)
+    return rep
+
+
+def _in(hit: dict, claims: list[dict]) -> bool:
+    if "claim" in hit:
+        return any(c["id"] == hit["claim"] for c in claims)
+    return any(checks.path_matches(c["field"], hit["path"]) or checks.path_matches(hit["path"], c["field"]) for c in claims)
+
+
+def format_judged(rep: dict) -> str:
+    c, k = rep["claims"], rep["calls"]
+    return "\n".join([
+        f"lecture-regress --judge {rep['commit']} segments {', '.join(rep['segments'])} ({rep['promptId']}, judges {', '.join(rep['judges'])})",
+        f"  findings in scope {rep['findingsInScope']}: deterministic strict {rep['deterministic']} -> with judges {rep['withJudges']}",
+        f"  newly caught: {', '.join(rep['newlyCaught']) or '-'}",
+        f"  still missed: {', '.join(rep['stillMissed']) or '-'}",
+        f"  claims {c['inScope']}: dropped by checks {c['droppedDeterministic']}, judged {c['judged']} -> kept {c['kept']}, "
+        f"dropped {c['droppedByJudges']} (judges disagree {c['disagree']}), judge-failed {c['judgeFailed']}",
+        f"  kept at a labelled location {c['keptAtLabelledLocation']}, judge-dropped where no finding {c['judgeDroppedOutsideAnyFinding']}",
+        f"  calls ok {k['ok']}, failed {k['failed']} (not charged), cached answers reused {k['cachedAnswers']}",
+        f"artifacts: {rep.get('workDir', '')}",
+    ])

@@ -58,11 +58,14 @@
       "type": "object",
       "required": ["family", "model", "verdict"],
       "additionalProperties": false,
-      "description": "Filled by `ingest lecture-judge` (PR 3). Empty in PR 1",
+      "description": "Filled by `ingest lecture-judge`. family comes from the backend/model that actually answered, not from the role asked",
       "properties": {
         "family": {"enum": ["anthropic", "openai", "google"]},
         "model": {"type": "string"},
         "via": {"type": "string", "description": "e.g. ai-harness role name"},
+        "backend": {"type": "string", "description": "ai-harness backend that answered, e.g. antigravity, codex"},
+        "promptId": {"type": "string", "description": "Fixed judge prompt template version, e.g. lecture-judge@1"},
+        "callId": {"type": ["string", "null"], "description": "ai-harness call id of the call that produced it (kept when served from cache)"},
         "verdict": {"enum": ["supported", "partial", "unsupported", "contradicted"]},
         "conf": {"type": "number", "minimum": 0, "maximum": 1},
         "why": {"type": "string", "maxLength": 300, "description": "Short, in Korean; no transcript quotes"},
@@ -84,7 +87,8 @@
         "checks": {"type": "array", "items": {"$ref": "#/$defs/finding"}, "description": "Deterministic results (lecture-check). Rewritten on every run"},
         "judges": {"type": "array", "items": {"$ref": "#/$defs/judgment"}},
         "relocated": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/cueRange"}]},
-        "status": {"enum": ["pending", "kept", "dropped"], "description": "pending = passed deterministic checks, awaiting judges. kept needs two judges of different families, both supported (owner decision 2)"},
+        "status": {"enum": ["pending", "kept", "dropped", "judge-failed"], "description": "pending = passed deterministic checks, awaiting judges. kept needs two judges of different families, both supported (owner decision 2). judge-failed = a call failed, a reply was not parseable, or both answers came from one family: not a content verdict, re-judged next run"},
+        "judgeErrors": {"type": "array", "items": {"type": "string", "maxLength": 300}, "description": "Why judging did not finish (judge-failed only)"},
         "dropReasons": {"type": "array", "items": {"type": "string"}}
       },
       "allOf": [
@@ -98,6 +102,10 @@
         {
           "if": {"properties": {"status": {"const": "dropped"}}},
           "then": {"required": ["dropReasons"], "properties": {"dropReasons": {"minItems": 1}}}
+        },
+        {
+          "if": {"properties": {"status": {"const": "judge-failed"}}},
+          "then": {"required": ["judgeErrors"], "properties": {"judgeErrors": {"minItems": 1}}}
         }
       ]
     }
