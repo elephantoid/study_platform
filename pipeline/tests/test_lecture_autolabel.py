@@ -1,0 +1,99 @@
+"""Model-assisted labels (cheap labeler -> blind stronger verifier -> owner audit). Fake `ai`; no model calls."""
+
+import json
+
+import pytest
+
+from study_pipeline import cli, config
+from study_pipeline.lecture import autolabel, judge, sample
+
+from test_lecture_draft import _judged, pk, raw_dir  # noqa: F401  (fixtures)
+from test_lecture_judge import fake_ai  # noqa: F401
+
+
+@pytest.fixture
+def sheet(pk, raw_dir, tmp_path):  # noqa: F811
+    led = _judged(pk, kept=12, dis=2, drop=6)
+    texts = {"k002": "NOPE 자막에 없는 문장", "k003": "LOWC 애매한 문장", "k004": "FLIP LOWC 판정이 갈리는 문장", "k015": "NOPE 버린 문장"}
+    for c in led["claims"]:
+        for suf, t in texts.items():
+            if c["id"].endswith(suf):
+                c["textKo"] = t
+    src = tmp_path / "judged.json"
+    src.write_text(json.dumps(led, ensure_ascii=False))
+    assert cli.main(["lecture-sample", "--judged", str(src), "--name", "t-auto"]) == 0
+    return config.RAW_DIR / "work" / "labels" / "t-auto"
+
+
+def test_label_verify_report_and_audit(sheet, raw_dir):  # noqa: F811
+    assert cli.main(["lecture-label", "--sheet", str(sheet), "--stage", "label", "--estimate"]) == 0
+    assert raw_dir() == []
+    assert cli.main(["lecture-label", "--sheet", str(sheet), "--stage", "label", "--max-calls", "1"]) == 1  # 20 items = 2 batches
+    assert cli.main(["lecture-label", "--sheet", str(sheet), "--stage", "label", "--max-calls", "2"]) == 0
+    assert raw_dir() == ["scout", "scout"]
+    items, key = autolabel.load_items(sheet)
+    _, why = autolabel.to_verify(items)
+    reasons = {autolabel.answer(i, autolabel.LABELER)["label"] + ":" + i.status: why.get(i.sid) for i in items}
+    assert reasons["X:kept"] == "disagree"  # NOPE kept sentence: the labeler disagrees with the pipeline
+    assert "low-confidence" in why.values()
+    assert sum(v == "audit" for v in why.values()) == round((len(items) - sum(v != "audit" for v in why.values())) * 0.2)
+    assert cli.main(["lecture-label", "--sheet", str(sheet), "--stage", "verify", "--max-calls", "2"]) == 0
+    assert raw_dir().count("review") >= 1
+    rep = json.loads((sheet / "auto" / "report.json").read_text())
+    assert rep["basis"].startswith("model-assisted estimate")
+    assert rep["familyOverlap"]["verifier"].startswith("anthropic")
+    comb = json.loads((sheet / "auto" / "combined.json").read_text())
+    flip = next(r for r in comb["rows"] if r["outcome"] == "disputed")
+    assert flip["first"]["label"] == "O" and flip["second"]["label"] == "X" and flip["sid"] not in comb["final"]
+    audit = json.loads((sheet / "audit" / "key.json").read_text())["items"]
+    assert sum(v["outcome"] == "disputed" for v in audit.values()) == rep["outcomes"]["disputed"]
+    md = (sheet / "audit" / "sheet.md").read_text()
+    assert "disputed" not in md and "agreed" not in md  # owner never sees the model labels
+
+
+def test_audit_metrics_from_owner(sheet, raw_dir):  # noqa: F811
+    for stage in ("label", "verify"):
+        assert cli.main(["lecture-label", "--sheet", str(sheet), "--stage", stage, "--max-calls", "3"]) == 0
+    key = json.loads((sheet / "audit" / "key.json").read_text())["items"]
+    md = (sheet / "audit" / "sheet.md").read_text()
+    for aid, it in key.items():  # owner flips exactly one agreed label, sides with the verifier on disputes
+        lab = it["second"] if it["outcome"] == "disputed" else it["model"]
+        if it["outcome"] == "agreed" and aid == min(a for a, v in key.items() if v["outcome"] == "agreed"):
+            lab = "X" if lab == "O" else "O"
+        head = md.index(f"## {aid} ·")
+        cut = md.index("판정: ", head)
+        md = md[:cut] + f"판정: {lab}" + md[cut + len("판정: "):]
+    (sheet / "audit" / "sheet.md").write_text(md)
+    m = autolabel.audit_metrics(sheet / "audit", sheet / "audit" / "sheet.md")
+    assert m["agreedWrong"] == 1 and m["disputedOwnerSidedWithVerifier"] == m["disputedAudited"] >= 1
+
+
+def test_labeler_answer_from_wrong_family_is_not_used(pk, sheet, raw_dir, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(autolabel, "LABELER", judge.Judge("scout", "google", "x"))
+    items, _ = autolabel.load_items(sheet)
+    st = autolabel.ask(items, autolabel.LABELER, judge.AiRunner(), 2)
+    assert len(st["errors"]) == len(items) and all("expected google" in e for e in st["errors"].values())
+    assert autolabel.plan(items, autolabel.LABELER)  # nothing cached
+
+
+def test_label_prompt_never_reveals_the_pipeline_decision(pk, sheet, raw_dir):  # noqa: F811
+    items, _ = autolabel.load_items(sheet)
+    p = autolabel.render_prompt([(i.sid, i.claim, i.pack) for i in items[:3]])
+    for word in ("kept", "dropped", "supported", "judge", "verdict"):
+        assert word not in p.lower()
+    assert "[c0002]" in p
+
+
+def test_parse_and_evidence_check():
+    got = autolabel.parse_reply('[{"id": "S001", "label": "o", "evidence": ["c0002", "bad"], "confidence": 3}]', ["S001"])
+    assert got["S001"] == {"label": "O", "confidence": 1.0, "evidence": ["c0002"], "why": ""}
+    with pytest.raises(autolabel.LabelParseError):
+        autolabel.parse_reply("[]", ["S001"])
+    c = {"cites": [{"from": "c0100", "to": "c0105"}]}
+    assert autolabel._evidence_ok(["c0110"], c) and not autolabel._evidence_ok(["c0300"], c)
+
+
+def test_sample_key_records_sources(sheet):
+    key = json.loads((sheet / "key.json").read_text())
+    assert key["sources"] and key["sources"][0].endswith("judged.json")
+    assert sample.read_labels(sheet / "sheet.md") == {}

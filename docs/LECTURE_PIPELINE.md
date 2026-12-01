@@ -230,6 +230,42 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
   - 근거 없음 검출 재현율(층별 모집단 크기로 가중)
   - 합격선: kept 정밀도 하한 0.97, 재현율 0.95, 과잉 drop 0.20
 
+## 모델 보조 라벨 (`study_pipeline/lecture/autolabel.py`, 주인 지시 2026-12-01 밤)
+
+주인이 두 시간 라벨할 수 없어서, 모델이 먼저 라벨하고 더 강한 모델이 검증하고, 주인은 작은 감사 시트만 본다. **사람 감사 전의 모든 수치는 "모델 보조 라벨 기준 추정"이다.**
+
+- **라벨 정의:** 표본의 모든 문장에 같은 질문을 한다. "인용한 자막 줄이 이 한국어 문장을 말하는가."
+  - `O` 는 사실 부분이 전부 자막에 있다는 뜻이다. `X` 는 없거나, 일부만 있거나, 반대라는 뜻이다. 판정자와 같은 기준이다.
+  - kept 문장에서는 `O` 가 정밀도를, dropped 문장에서는 `X` 가 "버린 게 맞았다"(과잉 drop 아님)를 뜻한다.
+  - 라벨러에게는 파이프라인 판정(kept/dropped)을 보여 주지 않는다. 판정을 알면 거기에 맞춰 답하기 때문이다.
+  - 답은 라벨, 근거 cue ID, 확신도(0~1), 짧은 이유다. 라벨러가 낸 근거 cue 가 인용 범위(±10 cue) 밖이면 `evidenceOutsideCites` 로 센다.
+- **프롬프트:** `lecture-label@1`. 판정자 프롬프트와 다른 라벨 전용 고정 템플릿이고, 데이터 구획은 같다.
+- **단계:**
+  1. `--stage label`: 1차 라벨러 `ai scout`(codex/gpt-6-luna, 0.1점). 10문장씩 묶어 부른다.
+  2. `--stage verify`: 2차 검증자 Sonnet(`ai review --model claude-sonnet-5-5`). 1차 라벨을 보지 않고 다시 라벨한다. 대상은 아래 셋이다.
+     - (a) 1차 라벨이 파이프라인과 어긋난 것 전수
+     - (b) 1차 확신도 0.7 미만
+     - (c) 나머지에서 무작위 20%(seed 0)
+     - 같은 라벨이면 `agreed`, 다르면 `disputed` 다.
+  3. `--stage tiebreak`(선택, 예산이 될 때): Opus(`claude-opus-5-5`)가 `disputed` 만 다시 라벨해 정한다. 하지 않으면 `disputed` 는 모델 라벨 없이 사람 감사로 넘긴다.
+  4. `--stage report`: 호출 없이 합치고 `auto/report.json` 과 감사 시트를 쓴다.
+- **최종 모델 라벨:**
+  - 검증하지 않은 문장은 1차 라벨을 쓴다.
+  - `agreed` 는 그 라벨을 쓴다.
+  - `disputed` 는 tiebreak 가 있으면 그 라벨, 없으면 제외한다(제외 수 보고).
+  - 정밀도·과잉 drop·재현율은 사람 라벨과 같은 계산(`sample.metrics`, Wilson 95% 구간, 층별 모집단 가중)에 넣는다.
+- **독립성(계열이 겹친다):**
+  - ai CLI 로 쓸 수 있는 계열은 anthropic·openai·google 셋뿐이다. 이 셋을 이미 초안기(anthropic)와 판정자(google·openai)가 쓰고 있다.
+  - 그래서 라벨러(openai)는 판정자 `plan`(Codex)과, 검증자·tiebreak(anthropic)는 초안기(Sonnet)와 계열이 같다.
+  - 같은 계열끼리의 일치는 증거가 약하다. 1차 라벨러가 kept 를 `O` 라고 한 것은 Codex 판정자와 같은 오류를 공유할 수 있다. 검증자가 Sonnet 초안을 `O` 라고 한 것은 자기 계열 문장에 관대할 수 있다.
+  - 이 겹침은 `auto/report.json` 의 `familyOverlap` 에 남긴다. 로컬 모델(ollama qwen2.5-coder 7B)은 한·영 대조 품질이 검증되지 않아 쓰지 않았다.
+- **사람 감사 시트:** `RAW_DIR/work/labels/<name>/audit/sheet.md·csv`.
+  - `disputed` 전수와 `agreed` 무작위 40건이 들어간다. 10~15분 분량이다.
+  - 모델 라벨·검증 결과는 보이지 않는다. `O`/`X` 를 적는다.
+  - `lecture-label --sheet <dir> --audit-labels <채운 sheet>` 가 계산하는 것: `agreed` 모델 라벨의 오류율(Wilson 95% 구간), `disputed` 에서 주인이 1차 쪽이었는지 검증자 쪽이었는지.
+  - 이 오류율이 모델 보조 수치를 믿을 수 있는지 판단하는 근거다.
+- **예산:** 단계마다 견적을 먼저 출력하고, `--max-calls`(성공 호출)를 넘으면 실행하지 않는다. 재시도는 1회, 실패 상한이 있다. 답은 `work/label-cache/` 에 캐시해서, 5시간 창마다 나눠 이어서 돌릴 수 있다.
+
 ## CONTRACT 변경 제안 (PR 4 에서 계약 변경 PR 로, AG 승인 필요)
 
 1. **§1 소유권(결정 6 반영):** 생성 문장 필드는 파이프라인이 렌더하고, AG 는 구간 분할과 UI 메타만 맡는다.

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .. import config
 from ..check import split_front
-from . import checks, draft, judge, ledger, pack, paste, regress, sample
+from . import autolabel, checks, draft, judge, ledger, pack, paste, regress, sample
 from . import run as run_mod
 
 
@@ -256,8 +256,55 @@ def cmd_sample(args) -> int:
         led = ledger.load(p)
         items.append((led, pack.load(led["lectureId"])))
     sh = sample.build(items)
+    sh["key"]["sources"] = [str(Path(p).resolve()) for p in args.judged]  # lecture-label reloads the claims from these
     d = sample.write(sh, args.name or sample.sheet_name([Path(p).resolve() for p in args.judged]))
     print(f"lecture-sample: {len(sh['rows'])} items (population {sh['key']['population']}) -> {d}/sheet.md, sheet.csv")
+    return 0
+
+
+def cmd_label(args) -> int:
+    if not args.sheet:
+        print("lecture-label: --sheet <RAW_DIR/work/labels/<name>> is required", file=sys.stderr)
+        return 2
+    d = Path(args.sheet)
+    if args.audit_labels:
+        print(json.dumps(autolabel.audit_metrics(d / "audit", Path(args.audit_labels)), ensure_ascii=False, indent=1))
+        return 0
+    items, key = autolabel.load_items(d)
+    _, why = autolabel.to_verify(items)
+    who, todo = {
+        "label": (autolabel.LABELER, items),
+        "verify": (autolabel.VERIFIER, [i for i in items if i.sid in why]),
+        "tiebreak": (autolabel.TIEBREAK, [r for r in items if r.sid in {x["sid"] for x in autolabel.combine(items, why)["rows"] if x["outcome"] == "disputed"}]),
+        "report": (None, []),
+    }[args.stage]
+    if who is not None:
+        n = len(autolabel.plan(todo, who))
+        print(f"lecture-label {args.stage}: {len(todo)} items, estimate {n} calls ({who.expect}, {autolabel.LABEL_PROMPT_ID}), budget {args.max_calls}")
+        if args.estimate:
+            return 0
+        runner = judge.AiRunner()
+        if n and not _preflight(runner):
+            return 1
+        try:
+            st = autolabel.ask(todo, who, runner, args.max_calls)
+        except judge.BudgetError as e:
+            print(f"lecture-label: {e}", file=sys.stderr)
+            return 1
+        print(f"  calls ok {st['ok']}, failed {st['failed']} (not charged); item errors {len(st['errors'])}")
+        _, why = autolabel.to_verify(items)
+    comb = autolabel.combine(items, why, use_tiebreak=args.stage == "tiebreak" or any(
+        autolabel.answer(i, autolabel.TIEBREAK) for i in items))
+    rep = autolabel.report(comb, key)
+    out = d / "auto"
+    out.mkdir(exist_ok=True)
+    (out / "combined.json").write_text(ledger.dump(comb))
+    (out / "report.json").write_text(ledger.dump(rep))
+    audit = autolabel.audit_sheet(comb, d, items)
+    print(json.dumps({k: rep[k] for k in ("basis", "outcomes", "verifyReasons", "firstVsSystemAgree", "firstLabelled", "evidenceOutsideCites")}, ensure_ascii=False))
+    m = rep["metrics"]
+    print(f"  (estimate, model-assisted) kept precision {m['keptPrecision']}, over-drop {m['overDrop']}, recall {m['unsupportedRecall']}")
+    print(f"  owner audit sheet -> {audit}/sheet.md ({len(json.loads((audit / 'key.json').read_text())['items'])} items)")
     return 0
 
 
@@ -270,6 +317,8 @@ def main(args) -> int:
         return cmd_draft(args)
     if args.step == "lecture-run":
         return cmd_run(args)
+    if args.step == "lecture-label":
+        return cmd_label(args)
     if args.step == "lecture-sample":
         return cmd_sample(args)
     if args.step == "lecture-judge":

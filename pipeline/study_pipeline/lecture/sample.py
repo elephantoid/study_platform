@@ -124,7 +124,7 @@ def read_labels(path: Path) -> dict[str, str]:
         return out
     current = None
     for line in text.splitlines():
-        if m := re.match(r"^## (S\d{3,})\b", line):
+        if m := re.match(r"^## ([SA]\d{3,})\b", line):
             current = m.group(1)
         elif current and (m := re.match(r"^판정:\s*([OXPoxp])\s*$", line.strip())):
             out[current] = m.group(1).upper()
