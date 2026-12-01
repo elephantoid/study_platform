@@ -82,9 +82,13 @@ class Judge:
 # One judge per family, in order of preference. Two are chosen per ledger, never the drafter's family
 # (a model is a poor judge of its own family's fabrications, design report §5.3). If a role falls back
 # to a different family the answer is rejected (judge-failed).
+# Judges pin their model (`ai --model`): when the first link fails, ai-harness falls back to the next link,
+# often another family (seen 2026-12-01: Gemini failed -> claude/sonnet answered, charged to claude-max,
+# then rejected here). With the model pinned, a fallback link of another backend fails uncharged instead.
+# `model` is not part of the cache key, so earlier answers stay valid.
 JUDGE_POOL = (
-    Judge("review", "google", "antigravity/gemini-4-carbon"),
-    Judge("plan", "openai", "codex/gpt-6.2-sol"),
+    Judge("review", "google", "antigravity/gemini-4-carbon", model="gemini-4-carbon"),
+    Judge("plan", "openai", "codex/gpt-6.2-sol", model="gpt-6.2-sol"),
     Judge("review", "anthropic", "antigravity/claude-sonnet-5-5", model="claude-sonnet-5-5", effort="medium"),
 )
 DEFAULT_JUDGES = JUDGE_POOL[:2]
