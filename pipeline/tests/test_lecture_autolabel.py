@@ -97,3 +97,14 @@ def test_sample_key_records_sources(sheet):
     key = json.loads((sheet / "key.json").read_text())
     assert key["sources"] and key["sources"][0].endswith("judged.json")
     assert sample.read_labels(sheet / "sheet.md") == {}
+
+
+def test_two_runs_of_one_lecture_feed_one_sheet(pk, raw_dir, tmp_path):  # noqa: F811
+    a, b = _judged(pk, kept=3, dis=0, drop=0), _judged(pk, kept=6, dis=0, drop=0)
+    b["claims"] = b["claims"][3:]  # second run: other claims of the same lecture
+    pa, pb = tmp_path / "a.json", tmp_path / "b.json"
+    pa.write_text(json.dumps(a, ensure_ascii=False))
+    pb.write_text(json.dumps(b, ensure_ascii=False))
+    assert cli.main(["lecture-sample", "--judged", str(pa), str(pb), "--name", "t-two"]) == 0
+    items, _ = autolabel.load_items(config.RAW_DIR / "work" / "labels" / "t-two")
+    assert len(items) == 6

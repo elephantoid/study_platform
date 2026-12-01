@@ -154,15 +154,20 @@ class Item:
 
 def load_items(sheet_dir: Path, root: Path | None = None) -> tuple[list[Item], dict]:
     key = json.loads((sheet_dir / "key.json").read_text())
-    ledgers = {}
+    # Several runs of one lecture (chapters judged in different quota windows) feed one sheet:
+    # index claims by (lecture, claim id), not by lecture.
+    claims: dict[tuple[str, str], dict] = {}
     for p in key.get("sources") or []:
         led = ledger_mod.load(Path(p))
-        ledgers[led["lectureId"]] = led
-    packs = {lid: pack_mod.load(lid, root) for lid in ledgers}
+        for c in led["claims"]:
+            k = (led["lectureId"], c["id"])
+            if k in claims and claims[k]["textKo"] != c["textKo"]:
+                raise ValueError(f"{c['id']}: two source ledgers disagree on this claim")
+            claims[k] = c
+    packs = {lid: pack_mod.load(lid, root) for lid in {lid for lid, _ in claims}}
     items = []
     for sid, it in sorted(key["items"].items()):
-        led = ledgers.get(it["lectureId"])
-        c = next((x for x in (led or {}).get("claims", []) if x["id"] == it["claimId"]), None)
+        c = claims.get((it["lectureId"], it["claimId"]))
         if c is None:
             raise ValueError(f"{sid}: claim {it['claimId']} not found in the sheet's source ledgers")
         items.append(Item(sid, c, packs[it["lectureId"]], it["stratum"], it["status"]))
