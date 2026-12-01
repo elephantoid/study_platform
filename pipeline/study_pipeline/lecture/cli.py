@@ -1,4 +1,8 @@
-"""`ingest lecture-pack | lecture-check | lecture-regress`. Deterministic: same inputs, same files."""
+"""`ingest lecture-pack | lecture-check | lecture-judge | lecture-regress`.
+
+pack/check are deterministic. judge calls models through the ai-harness CLI, only when asked, and
+caches every answer so the same inputs give the same ledger without new calls.
+"""
 
 import hashlib
 import sys
@@ -7,7 +11,7 @@ from pathlib import Path
 
 from .. import config
 from ..check import split_front
-from . import checks, ledger, pack, regress
+from . import checks, judge, ledger, pack, regress
 
 
 def _lecture_front(lecture_id: str) -> dict | None:
@@ -74,11 +78,80 @@ def cmd_check(claims_path: str | None) -> int:
     return 0
 
 
-def cmd_regress(commit: str, fetch: bool) -> int:
+def _preflight(runner: judge.AiRunner) -> bool:
+    ok, msg = runner.doctor()
+    if not ok:
+        print(f"ai doctor failed; not calling any judge:\n{msg}", file=sys.stderr)
+    return ok
+
+
+def cmd_judge(claims_path: str | None, segments: list[str] | None, max_calls: int, estimate: bool) -> int:
+    if not claims_path:
+        print("lecture-judge: --claims <ledger.json> is required", file=sys.stderr)
+        return 2
+    path = Path(claims_path)
+    try:
+        led = ledger.load(path)
+        pk = pack.load(led["lectureId"])
+    except (ValueError, pack.PackError) as e:
+        print(f"lecture-judge: {e}", file=sys.stderr)
+        return 1
+    checked = checks.run(led, pk, front=_lecture_front(led["lectureId"]))  # never judge what the checks drop
+    want = set(segments) if segments else None
+    todo = judge.plan(checked, pk, segments=want)
+    print(f"lecture-judge {led['lectureId']}: estimate {len(todo)} calls "
+          f"({', '.join(f'{j.role}/{j.family} {sum(1 for x, _ in todo if x == j)}' for j in judge.judges_for(checked))}), "
+          f"drafter {led['draft']['by']}, budget {max_calls}")
+    if estimate:
+        return 0
+    runner = judge.AiRunner()
+    if todo and not _preflight(runner):
+        return 1
+    try:
+        out, st = judge.run(checked, pk, runner, max_calls, segments=want)
+    except judge.BudgetError as e:
+        print(f"lecture-judge: {e}", file=sys.stderr)
+        return 1
+    if errs := ledger.validate(out):
+        print("lecture-judge: produced an invalid ledger:\n  " + "\n  ".join(errs[:10]), file=sys.stderr)
+        return 1
+    d = pack.work_dir(led["lectureId"]) / "judged"
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / f"{hashlib.sha256(path.read_bytes()).hexdigest()[:12]}.json"
+    dest.write_text(ledger.dump(out))
+    status = Counter(c["status"] for c in out["claims"])
+    print(f"  {dict(sorted(status.items()))}; calls ok {st.ok}, failed {st.failed} (not charged), cached answers {st.cached}")
+    print(f"  -> {dest}")
+    return 0
+
+
+def cmd_regress(commit: str, fetch: bool, judged: bool = False, segments: list[str] | None = None,
+                max_calls: int = 0, estimate: bool = False) -> int:
     labels = regress.load_labels(commit)
     if fetch:
         for p in regress.fetch(commit, labels):
             print(f"lecture-regress: fetched {p}")
+    if judged:
+        if not segments:
+            print("lecture-regress --judge needs --segments <segmentId…> (keep it small)", file=sys.stderr)
+            return 2
+        est = regress.run_judged(commit, segments, None, max_calls, estimate_only=True)
+        if est is None:
+            print("lecture-regress: failed files or transcripts missing; run with --fetch", file=sys.stderr)
+            return 1
+        print(f"lecture-regress --judge: estimate {est['estimate']} calls, budget {max_calls}")
+        if estimate:
+            return 0
+        runner = judge.AiRunner()
+        if est["estimate"] and not _preflight(runner):
+            return 1
+        try:
+            rep = regress.run_judged(commit, segments, runner, max_calls)
+        except judge.BudgetError as e:
+            print(f"lecture-regress: {e}", file=sys.stderr)
+            return 1
+        print(regress.format_judged(rep))
+        return 0
     rep = regress.run(commit)
     if rep is None:
         print(f"lecture-regress: failed files or transcripts missing; run with --fetch and `ingest transcripts --only "
@@ -93,4 +166,6 @@ def main(args) -> int:
         return cmd_pack(args.only)
     if args.step == "lecture-check":
         return cmd_check(args.claims)
-    return cmd_regress(args.commit, args.fetch)
+    if args.step == "lecture-judge":
+        return cmd_judge(args.claims, args.segments, args.max_calls, args.estimate)
+    return cmd_regress(args.commit, args.fetch, args.judge, args.segments, args.max_calls, args.estimate)

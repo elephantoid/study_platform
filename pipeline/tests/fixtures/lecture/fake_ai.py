@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Stand-in for the ai-harness `ai` CLI in tests. Deterministic; never calls a model.
+
+FAKE_AI_MODE: ok (default) | garbage | fail | flaky | samefamily
+FAKE_AI_LOG:  file; one line per model call ("<role>")
+Sentence markers: NOPE -> both unsupported; SPLIT -> review supported, plan partial; DROPME -> omitted.
+"""
+import json
+import os
+import re
+import sys
+
+args = sys.argv[1:]
+mode = os.environ.get("FAKE_AI_MODE", "ok")
+if args[:1] == ["doctor"]:
+    sys.exit(0 if mode != "sick" else 1)
+role = args[0]
+prompt = sys.stdin.read()
+log = os.environ.get("FAKE_AI_LOG")
+if log:
+    with open(log, "a") as f:
+        f.write(role + "\n")
+    n = sum(1 for _ in open(log))
+else:
+    n = 1
+if mode == "fail" or (mode == "flaky" and n % 2 == 1):
+    sys.stderr.write("error backend timed out\n")
+    sys.exit(1)
+backend, model = {"review": ("antigravity", "gemini-4-carbon"), "plan": ("codex", "gpt-6.2-sol")}[role]
+if "--model" in args:
+    backend, model = "antigravity", args[args.index("--model") + 1]
+if mode == "samefamily":
+    backend, model = "antigravity", "gemini-4-carbon"
+items = []
+for cid, text in re.findall(r"^- id (\S+) \(cites [^)]*\): (.*)$", prompt, re.M):
+    if "DROPME" in text:
+        continue
+    v = "supported"
+    if "NOPE" in text:
+        v = "unsupported"
+    elif "SPLIT" in text and role == "plan":
+        v = "partial"
+    items.append({"id": cid, "verdict": v, "why": "테스트"})
+text = "not json at all" if mode == "garbage" else "```json\n" + json.dumps(items, ensure_ascii=False) + "\n```"
+print(json.dumps({"text": text, "status": "SUCCESS", "backend": backend, "model": model, "callId": f"fake-{n}"}))
