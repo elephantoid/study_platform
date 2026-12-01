@@ -16,7 +16,9 @@
       "required": ["by", "via", "at"],
       "additionalProperties": false,
       "properties": {
-        "by": {"enum": ["claude-code", "antigravity", "notebooklm", "codex", "human", "regression"], "description": "Who wrote the sentences. Judges must be other model families (PR 3)"},
+        "by": {"enum": ["claude-code", "antigravity", "notebooklm", "codex", "human", "regression", "ai-harness"], "description": "Who wrote the sentences. ai-harness = `ingest lecture-draft` through the ai CLI (see role, family, model)"},
+        "family": {"enum": ["anthropic", "openai", "google"], "description": "Model family of the drafter. Judges of this family are never used (judge.judges_for), and a kept claim judged by it is invalid"},
+        "role": {"type": "string", "description": "ai-harness role used for drafting"},
         "model": {"type": "string"},
         "via": {"enum": ["api", "paste", "notebooklm-py", "regression"], "description": "api = transcript-only drafter (default, owner decision 1); paste = NotebookLM output pasted by a human (optional input); regression = a past file split into claims by the regression harness"},
         "at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},

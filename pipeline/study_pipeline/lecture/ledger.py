@@ -40,6 +40,8 @@ def validate(ledger: dict) -> list[str]:
             fams = {j["family"] for j in c.get("judges") or [] if j["verdict"] == "supported"}
             if len(fams) < 2:
                 errors.append(f"claim {c['id']}: kept needs supported verdicts from two different model families")
+            if (df := ledger["draft"].get("family")) and df in {j["family"] for j in c.get("judges") or []}:
+                errors.append(f"claim {c['id']}: judged by the drafter's own family ({df})")
             if c["kind"] == "lecture" and not any("from" in x for x in c["cites"]):
                 errors.append(f"claim {c['id']}: kept lecture claim has no cue citation")
     return errors

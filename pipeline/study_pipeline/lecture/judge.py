@@ -92,8 +92,8 @@ DRAFTER_FAMILY = {"notebooklm": "google", "antigravity": "google", "claude-code"
 
 
 def judges_for(ledger: dict) -> tuple[Judge, Judge]:
-    """The first two judges whose family differs from the drafter's (draft.by)."""
-    banned = DRAFTER_FAMILY.get(ledger["draft"]["by"])
+    """The first two judges whose family differs from the drafter's (draft.family, else inferred from draft.by)."""
+    banned = ledger["draft"].get("family") or DRAFTER_FAMILY.get(ledger["draft"]["by"])
     picked = tuple(j for j in JUDGE_POOL if j.family != banned)[:2]
     return picked  # type: ignore[return-value]
 

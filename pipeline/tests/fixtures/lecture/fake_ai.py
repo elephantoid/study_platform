@@ -31,6 +31,18 @@ if "--model" in args:
     backend, model = "antigravity", args[args.index("--model") + 1]
 if mode == "samefamily":
     backend, model = "antigravity", "gemini-4-carbon"
+if "Korean study notes" in prompt:  # drafter
+    cues = re.findall(r"^\[(c\d{4,}) ", prompt, re.M)
+    if mode == "garbage":
+        out = "sorry"
+    else:
+        out = json.dumps([
+            {"kind": "summary", "textKo": "이 챕터는 구성 요소를 다룬다.", "cites": [{"from": cues[0], "to": cues[0]}]},
+            {"kind": "note", "textKo": "에이전트 구성 요소는 다섯 가지다.", "cites": [{"from": cues[1], "to": cues[min(3, len(cues) - 1)]}]},
+            {"kind": "note", "textKo": "NOPE 인용 없는 일반론이다.", "cites": []},
+        ], ensure_ascii=False)
+    print(json.dumps({"text": out, "status": "SUCCESS", "backend": backend, "model": model, "callId": f"fake-{n}"}))
+    sys.exit(0)
 items = []
 for cid, text in re.findall(r"^- id (\S+) \(cites [^)]*\): (.*)$", prompt, re.M):
     if "DROPME" in text:

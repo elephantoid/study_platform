@@ -2,15 +2,15 @@
 
 프로젝트 진행 상태의 정본. 계획은 `PLAN.md`, 규칙은 `CONTRACT.md`.
 
-갱신: 2026-11-25 (CC, `fix/algo-card-quality`)
+갱신: 2026-12-02 (CC, `feat/lecture-grounding-3`)
 
 ## 마일스톤
 
 | M | 상태 | 근거 |
 |---|---|---|
 | M1 수집 기반 | ✅ 완료 | `ingest audit` 6/6 ok, MIT 4개 레포 md 355개, `link_only` 2개 0바이트, 강의 70편 manifest (공개 62, 비공개 8) |
-| M2 콘텐츠 파이프라인 | 🟡 진행 중 | 아래 표 |
-| M3 앱 MVP | ⏳ AG 착수 대기 (`feat/ui-ag`, 목업) | CONTRACT §4 타입 고정됨 |
+| M2 콘텐츠 파이프라인 | 🟡 진행 중 | 아래 표. 강의 글은 근거 검증 파이프라인으로 다시 만든다 (`docs/LECTURE_PIPELINE.md`, PR #11·#12 병합, 초안기 PR 3) |
+| M3 앱 MVP | 🟡 진행 중 | UI(`feat/ui-ag`, PR #4)·Rust API 서버(PR #7)·배포(PR #8)·웹이 서버 API 사용(PR #9)·FSRS 복습 상태 SQLite 저장(PR #10) 병합. 강의 화면은 검증된 강의 글(파이프라인 렌더, PR 4) 대기 |
 | M4 AI 채점 + 공개 | ⏳ | |
 
 ## M2 완료 기준 대비
@@ -30,7 +30,7 @@
 - [ ] 나머지 60편 문항 확대: **현 단계에서는 하지 않음** (사용자 결정 2026-11-16)
 - [x] 계약 v2 (`chore/contract-v2`): AG의 꼬리질문·syllabus·slideUnits를 **선택 항목**으로 받고, `generation.by: notebooklm` 추가(검수는 CC·사람만), 복사 검사를 frontmatter 전체로 확대, 모의면접 삭제(사용자 승인)
 - [x] AG: `cce35b3` 위로 rebase 완료. 남은 것: `chore/contract-v2`(`c9b1444`) 위로 다시 rebase (충돌 없음)
-- [ ] **NotebookLM 강의 2편 검수 fail** (2026-11-16, CC): 슬라이드 번호 날조, 강의에 없는 일반론, 날짜 오류. HIGH 15 / MED 24 / LOW 15. AG가 영상·실제 덱을 소스로 넣어 재생성 → CC 재검수
+- [ ] **NotebookLM 강의 2편 검수 fail** (2026-11-16, CC): 슬라이드 번호 날조, 강의에 없는 일반론, 날짜 오류. HIGH 15 / MED 24 / LOW 15. 방침 변경(2026-12-01 주인 결정): AG 재생성 대신 근거 검증 파이프라인(초안 → 결정적 검사 → 다른 계열 판정자 2명)으로 다시 만들고, 렌더는 파이프라인이 한다(PR 4). 54건은 회귀 라벨로 쓴다
 - [x] 계약 보완 (`c9b1444`): `generation.sources` 필수, 슬라이드 번호는 실제 덱 쪽수 이내, 공유 노트북 URL만, draft 강의 콘텐츠는 UI에서 숨김
 - [x] 파이프라인 보안 보강: summary_link 복사 검사 fail closed, 자막 경로의 id 검증, 업로더 불일치 차단
 - [x] 채점 방식: **의미 일치로 확정** (사용자 2026-11-16). `mustHave`·`rubricKeywords` 는 영어 원어여도 한국어 답의 같은 개념을 인정한다
@@ -39,15 +39,16 @@
 - [x] 노트 카드 1·2차 검수 (2026-11-20): codex `gpt-5.6-luna` 가 지적(high 148건, 중복 83건) → antigravity `claude-sonnet-5-5` 가 확인(치환 71건 채택, 61건 반려, drop 57건: boost 중복 48 + 노트 간 9) → CC가 치환문을 원문과 대조. 고친 카드 46개에는 본문 끝에 수정 표시가 붙는다
 - [x] 검수 결과 보완 (2026-11-25): `gyoogle-os-002`(은행원 등)·`gyoogle-os-015`(데커·피터슨 등) 되살리고 교정, `gyoogle-db-002`·`gyoogle-ds-008` 치환 보완
 - [x] algorithm 중복 17쌍 재대조 (2026-11-25): `jobhope-algo-009` 되살림, 유지 카드 11장 보강 + 꼬리질문 33개, 코드 결함 5건 수정 (`pipeline/overrides/interview.yaml`, 코드는 `tests/test_card_code.py` 로 실행)
-- [x] 위 보강·꼬리질문 교차 검수 (2026-11-25): `gemini-4-argon` 2회, 지적 33건을 확인 후 반영. `review` 필드와 status 는 그대로 `draft`
+- [x] 위 보강·꼬리질문 교차 검수 (2026-11-25): `gemini-4-argon`(현재는 사라진 모델) 2회, 지적 33건을 확인 후 반영. `review` 필드와 status 는 그대로 `draft`
 - [ ] 위 보강·꼬리질문 사람 확인
 - [ ] 노트 카드 검수 결과 사람 확인: `pipeline/overrides/notes.yaml` (drop·치환 목록)
-- [ ] ai-harness `review` role 이 고장: policy 의 `antigravity/claude-sonnet-4-6`·`gemini-3.1-pro` 가 Antigravity에서 사라짐. 이번 검수는 `--model claude-sonnet-5-5` 로 우회함
+- [x] ai-harness `review` role 고장 → 해결 (2026-12-02): policy 의 `gemini-4-argon` 이 사라져 `gemini-4-carbon` 으로 교체, `ai doctor` 정상, review 실호출 확인. 파이프라인은 호출 전에 `ai doctor` 를 돌린다
 - [x] CI: `.githooks/pre-commit` (테스트 + `ingest check --require-transcripts` + `ingest gate`) + `.github/workflows/content.yml` (원격 생기면 동작). `core.hooksPath` 설정됨
 - [x] M4 채점기 설계: `docs/GRADER.md`
 - [ ] M4 평가 세트 132건 (AG 답안 초안 → 사람 라벨) → `lib/grader/` 순수 함수 → 모델 구성 확정
 - [ ] 서술형 꼬리질문 3개씩: **추후** (사용자 결정 2026-11-16). algorithm 개념 카드 11장에는 먼저 달았다 (2026-11-25). CONTRACT §3 의 "기존 concept 카드에는 없다" 는 계약 변경 PR 에서 고쳐야 한다
 - [ ] 비공개 CS329Z 6편: 공개되면 `ingest videos` 재실행으로 자동 편입
+- [ ] 강의 근거 검증 파이프라인: PR 1(근거 팩·검사)·PR 2(판정자) 병합, PR 3(초안기·`lecture-run`·라벨 시트) 진행 중. 다음은 사람 라벨(층화 표본 약 210건, 주인), 렌더와 계약 변경(PR 4)
 
 ## 운영 메모
 

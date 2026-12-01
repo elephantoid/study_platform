@@ -2,7 +2,13 @@
 
 강의 영상을 한국어 학습 글로 바꿀 때 **문장마다 자막 cue 를 인용하게 하고, 인용으로 뒷받침되는 문장만 남기는** 파이프라인이다. 정밀도는 초안 도구가 아니라 검증기에서 나온다. 설계 근거는 2026-12-01 조사 보고서(NotebookLM 초안 + 자막 근거 검증)다.
 
-**지금 있는 것:** 근거 팩, claims 원장 스키마, 결정적 검사, 회귀 하네스(PR 1), 판정자 2명(PR 2). 모델 호출은 `lecture-judge` 와 `lecture-regress --judge` 를 명시적으로 실행할 때만 일어난다. `content/lectures/` 는 읽기만 한다.
+**지금 있는 것:**
+
+- 근거 팩, claims 원장 스키마, 결정적 검사, 회귀 하네스(PR 1)
+- 판정자 2명(PR 2)
+- 초안기(API, NotebookLM 붙여 넣기), `lecture-run`, 사람 라벨 시트(PR 3)
+
+모델 호출은 `lecture-draft`·`lecture-judge`·`lecture-run`·`lecture-regress --judge` 를 명시적으로 실행할 때만 일어난다. `content/lectures/` 는 읽기만 한다. 렌더는 PR 4 에서 한다.
 
 ## 주인 결정 (2026-12-01)
 
@@ -19,13 +25,16 @@
 ```
 RAW_DIR/yt/<lid>.json ──P1 lecture-pack──▶ work/<lid>/pack/evidence.{json,txt}      [결정적, PR 1]
                                              │  cue ID c0001… (transcriptSha256 에 고정)
-초안기 (api | paste) ──P2 lecture-draft──▶ claims.draft.json (lecture-claims@1)    [다음 PR]
+초안기 (api | paste) ──P2 lecture-draft──▶ work/<lid>/draft/<sha12>.json           [모델 또는 사람, PR 3]
+                                             │  ai review --model claude-sonnet-5-5 (anthropic) | NotebookLM 붙여 넣기 (google)
                                              │
                        P3 lecture-check ──▶ work/<lid>/checks/<sha12>.json          [결정적, PR 1]
                                              │  dropped / pending + 경보
                        P4 lecture-judge ──▶ work/<lid>/judged/<sha12>.json          [모델, PR 2]
                                              │  ai review(Gemini) + ai plan(Codex), 답은 judge-cache/
                                              │  kept / dropped / judge-failed
+   lecture-run = P2 → P3 → P4 를 한 번에, 단계별 JSON 은 work/<lid>/run/<key>/       [PR 3]
+   lecture-sample → work/labels/<name>/sheet.md·csv (사람 라벨, 결정 5)                 [PR 3]
                        P4b 재지정(J2)    ──▶ 판정 탈락 문장의 근거 구간 재탐색     [다음 PR]
                        P5 xreview       ──▶ 파일 단위 교차 검수                     [모델, 다음 PR]
                        P6 render        ──▶ content/lectures/… (kept 만)            [계약 변경 후, PR 4]
@@ -49,6 +58,16 @@ uv run ingest lecture-regress --judge --segments cme295-2025au-l01-s02 --max-cal
 ```
 
 같은 입력이면 같은 파일이 나온다. 시각이나 난수를 쓰지 않는다. 검사 결과 파일 이름은 입력 원장의 sha256 앞 12자다. `lecture-*` 는 `ingest all` 에 들어가지 않는다.
+
+```sh
+# 초안기와 한 번에 돌리기 (항상 --estimate 먼저)
+uv run ingest lecture-run --only cme295-2025au-l01 --segments cme295-2025au-l01-s02 --estimate
+uv run ingest lecture-run --only cme295-2025au-l01 --segments cme295-2025au-l01-s02 --max-calls 8
+uv run ingest lecture-draft --only cme295-2025au-l01 --notebooklm-prompt   # NotebookLM 용 고정 프롬프트 파일
+uv run ingest lecture-run --only cme295-2025au-l01 --from-paste answer.md --max-calls 30
+uv run ingest lecture-sample --judged ~/.cache/study-platform/raw/work/<lid>/run/<key>/judged.json …
+uv run ingest lecture-sample --labels ~/.cache/study-platform/raw/work/labels/<name>/sheet.md
+```
 
 ## 근거 팩 (`study_pipeline/lecture/pack.py`)
 
@@ -87,6 +106,40 @@ uv run ingest lecture-regress --judge --segments cme295-2025au-l01-s02 --max-cal
 | D11 | "보충(강의 밖)" 표기 문장 금지(결정 3) | drop |
 
 D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의역 때문에 오탐이 있어서, 판정자에게 신호로 넘긴다. 별칭은 강의가 실제로 그 말을 했다는 근거가 있을 때만 추가한다.
+
+## 초안기 (`study_pipeline/lecture/draft.py`, `paste.py`)
+
+- **입력:** 한 챕터의 근거 팩 줄(`[c0412 12:34] text`)과 챕터 제목뿐이다. 다른 챕터나 메타는 넣지 않는다. 호출 1회 = 챕터 1개다.
+- **프롬프트:** 고정 템플릿 `lecture-draft@1` 이다.
+  - 자막이 말한 것만 쓴다. 일반 지식·교과서 정의·자막에 없는 예시·숫자·논문·이름과 "보충" 은 쓰지 않는다. 인용할 수 없으면 쓰지 않는다(결정 3).
+  - 문장마다 cue 범위를 1~3개 인용하고, 범위 하나는 90초 이하다.
+  - 슬라이드 번호·날짜·수업 운영·강사 이름은 인용 cue 에서 말한 경우에만 쓴다. 메타 출처(`m*`)가 아직 없으므로 사실상 쓰지 않는다.
+  - 한 문장 150자 이하, 영어 8단어 이상 연속 복사 금지. 요약 2문장과 요점은 1분당 약 1문장(3~15)으로 쓴다.
+  - 이 상한은 원장을 만들 때 강제한다. 모델이 넘겨 쓰면(실측: s03 상한 14 에 16개) 응답 순서대로 상한까지만 claim 으로 만들고, 잘라 낸 수를 `draftTruncated` 로 남긴다. 그래야 초안 전에 낸 판정 견적이 지켜진다.
+  - 데이터 구획(nonce)은 판정 @2 와 같다.
+  - 어겨서 써도 기록은 한다. 그 뒤 결정적 검사(D1/D2/D6/D9/D11)나 판정자가 버린다("쓰면 버린다").
+- **원장:** `draft.by: ai-harness`, `draft.family`, `draft.role`, `draft.model`(실제로 답한 모델), `promptId`, `rawSha256` 을 남긴다.
+  - `field` 는 `segments/<sNN>/summaryKo/<i>`(챕터 요약)와 `segments/<sNN>/notes/<i>`(요점)이다. `notes` 를 카드(`slideUnits`)로 묶는 일은 렌더(PR 4)가 한다.
+- **초안기 선택: Sonnet** (`ai review --model claude-sonnet-5-5 --effort medium`, antigravity, anthropic 계열). 2026-12-02 `ai team`·`ai doctor`·`ai models` 로 확인했다.
+  1. 판정자는 초안기와 다른 계열 2명이다. 초안기가 anthropic 이면 판정자는 Gemini(`review`)와 Codex(`plan`)가 되고, 이 둘은 PR 2 에서 검증한 기본 조합이다.
+  2. 호출 수는 초안이 챕터당 1회, 판정이 챕터당 2회 이상이다. 그래서 가장 얕은 풀(agy-claude 5시간 24·주간 120)에 적은 쪽을 맡기고, 깊은 두 풀(agy-gemini 60/500, codex 40/240)에 판정을 맡긴다. 반대로 Gemini 가 초안을 쓰면 판정자 하나가 Sonnet 이 되어 agy-claude 가 판정량을 감당해야 한다.
+  3. 폴백: `review` chain 은 antigravity/claude-sonnet → claude/sonnet 순이라, agy-claude 상한에 걸려도 같은 계열(claude-max 풀)로 넘어간다. 다른 계열이 답하면 그 챕터 초안은 버린다(`draftFailedChapters`).
+  - 후보였던 `scout`·`copy`(codex/gpt-6-luna)는 싸지만 한국어 학습 글 품질이 검증되지 않았다. `deep`(gemini-4-neon high, 4점)은 Gemini 계열이라 판정자 하나를 Sonnet 으로 밀어낸다.
+- **NotebookLM 붙여 넣기(선택 입력, 흐름 A):**
+  1. `lecture-draft --notebooklm-prompt` 가 `evidence.txt` 옆에 고정 프롬프트(`notebooklm-prompt.txt`)를 쓴다.
+  2. 주인이 `evidence.txt` 를 텍스트 소스로 올리고, 프롬프트로 물은 답을 파일로 저장한다.
+  3. `--from-paste <파일>` 로 읽는다.
+  - 형식: `## [구간 ID]` 머리줄 아래에 `- 문장 [c0412–c0419]` 줄을 쓴다. 범위는 `,`·`–`·`-`·`~` 로 여럿 적을 수 있다. JSON Lines 도 받는다. NotebookLM 각주 `[1]` 은 지운다.
+  - 인용 없는 문장도 원장에 남겨 D1 에서 버린다. 챕터 머리줄이 없으면 첫 인용 cue 의 챕터로 넣는다.
+  - `draft.family: google` 이므로 판정자는 Codex + Sonnet 이다.
+- **캐시:** 챕터 단위로 `work/draft-cache/` 에 둔다. 키는 (promptId, 초안기, 챕터 cue 텍스트, transcriptSha256)이다.
+
+## `lecture-run` (`study_pipeline/lecture/run.py`)
+
+- 초안 → 결정적 검사 → 판정자 2명을 한 명령으로 돌린다. `work/<lid>/run/<key>/` 에 `draft.json`·`checked.json`·`judged.json`·`report.json` 을 남긴다.
+- `<key>` 는 초안 출처(프롬프트·초안기 또는 붙여 넣은 파일 해시)와 챕터 집합이다. 같은 입력이면 같은 폴더에 같은 단계 파일이 나오고, 호출은 0회다.
+- 견적: 캐시에 없는 챕터는 초안 1회 + 판정 상한(2 × ⌈(요약 2 + 요점 상한)/8⌉)으로 잡는다. 초안이 캐시된 챕터는 실제로 남은 판정 배치 수를 센다. 견적이 `--max-calls` 를 넘으면 시작하지 않는다.
+- `report.json` 에는 문장 수, 상태 분포, 검사 drop 사유, 판정 drop 사유, 판정 쌍 분포, 경보, 호출 수(초안·판정, 성공·실패·캐시)를 남긴다.
 
 ## 판정자 (`study_pipeline/lecture/judge.py`)
 
@@ -160,6 +213,43 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
 - **한계**
   - 5개 구간은 지적이 많은 곳을 고른 것이라 쉬운 표본이다.
   - 판정자가 맞는 문장을 얼마나 잘못 버리는지(과잉 drop)는 이 라벨로 잴 수 없다. 사람 라벨(결정 5)로 잰다.
+
+## 사람 라벨 시트 (`study_pipeline/lecture/sample.py`, 결정 5)
+
+- `lecture-sample --judged <judged.json…>` 로 만든다.
+  - 층화 표본: kept 150개 무작위, 판정 불일치 전수, 그 밖의 판정 drop 60개 무작위다. 모자라면 전부 넣는다.
+  - seed 0 으로 결정적이고, 층을 섞어 순서로 층을 알 수 없게 한다.
+- 시트에는 **파이프라인 판정·층·판정 이유를 보이지 않는다**(앵커링 방지, GRADER R1).
+  - 보이는 것은 한국어 문장, 인용 cue 줄, YouTube 시각 링크다.
+  - `판정:` 뒤에 `O`(자막이 말함), `X`(말하지 않음·반대), `P`(일부만)를 적는다. `P` 는 정밀도 계산에서 판정자와 같은 기준으로 "근거 없음" 으로 센다.
+- 파일은 `RAW_DIR/work/labels/<name>/` 에 `sheet.md`(카드형), `sheet.csv`(스프레드시트용), `key.json`(정답 키, 라벨 중에는 열지 않음)으로 둔다. 자막을 인용하므로 commit 하지 않는다.
+- `lecture-sample --labels <채운 sheet.md 또는 sheet.csv>` 가 계산하는 것:
+  - kept 정밀도와 Wilson 95% 구간
+  - 과잉 drop 률(버린 문장 중 실제로 O)
+  - 판정 불일치 중 O 비율
+  - 근거 없음 검출 재현율(층별 모집단 크기로 가중)
+  - 합격선: kept 정밀도 하한 0.97, 재현율 0.95, 과잉 drop 0.20
+
+## CONTRACT 변경 제안 (PR 4 에서 계약 변경 PR 로, AG 승인 필요)
+
+1. **§1 소유권(결정 6 반영):** 생성 문장 필드는 파이프라인이 렌더하고, AG 는 구간 분할과 UI 메타만 맡는다.
+2. **schema `generation`:**
+   - 추가 필드: `claimsRef`, `transcriptSha256`, `pipeline: lecture-claims@1`, `draftVia: api|paste`, `drafterFamily`
+   - `by` 에 파이프라인 값을 추가한다(예: `pipeline`). 지금 enum 에는 claude-code·antigravity·human·notebooklm 만 있다.
+3. **schema `review`:** `pass` 의 전제로 "원장 kept 전부 2계열 supported(초안기 계열 제외)" 를 `ingest check` 가 강제한다.
+4. **§3 "보충(강의 밖)" 문구:** 삭제한다(결정 3). D11 이 이미 버린다.
+5. **§4 `SlideStudyUnit`:**
+   - `timestampSec` = 첫 인용 cue 시작 시각
+   - `evidence: {fromSec,toSec}[]` 추가
+   - `slideNumberLabel`·`notebookLmPrompt` 를 선택 필드로. 덱 없는 파이프라인 카드에는 둘 다 없다. 지금 schema 는 필수다.
+   - `generatedBy` 에 파이프라인 값 추가
+6. **`notebookLmPrompt`:** 검증 제외 필드로 명시한다.
+7. **§3.1:** 원장 `pipeline/manifests/claims/<lid>.json` 은 commit 하고, `RAW_DIR/work/` 는 commit 하지 않는다. `work/labels/`(라벨 시트)도 commit 하지 않는다.
+8. **syllabus 메타:** `date`·`instructor` 는 메타 출처(`m*`) 스냅샷을 남긴다.
+9. **렌더 규칙:**
+   - `summaryKo` = 챕터 요약 kept 문장들
+   - `slideUnits` = `notes` kept 문장을 시간순으로 묶은 카드
+   - `judge-failed`·`pending` 문장은 렌더하지 않는다.
 
 ## 알려진 한계
 
