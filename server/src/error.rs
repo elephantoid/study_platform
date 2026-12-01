@@ -3,7 +3,7 @@
 //! carry paths, internal state or upstream error text.
 
 use axum::Json;
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
@@ -19,6 +19,17 @@ pub enum ApiError {
     RouteNotFound,
     #[error("method not allowed")]
     MethodNotAllowed,
+    #[error("{0}")]
+    InvalidBody(String),
+    #[error("this write needs 'Authorization: Bearer <STUDY_API_TOKEN>'")]
+    Unauthorized,
+    #[error("request body is larger than 1 KiB")]
+    PayloadTooLarge,
+    #[error("request body must be application/json")]
+    UnsupportedMediaType,
+    /// Details go to the server log only ([`ApiError::storage`]).
+    #[error("review storage is unavailable")]
+    Storage,
 }
 
 impl ApiError {
@@ -26,8 +37,14 @@ impl ApiError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::CardNotFound(_) | Self::RouteNotFound => StatusCode::NOT_FOUND,
-            Self::InvalidId | Self::InvalidQuery(_) => StatusCode::BAD_REQUEST,
+            Self::InvalidId | Self::InvalidQuery(_) | Self::InvalidBody(_) => {
+                StatusCode::BAD_REQUEST
+            }
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
+            Self::Unauthorized => StatusCode::UNAUTHORIZED,
+            Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 
@@ -39,13 +56,35 @@ impl ApiError {
             Self::InvalidQuery(_) => "INVALID_QUERY",
             Self::RouteNotFound => "NOT_FOUND",
             Self::MethodNotAllowed => "METHOD_NOT_ALLOWED",
+            Self::InvalidBody(_) => "INVALID_BODY",
+            Self::Unauthorized => "UNAUTHORIZED",
+            Self::PayloadTooLarge => "PAYLOAD_TOO_LARGE",
+            Self::UnsupportedMediaType => "UNSUPPORTED_MEDIA_TYPE",
+            Self::Storage => "STORAGE_ERROR",
         }
+    }
+
+    /// Logs the cause and returns the generic [`ApiError::Storage`].
+    pub fn storage(cause: &dyn std::fmt::Display) -> Self {
+        tracing::error!("review storage: {cause}");
+        Self::Storage
+    }
+}
+
+impl From<crate::review::DbError> for ApiError {
+    fn from(e: crate::review::DbError) -> Self {
+        Self::storage(&e)
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = json!({ "error": { "code": self.code(), "message": self.to_string() } });
-        (self.status(), Json(body)).into_response()
+        let mut res = (self.status(), Json(body)).into_response();
+        if matches!(self, Self::Unauthorized) {
+            res.headers_mut()
+                .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
+        res
     }
 }

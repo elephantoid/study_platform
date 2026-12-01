@@ -6,10 +6,10 @@
 |---|---|---|
 | 앱 | **Next.js App Router on Vercel** (Node.js 런타임) | 참고 사이트와 같은 계열이라 UX 패턴을 그대로 옮기기 쉽다. 콘텐츠 페이지를 SSG/ISR 로 만들어 SEO 유입을 받는다 (참고 사이트의 핵심 성장 경로) |
 | 콘텐츠 원본 | **Git 저장소 `content/` (Markdown + frontmatter)** | 라이선스·출처를 파일 단위로 추적하고 PR 로 검수한다. LLM 생성물도 사람 리뷰를 거쳐야 하므로 DB 직접 쓰기보다 안전하다 |
-| DB | **Postgres (Vercel Marketplace, 예: Neon)** + Drizzle | 사용자 상태(복습 스케줄, 답안, 진도) 전용이다. 콘텐츠는 빌드 시 동기화한다 |
+| DB | ~~Postgres + Drizzle~~ → **SQLite (Rust `server/`, rusqlite)** | 사용자 상태(복습 스케줄·평가 로그) 전용이다. 카드 본문은 복제하지 않고 id 로만 참조한다. 단일 사용자 앱이라 파일 DB 하나로 충분하다 (2026-12-01, `docs/API.md` §4) |
 | 검색 | Postgres FTS → 필요 시 pgvector | Algolia 비용 없이 시작한다. 문항 수천 개 규모에는 충분하다 |
-| 복습 | **FSRS** (`ts-fsrs`) | 참고 사이트에 없는 진짜 SRS다. 차별화 1순위 |
-| 인증 | Clerk (Marketplace) | 참고 사이트와 동일하고 설정 비용이 가장 낮다 |
+| 복습 | **FSRS-5** (`rs-fsrs`, 서버) | 참고 사이트에 없는 진짜 SRS다. 차별화 1순위. 스케줄은 서버가 정하고 web 은 표시만 한다 |
+| 인증 | ~~Clerk~~ → 없음 (단일 사용자, 주인 결정 2026-12-01) | 혼자 쓰는 앱이다. 기본 127.0.0.1 바인딩 + 선택적 `STUDY_API_TOKEN`. 외부 노출은 인증 프록시 뒤에서만 (`docs/SELF_HOSTING.md`) |
 | LLM (런타임) | AI SDK 7 + Vercel AI Gateway (`"provider/model"` 문자열) | 서술형 답안 채점·힌트에 쓴다. 공급자를 바꿔도 코드는 그대로 둔다 |
 | 수집 스크립트 | **Python 3.12 + uv** (`pipeline/`) | Agent-Reach·yt-dlp 가 Python 생태계다. 앱(TS)과 분리하고, 둘은 `content/` 파일 계약으로만 연결한다. 특정 에이전트 SDK 에 묶지 않는다 |
 

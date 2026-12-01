@@ -1,0 +1,14 @@
+# 복습 기록 SQLite (STUDY_DB_PATH=/data/study.db). server 파드 하나만 붙는다 (ReadWriteOnce).
+# 네트워크 파일시스템(NFS 계열 StorageClass)은 SQLite 잠금을 보장하지 않으니 블록 볼륨을 쓴다.
+# k8s-delete-local 은 이 PVC 를 지우지 않는다 (학습 기록 보존).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: study-platform-data
+  labels:
+    app.kubernetes.io/name: study-platform-server
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
