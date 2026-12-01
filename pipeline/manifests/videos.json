@@ -1,6 +1,17 @@
 {
   "cme295-2025au": {
-    "checkedAt": "2026-11-15",
+    "checkedAt": "2026-12-02",
+    "lectureIds": {
+      "8fNP4N46RRo": "cme295-2025au-l08",
+      "PmW_TMQ3l0I": "cme295-2025au-l05",
+      "Q5baLehv5So": "cme295-2025au-l03",
+      "Q86qzJ1K1Ss": "cme295-2025au-l09",
+      "Ub3GoFaUcds": "cme295-2025au-l01",
+      "VlA_jt_3Qc4": "cme295-2025au-l04",
+      "h-7S6HNq0Vg": "cme295-2025au-l07",
+      "k5Fh-UgTuCo": "cme295-2025au-l06",
+      "yT84Y5zCnaA": "cme295-2025au-l02"
+    },
     "order": [
       "Ub3GoFaUcds",
       "yT84Y5zCnaA",
@@ -1422,14 +1433,26 @@
     }
   },
   "cme295-2026au": {
-    "checkedAt": "2026-11-15",
+    "checkedAt": "2026-12-02",
+    "lectureIds": {
+      "114i2Kz-LZA": "cme295-2026au-l01",
+      "25KIyaeI_Fg": "cme295-2026au-l05",
+      "3Vaj0Oka_t4": "cme295-2026au-l04",
+      "GaIeu3npx04": "cme295-2026au-l02",
+      "S3bCDcJhz4s": "cme295-2026au-l03",
+      "nU2a2lm6vDE": "cme295-2026au-l06",
+      "rkByitBwAQo": "cme295-2026au-l08",
+      "uoSynlTDyMs": "cme295-2026au-l07"
+    },
     "order": [
       "114i2Kz-LZA",
       "GaIeu3npx04",
       "S3bCDcJhz4s",
       "3Vaj0Oka_t4",
       "25KIyaeI_Fg",
-      "nU2a2lm6vDE"
+      "nU2a2lm6vDE",
+      "uoSynlTDyMs",
+      "rkByitBwAQo"
     ],
     "videos": {
       "114i2Kz-LZA": {
@@ -2583,11 +2606,382 @@
         "uploader": "Stanford Online",
         "uploaderOk": true,
         "videoId": "nU2a2lm6vDE"
+      },
+      "rkByitBwAQo": {
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Introduction"
+          },
+          {
+            "startSec": 241,
+            "title": "Limitations of autoregressive paradigm"
+          },
+          {
+            "startSec": 537,
+            "title": "Motivation behind diffusion"
+          },
+          {
+            "startSec": 1220,
+            "title": "Continuous diffusion"
+          },
+          {
+            "startSec": 2054,
+            "title": "Discrete diffusion"
+          },
+          {
+            "startSec": 2303,
+            "title": "Masking"
+          },
+          {
+            "startSec": 2935,
+            "title": "Objective of masked diffusion"
+          },
+          {
+            "startSec": 3697,
+            "title": "Derivation of ELBO"
+          },
+          {
+            "startSec": 4164,
+            "title": "Loss derivation"
+          },
+          {
+            "startSec": 4959,
+            "title": "Training"
+          },
+          {
+            "startSec": 5047,
+            "title": "Inference"
+          },
+          {
+            "startSec": 5184,
+            "title": "Discussion"
+          },
+          {
+            "startSec": 5378,
+            "title": "Remasking"
+          },
+          {
+            "startSec": 5604,
+            "title": "Inference speed"
+          },
+          {
+            "startSec": 6158,
+            "title": "Training signal"
+          },
+          {
+            "startSec": 6410,
+            "title": "Conclusion"
+          }
+        ],
+        "chapters": 16,
+        "durationSec": 6486,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cme295-2026au-l08",
+        "manual": [],
+        "segments": [
+          {
+            "endSec": 241,
+            "id": "cme295-2026au-l08-s01",
+            "startSec": 0,
+            "title": "Introduction"
+          },
+          {
+            "endSec": 537,
+            "id": "cme295-2026au-l08-s02",
+            "startSec": 241,
+            "title": "Limitations of autoregressive paradigm"
+          },
+          {
+            "endSec": 1220,
+            "id": "cme295-2026au-l08-s03",
+            "startSec": 537,
+            "title": "Motivation behind diffusion"
+          },
+          {
+            "endSec": 2054,
+            "id": "cme295-2026au-l08-s04",
+            "startSec": 1220,
+            "title": "Continuous diffusion"
+          },
+          {
+            "endSec": 2303,
+            "id": "cme295-2026au-l08-s05",
+            "startSec": 2054,
+            "title": "Discrete diffusion"
+          },
+          {
+            "endSec": 2935,
+            "id": "cme295-2026au-l08-s06",
+            "startSec": 2303,
+            "title": "Masking"
+          },
+          {
+            "endSec": 3697,
+            "id": "cme295-2026au-l08-s07",
+            "startSec": 2935,
+            "title": "Objective of masked diffusion"
+          },
+          {
+            "endSec": 4164,
+            "id": "cme295-2026au-l08-s08",
+            "startSec": 3697,
+            "title": "Derivation of ELBO"
+          },
+          {
+            "endSec": 4959,
+            "id": "cme295-2026au-l08-s09",
+            "startSec": 4164,
+            "title": "Loss derivation"
+          },
+          {
+            "endSec": 5047,
+            "id": "cme295-2026au-l08-s10",
+            "startSec": 4959,
+            "title": "Training"
+          },
+          {
+            "endSec": 5184,
+            "id": "cme295-2026au-l08-s11",
+            "startSec": 5047,
+            "title": "Inference"
+          },
+          {
+            "endSec": 5378,
+            "id": "cme295-2026au-l08-s12",
+            "startSec": 5184,
+            "title": "Discussion"
+          },
+          {
+            "endSec": 5604,
+            "id": "cme295-2026au-l08-s13",
+            "startSec": 5378,
+            "title": "Remasking"
+          },
+          {
+            "endSec": 6158,
+            "id": "cme295-2026au-l08-s14",
+            "startSec": 5604,
+            "title": "Inference speed"
+          },
+          {
+            "endSec": 6410,
+            "id": "cme295-2026au-l08-s15",
+            "startSec": 6158,
+            "title": "Training signal"
+          },
+          {
+            "endSec": 6486,
+            "id": "cme295-2026au-l08-s16",
+            "startSec": 6410,
+            "title": "Conclusion"
+          }
+        ],
+        "title": "Stanford CME295 Transformers & LLMs | Autumn 2026 | Lecture 8 - Diffusion LLMs",
+        "track": [
+          "auto",
+          "en-orig"
+        ],
+        "uploadDate": "20261201",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
+        "videoId": "rkByitBwAQo"
+      },
+      "uoSynlTDyMs": {
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Introduction"
+          },
+          {
+            "startSec": 371,
+            "title": "Human ratings"
+          },
+          {
+            "startSec": 533,
+            "title": "Cohen’s kappa"
+          },
+          {
+            "startSec": 881,
+            "title": "Rule-based metrics"
+          },
+          {
+            "startSec": 1034,
+            "title": "Pass@k"
+          },
+          {
+            "startSec": 1735,
+            "title": "BLEU, METEOR ROUGE"
+          },
+          {
+            "startSec": 2028,
+            "title": "LLM-as-a-Judge"
+          },
+          {
+            "startSec": 2297,
+            "title": "Prompt hillclimbing"
+          },
+          {
+            "startSec": 2506,
+            "title": "Structured outputs"
+          },
+          {
+            "startSec": 2667,
+            "title": "Position, verbosity, self-enhancement bias"
+          },
+          {
+            "startSec": 3214,
+            "title": "Agent evaluation"
+          },
+          {
+            "startSec": 4352,
+            "title": "Benchmarks with Artificial Analysis"
+          },
+          {
+            "startSec": 5045,
+            "title": "Benchmaxxing"
+          },
+          {
+            "startSec": 5645,
+            "title": "Pareto frontier"
+          },
+          {
+            "startSec": 6160,
+            "title": "Best practices"
+          }
+        ],
+        "chapters": 15,
+        "durationSec": 6299,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cme295-2026au-l07",
+        "manual": [
+          "en-j3PyPqV-e1s"
+        ],
+        "segments": [
+          {
+            "endSec": 371,
+            "id": "cme295-2026au-l07-s01",
+            "startSec": 0,
+            "title": "Introduction"
+          },
+          {
+            "endSec": 533,
+            "id": "cme295-2026au-l07-s02",
+            "startSec": 371,
+            "title": "Human ratings"
+          },
+          {
+            "endSec": 881,
+            "id": "cme295-2026au-l07-s03",
+            "startSec": 533,
+            "title": "Cohen’s kappa"
+          },
+          {
+            "endSec": 1034,
+            "id": "cme295-2026au-l07-s04",
+            "startSec": 881,
+            "title": "Rule-based metrics"
+          },
+          {
+            "endSec": 1735,
+            "id": "cme295-2026au-l07-s05",
+            "startSec": 1034,
+            "title": "Pass@k"
+          },
+          {
+            "endSec": 2028,
+            "id": "cme295-2026au-l07-s06",
+            "startSec": 1735,
+            "title": "BLEU, METEOR ROUGE"
+          },
+          {
+            "endSec": 2297,
+            "id": "cme295-2026au-l07-s07",
+            "startSec": 2028,
+            "title": "LLM-as-a-Judge"
+          },
+          {
+            "endSec": 2506,
+            "id": "cme295-2026au-l07-s08",
+            "startSec": 2297,
+            "title": "Prompt hillclimbing"
+          },
+          {
+            "endSec": 2667,
+            "id": "cme295-2026au-l07-s09",
+            "startSec": 2506,
+            "title": "Structured outputs"
+          },
+          {
+            "endSec": 3214,
+            "id": "cme295-2026au-l07-s10",
+            "startSec": 2667,
+            "title": "Position, verbosity, self-enhancement bias"
+          },
+          {
+            "endSec": 4352,
+            "id": "cme295-2026au-l07-s11",
+            "startSec": 3214,
+            "title": "Agent evaluation"
+          },
+          {
+            "endSec": 5045,
+            "id": "cme295-2026au-l07-s12",
+            "startSec": 4352,
+            "title": "Benchmarks with Artificial Analysis"
+          },
+          {
+            "endSec": 5645,
+            "id": "cme295-2026au-l07-s13",
+            "startSec": 5045,
+            "title": "Benchmaxxing"
+          },
+          {
+            "endSec": 6160,
+            "id": "cme295-2026au-l07-s14",
+            "startSec": 5645,
+            "title": "Pareto frontier"
+          },
+          {
+            "endSec": 6299,
+            "id": "cme295-2026au-l07-s15",
+            "startSec": 6160,
+            "title": "Best practices"
+          }
+        ],
+        "title": "Stanford CME295 Transformers & LLMs | Autumn 2026 | Lecture 7 - LLM Evaluation",
+        "track": [
+          "manual",
+          "en-j3PyPqV-e1s"
+        ],
+        "uploadDate": "20261121",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
+        "videoId": "uoSynlTDyMs"
       }
     }
   },
   "cs153-2026sp": {
-    "checkedAt": "2026-11-15",
+    "checkedAt": "2026-12-02",
+    "lectureIds": {
+      "6nUl_w5W9Wk": "cs153-2026sp-l10",
+      "8cAQdELWYuo": "cs153-2026sp-l01",
+      "B8NvdfssGac": "cs153-2026sp-l08",
+      "BQrJ4lHAjhc": "cs153-2026sp-l09",
+      "CBaLU0dDEY8": "cs153-2026sp-l11",
+      "F_7M4Hc-usM": "cs153-2026sp-l03",
+      "Lri2LNYtERM": "cs153-2026sp-l06",
+      "O5PfU_uDhS0": "cs153-2026sp-l13",
+      "VeTqsCpcDgg": "cs153-2026sp-l05",
+      "d0Pfu6B7gIM": "cs153-2026sp-l02",
+      "g50FHC-PzK8": "cs153-2026sp-l04",
+      "vfF011ko89o": "cs153-2026sp-l12",
+      "wisccQYTRQc": "cs153-2026sp-l07"
+    },
     "order": [
       "8cAQdELWYuo",
       "d0Pfu6B7gIM",
@@ -4050,7 +4444,18 @@
     }
   },
   "cs329a-2025au": {
-    "checkedAt": "2026-11-15",
+    "checkedAt": "2026-12-02",
+    "lectureIds": {
+      "-Ggc37xLj_Y": "cs329a-2025au-l02",
+      "6YnLB0XbTnI": "cs329a-2025au-l01",
+      "8JAqLnTaZu4": "cs329a-2025au-l08",
+      "AyO6wyu4DEg": "cs329a-2025au-l09",
+      "Lxh9RF5S-K0": "cs329a-2025au-l04",
+      "Ml_fp9XkB8Y": "cs329a-2025au-l05",
+      "Uni9dqyuuDM": "cs329a-2025au-l07",
+      "p7TdPUcPoik": "cs329a-2025au-l03",
+      "yVnmHSAy3ck": "cs329a-2025au-l06"
+    },
     "order": [
       "6YnLB0XbTnI",
       "-Ggc37xLj_Y",
@@ -4264,24 +4669,64 @@
     }
   },
   "cs329z-2026au": {
-    "checkedAt": "2026-11-15",
+    "checkedAt": "2026-12-02",
+    "lectureIds": {
+      "7GW-9ug2nvw": "cs329z-2026au-l16",
+      "DGI4vucR71w": "cs329z-2026au-l01",
+      "HbgZFwWj4vY": "cs329z-2026au-l10",
+      "J61-q-mk9y0": "cs329z-2026au-l13",
+      "JC_pLC5EX_w": "cs329z-2026au-l06",
+      "TlX_ft_PQIM": "cs329z-2026au-l08",
+      "Vr1NzH8bT44": "cs329z-2026au-l02",
+      "_iVIugwpiUI": "cs329z-2026au-l12",
+      "aDHf1r6ZZRA": "cs329z-2026au-l15",
+      "e_m99aR7_3Q": "cs329z-2026au-l09",
+      "psLc-46GqY0": "cs329z-2026au-l03",
+      "q0Q-Hy8TTps": "cs329z-2026au-l05",
+      "qh5tP6PBZ6U": "cs329z-2026au-l07",
+      "s0S38lz6O7M": "cs329z-2026au-l04",
+      "svGRZtwuUs4": "cs329z-2026au-l14",
+      "y2cwbmOy12U": "cs329z-2026au-l11"
+    },
     "order": [
+      "svGRZtwuUs4",
+      "J61-q-mk9y0",
+      "aDHf1r6ZZRA",
+      "_iVIugwpiUI",
+      "y2cwbmOy12U",
+      "HbgZFwWj4vY",
+      "7GW-9ug2nvw",
+      "e_m99aR7_3Q",
+      "TlX_ft_PQIM",
+      "qh5tP6PBZ6U",
       "JC_pLC5EX_w",
       "q0Q-Hy8TTps",
       "s0S38lz6O7M",
       "psLc-46GqY0",
       "Vr1NzH8bT44",
-      "DGI4vucR71w",
-      "qh5tP6PBZ6U",
-      "TlX_ft_PQIM",
-      "e_m99aR7_3Q",
-      "7GW-9ug2nvw",
-      "HbgZFwWj4vY",
-      "y2cwbmOy12U"
+      "DGI4vucR71w"
     ],
     "videos": {
       "7GW-9ug2nvw": {
-        "unavailable": "Private video",
+        "autoOrig": true,
+        "chapterList": [],
+        "chapters": 0,
+        "durationSec": 4403,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cs329z-2026au-l16",
+        "manual": [
+          "en-j3PyPqV-e1s"
+        ],
+        "segments": [],
+        "title": "Terminal-Bench: Evaluating AI Agents | Stanford CS329Z Guest Lecture with Alex Shaw & Ryan Marten",
+        "track": [
+          "manual",
+          "en-j3PyPqV-e1s"
+        ],
+        "uploadDate": "20261118",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
         "videoId": "7GW-9ug2nvw"
       },
       "DGI4vucR71w": {
@@ -4449,8 +4894,322 @@
         "videoId": "DGI4vucR71w"
       },
       "HbgZFwWj4vY": {
-        "unavailable": "Private video",
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Introduction & roadmap"
+          },
+          {
+            "startSec": 268,
+            "title": "Why data matters: labs & data vendors"
+          },
+          {
+            "startSec": 424,
+            "title": "Recap: pretraining, SFT & RL data"
+          },
+          {
+            "startSec": 539,
+            "title": "Why agents need environments"
+          },
+          {
+            "startSec": 885,
+            "title": "Trajectories vs. environments"
+          },
+          {
+            "startSec": 1117,
+            "title": "Verification: tests, rubrics, preferences"
+          },
+          {
+            "startSec": 1527,
+            "title": "Five data strategies & human demonstrations"
+          },
+          {
+            "startSec": 2240,
+            "title": "Mining the web: SWE-bench, tutorials, video"
+          },
+          {
+            "startSec": 3273,
+            "title": "Synthesizing trajectories with LLMs"
+          },
+          {
+            "startSec": 3898,
+            "title": "Synthesizing tasks: SWE-smith & R2E-Gym"
+          },
+          {
+            "startSec": 4350,
+            "title": "Simulated users & LLM-as-environment"
+          },
+          {
+            "startSec": 4548,
+            "title": "Pitfalls: reward hacking & overfitting"
+          },
+          {
+            "startSec": 5034,
+            "title": "Summary"
+          }
+        ],
+        "chapters": 13,
+        "durationSec": 5077,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cs329z-2026au-l10",
+        "manual": [
+          "en-j3PyPqV-e1s"
+        ],
+        "segments": [
+          {
+            "endSec": 268,
+            "id": "cs329z-2026au-l10-s01",
+            "startSec": 0,
+            "title": "Introduction & roadmap"
+          },
+          {
+            "endSec": 424,
+            "id": "cs329z-2026au-l10-s02",
+            "startSec": 268,
+            "title": "Why data matters: labs & data vendors"
+          },
+          {
+            "endSec": 539,
+            "id": "cs329z-2026au-l10-s03",
+            "startSec": 424,
+            "title": "Recap: pretraining, SFT & RL data"
+          },
+          {
+            "endSec": 885,
+            "id": "cs329z-2026au-l10-s04",
+            "startSec": 539,
+            "title": "Why agents need environments"
+          },
+          {
+            "endSec": 1117,
+            "id": "cs329z-2026au-l10-s05",
+            "startSec": 885,
+            "title": "Trajectories vs. environments"
+          },
+          {
+            "endSec": 1527,
+            "id": "cs329z-2026au-l10-s06",
+            "startSec": 1117,
+            "title": "Verification: tests, rubrics, preferences"
+          },
+          {
+            "endSec": 2240,
+            "id": "cs329z-2026au-l10-s07",
+            "startSec": 1527,
+            "title": "Five data strategies & human demonstrations"
+          },
+          {
+            "endSec": 3273,
+            "id": "cs329z-2026au-l10-s08",
+            "startSec": 2240,
+            "title": "Mining the web: SWE-bench, tutorials, video"
+          },
+          {
+            "endSec": 3898,
+            "id": "cs329z-2026au-l10-s09",
+            "startSec": 3273,
+            "title": "Synthesizing trajectories with LLMs"
+          },
+          {
+            "endSec": 4350,
+            "id": "cs329z-2026au-l10-s10",
+            "startSec": 3898,
+            "title": "Synthesizing tasks: SWE-smith & R2E-Gym"
+          },
+          {
+            "endSec": 4548,
+            "id": "cs329z-2026au-l10-s11",
+            "startSec": 4350,
+            "title": "Simulated users & LLM-as-environment"
+          },
+          {
+            "endSec": 5034,
+            "id": "cs329z-2026au-l10-s12",
+            "startSec": 4548,
+            "title": "Pitfalls: reward hacking & overfitting"
+          },
+          {
+            "endSec": 5077,
+            "id": "cs329z-2026au-l10-s13",
+            "startSec": 5034,
+            "title": "Summary"
+          }
+        ],
+        "title": "What Data Do AI Agents Need? | Stanford CS329Z Lecture 10 with John Yang",
+        "track": [
+          "manual",
+          "en-j3PyPqV-e1s"
+        ],
+        "uploadDate": "20261124",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
         "videoId": "HbgZFwWj4vY"
+      },
+      "J61-q-mk9y0": {
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Introduction and lecture overview"
+          },
+          {
+            "startSec": 250,
+            "title": "Why verification quality matters"
+          },
+          {
+            "startSec": 664,
+            "title": "Run-to-run variance and choosing a metric"
+          },
+          {
+            "startSec": 902,
+            "title": "Three grader types and unit-test graders"
+          },
+          {
+            "startSec": 1435,
+            "title": "Human graders: flexibility vs. cost"
+          },
+          {
+            "startSec": 1669,
+            "title": "LLM-as-a-judge: rubric vs. pairwise setups"
+          },
+          {
+            "startSec": 1847,
+            "title": "LLM judges replacing BLEU and ROUGE (G-Eval)"
+          },
+          {
+            "startSec": 2526,
+            "title": "Learning judges from human preferences"
+          },
+          {
+            "startSec": 2606,
+            "title": "Q&A: What counts as \"unnatural\" text?"
+          },
+          {
+            "startSec": 2716,
+            "title": "Reward models, RLHF, and InstructGPT"
+          },
+          {
+            "startSec": 3178,
+            "title": "MT-Bench, Chatbot Arena, and Prometheus"
+          },
+          {
+            "startSec": 3616,
+            "title": "Agent-as-a-judge for agent trajectories"
+          },
+          {
+            "startSec": 4250,
+            "title": "Validating judges: position and length bias"
+          },
+          {
+            "startSec": 4539,
+            "title": "pass@k vs. pass^k for multiple rollouts"
+          }
+        ],
+        "chapters": 14,
+        "durationSec": 4802,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cs329z-2026au-l13",
+        "manual": [
+          "en-j3PyPqV-e1s"
+        ],
+        "segments": [
+          {
+            "endSec": 250,
+            "id": "cs329z-2026au-l13-s01",
+            "startSec": 0,
+            "title": "Introduction and lecture overview"
+          },
+          {
+            "endSec": 664,
+            "id": "cs329z-2026au-l13-s02",
+            "startSec": 250,
+            "title": "Why verification quality matters"
+          },
+          {
+            "endSec": 902,
+            "id": "cs329z-2026au-l13-s03",
+            "startSec": 664,
+            "title": "Run-to-run variance and choosing a metric"
+          },
+          {
+            "endSec": 1435,
+            "id": "cs329z-2026au-l13-s04",
+            "startSec": 902,
+            "title": "Three grader types and unit-test graders"
+          },
+          {
+            "endSec": 1669,
+            "id": "cs329z-2026au-l13-s05",
+            "startSec": 1435,
+            "title": "Human graders: flexibility vs. cost"
+          },
+          {
+            "endSec": 1847,
+            "id": "cs329z-2026au-l13-s06",
+            "startSec": 1669,
+            "title": "LLM-as-a-judge: rubric vs. pairwise setups"
+          },
+          {
+            "endSec": 2526,
+            "id": "cs329z-2026au-l13-s07",
+            "startSec": 1847,
+            "title": "LLM judges replacing BLEU and ROUGE (G-Eval)"
+          },
+          {
+            "endSec": 2606,
+            "id": "cs329z-2026au-l13-s08",
+            "startSec": 2526,
+            "title": "Learning judges from human preferences"
+          },
+          {
+            "endSec": 2716,
+            "id": "cs329z-2026au-l13-s09",
+            "startSec": 2606,
+            "title": "Q&A: What counts as \"unnatural\" text?"
+          },
+          {
+            "endSec": 3178,
+            "id": "cs329z-2026au-l13-s10",
+            "startSec": 2716,
+            "title": "Reward models, RLHF, and InstructGPT"
+          },
+          {
+            "endSec": 3616,
+            "id": "cs329z-2026au-l13-s11",
+            "startSec": 3178,
+            "title": "MT-Bench, Chatbot Arena, and Prometheus"
+          },
+          {
+            "endSec": 4250,
+            "id": "cs329z-2026au-l13-s12",
+            "startSec": 3616,
+            "title": "Agent-as-a-judge for agent trajectories"
+          },
+          {
+            "endSec": 4539,
+            "id": "cs329z-2026au-l13-s13",
+            "startSec": 4250,
+            "title": "Validating judges: position and length bias"
+          },
+          {
+            "endSec": 4802,
+            "id": "cs329z-2026au-l13-s14",
+            "startSec": 4539,
+            "title": "pass@k vs. pass^k for multiple rollouts"
+          }
+        ],
+        "title": "LLM-as-a-Judge: How to Grade AI Agents | Stanford CS329Z Lecture 13 with John Yang",
+        "track": [
+          "manual",
+          "en-j3PyPqV-e1s"
+        ],
+        "uploadDate": "20261128",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
+        "videoId": "J61-q-mk9y0"
       },
       "JC_pLC5EX_w": {
         "autoOrig": true,
@@ -4473,7 +5232,327 @@
         "videoId": "JC_pLC5EX_w"
       },
       "TlX_ft_PQIM": {
-        "unavailable": "Private video",
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Introduction to multi-agent systems"
+          },
+          {
+            "startSec": 164,
+            "title": "Lecture objectives and overview"
+          },
+          {
+            "startSec": 236,
+            "title": "Single vs. multi-agent systems"
+          },
+          {
+            "startSec": 301,
+            "title": "Benefits and definition of MAS"
+          },
+          {
+            "startSec": 430,
+            "title": "Q&A on agentic design"
+          },
+          {
+            "startSec": 540,
+            "title": "Drawbacks and performance analysis"
+          },
+          {
+            "startSec": 706,
+            "title": "Guidelines for system design"
+          },
+          {
+            "startSec": 844,
+            "title": "Q&A on cost and model logic"
+          },
+          {
+            "startSec": 1001,
+            "title": "Comparison summary"
+          },
+          {
+            "startSec": 1014,
+            "title": "Orchestration patterns"
+          },
+          {
+            "startSec": 1118,
+            "title": "Orchestration architecture details"
+          },
+          {
+            "startSec": 1256,
+            "title": "Comparison of orchestration models"
+          },
+          {
+            "startSec": 1355,
+            "title": "Task-specific performance"
+          },
+          {
+            "startSec": 1494,
+            "title": "Dynamic architectures"
+          },
+          {
+            "startSec": 1743,
+            "title": "Orchestration wrap-up and Q&A"
+          },
+          {
+            "startSec": 1865,
+            "title": "Communication patterns"
+          },
+          {
+            "startSec": 2102,
+            "title": "Emergent communication and Q&A"
+          },
+          {
+            "startSec": 2228,
+            "title": "Communication channels"
+          },
+          {
+            "startSec": 2385,
+            "title": "Message boards"
+          },
+          {
+            "startSec": 2562,
+            "title": "Hacking and social agents"
+          },
+          {
+            "startSec": 2763,
+            "title": "Agent-to-agent protocol"
+          },
+          {
+            "startSec": 3133,
+            "title": "Coordination infrastructure"
+          },
+          {
+            "startSec": 3374,
+            "title": "Task ledger examples"
+          },
+          {
+            "startSec": 3518,
+            "title": "Coordination patterns"
+          },
+          {
+            "startSec": 3622,
+            "title": "Memory architectures"
+          },
+          {
+            "startSec": 3912,
+            "title": "Coordination pattern deep dive"
+          },
+          {
+            "startSec": 4040,
+            "title": "Failure modes taxonomy"
+          },
+          {
+            "startSec": 4160,
+            "title": "Curse of coordination"
+          },
+          {
+            "startSec": 4365,
+            "title": "Behavioral challenges"
+          },
+          {
+            "startSec": 4667,
+            "title": "Concluding case study and wrap-up"
+          }
+        ],
+        "chapters": 30,
+        "durationSec": 4735,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cs329z-2026au-l08",
+        "manual": [
+          "en-j3PyPqV-e1s"
+        ],
+        "segments": [
+          {
+            "endSec": 164,
+            "id": "cs329z-2026au-l08-s01",
+            "startSec": 0,
+            "title": "Introduction to multi-agent systems"
+          },
+          {
+            "endSec": 236,
+            "id": "cs329z-2026au-l08-s02",
+            "startSec": 164,
+            "title": "Lecture objectives and overview"
+          },
+          {
+            "endSec": 301,
+            "id": "cs329z-2026au-l08-s03",
+            "startSec": 236,
+            "title": "Single vs. multi-agent systems"
+          },
+          {
+            "endSec": 430,
+            "id": "cs329z-2026au-l08-s04",
+            "startSec": 301,
+            "title": "Benefits and definition of MAS"
+          },
+          {
+            "endSec": 540,
+            "id": "cs329z-2026au-l08-s05",
+            "startSec": 430,
+            "title": "Q&A on agentic design"
+          },
+          {
+            "endSec": 706,
+            "id": "cs329z-2026au-l08-s06",
+            "startSec": 540,
+            "title": "Drawbacks and performance analysis"
+          },
+          {
+            "endSec": 844,
+            "id": "cs329z-2026au-l08-s07",
+            "startSec": 706,
+            "title": "Guidelines for system design"
+          },
+          {
+            "endSec": 1001,
+            "id": "cs329z-2026au-l08-s08",
+            "startSec": 844,
+            "title": "Q&A on cost and model logic"
+          },
+          {
+            "endSec": 1014,
+            "id": "cs329z-2026au-l08-s09",
+            "startSec": 1001,
+            "title": "Comparison summary"
+          },
+          {
+            "endSec": 1118,
+            "id": "cs329z-2026au-l08-s10",
+            "startSec": 1014,
+            "title": "Orchestration patterns"
+          },
+          {
+            "endSec": 1256,
+            "id": "cs329z-2026au-l08-s11",
+            "startSec": 1118,
+            "title": "Orchestration architecture details"
+          },
+          {
+            "endSec": 1355,
+            "id": "cs329z-2026au-l08-s12",
+            "startSec": 1256,
+            "title": "Comparison of orchestration models"
+          },
+          {
+            "endSec": 1494,
+            "id": "cs329z-2026au-l08-s13",
+            "startSec": 1355,
+            "title": "Task-specific performance"
+          },
+          {
+            "endSec": 1743,
+            "id": "cs329z-2026au-l08-s14",
+            "startSec": 1494,
+            "title": "Dynamic architectures"
+          },
+          {
+            "endSec": 1865,
+            "id": "cs329z-2026au-l08-s15",
+            "startSec": 1743,
+            "title": "Orchestration wrap-up and Q&A"
+          },
+          {
+            "endSec": 2102,
+            "id": "cs329z-2026au-l08-s16",
+            "startSec": 1865,
+            "title": "Communication patterns"
+          },
+          {
+            "endSec": 2228,
+            "id": "cs329z-2026au-l08-s17",
+            "startSec": 2102,
+            "title": "Emergent communication and Q&A"
+          },
+          {
+            "endSec": 2385,
+            "id": "cs329z-2026au-l08-s18",
+            "startSec": 2228,
+            "title": "Communication channels"
+          },
+          {
+            "endSec": 2562,
+            "id": "cs329z-2026au-l08-s19",
+            "startSec": 2385,
+            "title": "Message boards"
+          },
+          {
+            "endSec": 2763,
+            "id": "cs329z-2026au-l08-s20",
+            "startSec": 2562,
+            "title": "Hacking and social agents"
+          },
+          {
+            "endSec": 3133,
+            "id": "cs329z-2026au-l08-s21",
+            "startSec": 2763,
+            "title": "Agent-to-agent protocol"
+          },
+          {
+            "endSec": 3374,
+            "id": "cs329z-2026au-l08-s22",
+            "startSec": 3133,
+            "title": "Coordination infrastructure"
+          },
+          {
+            "endSec": 3518,
+            "id": "cs329z-2026au-l08-s23",
+            "startSec": 3374,
+            "title": "Task ledger examples"
+          },
+          {
+            "endSec": 3622,
+            "id": "cs329z-2026au-l08-s24",
+            "startSec": 3518,
+            "title": "Coordination patterns"
+          },
+          {
+            "endSec": 3912,
+            "id": "cs329z-2026au-l08-s25",
+            "startSec": 3622,
+            "title": "Memory architectures"
+          },
+          {
+            "endSec": 4040,
+            "id": "cs329z-2026au-l08-s26",
+            "startSec": 3912,
+            "title": "Coordination pattern deep dive"
+          },
+          {
+            "endSec": 4160,
+            "id": "cs329z-2026au-l08-s27",
+            "startSec": 4040,
+            "title": "Failure modes taxonomy"
+          },
+          {
+            "endSec": 4365,
+            "id": "cs329z-2026au-l08-s28",
+            "startSec": 4160,
+            "title": "Curse of coordination"
+          },
+          {
+            "endSec": 4667,
+            "id": "cs329z-2026au-l08-s29",
+            "startSec": 4365,
+            "title": "Behavioral challenges"
+          },
+          {
+            "endSec": 4735,
+            "id": "cs329z-2026au-l08-s30",
+            "startSec": 4667,
+            "title": "Concluding case study and wrap-up"
+          }
+        ],
+        "title": "Multi-Agent Systems: When More Agents Help or Hurt | Stanford CS329Z Lecture 8 with Michael Ryan",
+        "track": [
+          "manual",
+          "en-j3PyPqV-e1s"
+        ],
+        "uploadDate": "20261116",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
         "videoId": "TlX_ft_PQIM"
       },
       "Vr1NzH8bT44": {
@@ -4640,8 +5719,354 @@
         "uploaderOk": true,
         "videoId": "Vr1NzH8bT44"
       },
+      "_iVIugwpiUI": {
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Introduction: Measuring Agent Progress"
+          },
+          {
+            "startSec": 159,
+            "title": "From Next-Token Prediction to NLP Benchmarks"
+          },
+          {
+            "startSec": 657,
+            "title": "Exam Benchmarks: MMLU to Humanity's Last Exam"
+          },
+          {
+            "startSec": 1012,
+            "title": "Chat and Safety Benchmarks: Chatbot Arena"
+          },
+          {
+            "startSec": 1553,
+            "title": "Q&A: Responding to Poor Benchmark Results"
+          },
+          {
+            "startSec": 1645,
+            "title": "Why Benchmarks Matter and Benchmark Overfitting"
+          },
+          {
+            "startSec": 1875,
+            "title": "Q&A: How Models Overfit to Benchmarks"
+          },
+          {
+            "startSec": 2021,
+            "title": "Agent Benchmarks: Task Formulation and Protocol"
+          },
+          {
+            "startSec": 2373,
+            "title": "Designing Tasks, Environments, and Verification"
+          },
+          {
+            "startSec": 2733,
+            "title": "Q&A: Harnesses, Scaffolds, and Reward Hacking"
+          },
+          {
+            "startSec": 2969,
+            "title": "Evaluation Protocol: Attempts, Stopping, Budgets"
+          },
+          {
+            "startSec": 3110,
+            "title": "Case Studies: Text Games, Web Agents, τ-bench"
+          },
+          {
+            "startSec": 3754,
+            "title": "Case Studies: Terminal-Bench, OSWorld, CodeClash"
+          },
+          {
+            "startSec": 4242,
+            "title": "Properties of a Good Agent Benchmark"
+          }
+        ],
+        "chapters": 14,
+        "durationSec": 4871,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cs329z-2026au-l12",
+        "manual": [
+          "en-j3PyPqV-e1s"
+        ],
+        "segments": [
+          {
+            "endSec": 159,
+            "id": "cs329z-2026au-l12-s01",
+            "startSec": 0,
+            "title": "Introduction: Measuring Agent Progress"
+          },
+          {
+            "endSec": 657,
+            "id": "cs329z-2026au-l12-s02",
+            "startSec": 159,
+            "title": "From Next-Token Prediction to NLP Benchmarks"
+          },
+          {
+            "endSec": 1012,
+            "id": "cs329z-2026au-l12-s03",
+            "startSec": 657,
+            "title": "Exam Benchmarks: MMLU to Humanity's Last Exam"
+          },
+          {
+            "endSec": 1553,
+            "id": "cs329z-2026au-l12-s04",
+            "startSec": 1012,
+            "title": "Chat and Safety Benchmarks: Chatbot Arena"
+          },
+          {
+            "endSec": 1645,
+            "id": "cs329z-2026au-l12-s05",
+            "startSec": 1553,
+            "title": "Q&A: Responding to Poor Benchmark Results"
+          },
+          {
+            "endSec": 1875,
+            "id": "cs329z-2026au-l12-s06",
+            "startSec": 1645,
+            "title": "Why Benchmarks Matter and Benchmark Overfitting"
+          },
+          {
+            "endSec": 2021,
+            "id": "cs329z-2026au-l12-s07",
+            "startSec": 1875,
+            "title": "Q&A: How Models Overfit to Benchmarks"
+          },
+          {
+            "endSec": 2373,
+            "id": "cs329z-2026au-l12-s08",
+            "startSec": 2021,
+            "title": "Agent Benchmarks: Task Formulation and Protocol"
+          },
+          {
+            "endSec": 2733,
+            "id": "cs329z-2026au-l12-s09",
+            "startSec": 2373,
+            "title": "Designing Tasks, Environments, and Verification"
+          },
+          {
+            "endSec": 2969,
+            "id": "cs329z-2026au-l12-s10",
+            "startSec": 2733,
+            "title": "Q&A: Harnesses, Scaffolds, and Reward Hacking"
+          },
+          {
+            "endSec": 3110,
+            "id": "cs329z-2026au-l12-s11",
+            "startSec": 2969,
+            "title": "Evaluation Protocol: Attempts, Stopping, Budgets"
+          },
+          {
+            "endSec": 3754,
+            "id": "cs329z-2026au-l12-s12",
+            "startSec": 3110,
+            "title": "Case Studies: Text Games, Web Agents, τ-bench"
+          },
+          {
+            "endSec": 4242,
+            "id": "cs329z-2026au-l12-s13",
+            "startSec": 3754,
+            "title": "Case Studies: Terminal-Bench, OSWorld, CodeClash"
+          },
+          {
+            "endSec": 4871,
+            "id": "cs329z-2026au-l12-s14",
+            "startSec": 4242,
+            "title": "Properties of a Good Agent Benchmark"
+          }
+        ],
+        "title": "How to Evaluate AI Agents: Benchmark Design | Stanford CS329Z Lecture 12 with John Yang",
+        "track": [
+          "manual",
+          "en-j3PyPqV-e1s"
+        ],
+        "uploadDate": "20261126",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
+        "videoId": "_iVIugwpiUI"
+      },
+      "aDHf1r6ZZRA": {
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Introduction"
+          },
+          {
+            "startSec": 24,
+            "title": "Error Analysis, Evals, and Rapid Prototyping"
+          },
+          {
+            "startSec": 292,
+            "title": "Where Agents Fail: Harnesses and Sandboxing"
+          },
+          {
+            "startSec": 536,
+            "title": "Is Building Agents an Elegant Process?"
+          },
+          {
+            "startSec": 861,
+            "title": "Human Advantage: Verifiable vs. Judgment Tasks"
+          },
+          {
+            "startSec": 1228,
+            "title": "AI Chatbots, Learning, and Judgment"
+          },
+          {
+            "startSec": 1714,
+            "title": "Should Engineers Still Write and Review Code?"
+          },
+          {
+            "startSec": 2489,
+            "title": "Concise Code and Token Incentives"
+          },
+          {
+            "startSec": 2616,
+            "title": "Academic Research vs. Frontier Lab Resources"
+          },
+          {
+            "startSec": 2849,
+            "title": "Audience Q&A: Open-Weight Models and Regulation"
+          },
+          {
+            "startSec": 2980,
+            "title": "Audience Q&A: AI Knowledge Gaps in the Workforce"
+          },
+          {
+            "startSec": 3463,
+            "title": "Audience Q&A: AI Anxiety and Advice for Scientists"
+          },
+          {
+            "startSec": 3676,
+            "title": "Audience Q&A: Will Humans Stop Writing Code?"
+          },
+          {
+            "startSec": 4067,
+            "title": "Audience Q&A: AI in Education"
+          }
+        ],
+        "chapters": 14,
+        "durationSec": 4250,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cs329z-2026au-l15",
+        "manual": [
+          "en-j3PyPqV-e1s"
+        ],
+        "segments": [
+          {
+            "endSec": 24,
+            "id": "cs329z-2026au-l15-s01",
+            "startSec": 0,
+            "title": "Introduction"
+          },
+          {
+            "endSec": 292,
+            "id": "cs329z-2026au-l15-s02",
+            "startSec": 24,
+            "title": "Error Analysis, Evals, and Rapid Prototyping"
+          },
+          {
+            "endSec": 536,
+            "id": "cs329z-2026au-l15-s03",
+            "startSec": 292,
+            "title": "Where Agents Fail: Harnesses and Sandboxing"
+          },
+          {
+            "endSec": 861,
+            "id": "cs329z-2026au-l15-s04",
+            "startSec": 536,
+            "title": "Is Building Agents an Elegant Process?"
+          },
+          {
+            "endSec": 1228,
+            "id": "cs329z-2026au-l15-s05",
+            "startSec": 861,
+            "title": "Human Advantage: Verifiable vs. Judgment Tasks"
+          },
+          {
+            "endSec": 1714,
+            "id": "cs329z-2026au-l15-s06",
+            "startSec": 1228,
+            "title": "AI Chatbots, Learning, and Judgment"
+          },
+          {
+            "endSec": 2489,
+            "id": "cs329z-2026au-l15-s07",
+            "startSec": 1714,
+            "title": "Should Engineers Still Write and Review Code?"
+          },
+          {
+            "endSec": 2616,
+            "id": "cs329z-2026au-l15-s08",
+            "startSec": 2489,
+            "title": "Concise Code and Token Incentives"
+          },
+          {
+            "endSec": 2849,
+            "id": "cs329z-2026au-l15-s09",
+            "startSec": 2616,
+            "title": "Academic Research vs. Frontier Lab Resources"
+          },
+          {
+            "endSec": 2980,
+            "id": "cs329z-2026au-l15-s10",
+            "startSec": 2849,
+            "title": "Audience Q&A: Open-Weight Models and Regulation"
+          },
+          {
+            "endSec": 3463,
+            "id": "cs329z-2026au-l15-s11",
+            "startSec": 2980,
+            "title": "Audience Q&A: AI Knowledge Gaps in the Workforce"
+          },
+          {
+            "endSec": 3676,
+            "id": "cs329z-2026au-l15-s12",
+            "startSec": 3463,
+            "title": "Audience Q&A: AI Anxiety and Advice for Scientists"
+          },
+          {
+            "endSec": 4067,
+            "id": "cs329z-2026au-l15-s13",
+            "startSec": 3676,
+            "title": "Audience Q&A: Will Humans Stop Writing Code?"
+          },
+          {
+            "endSec": 4250,
+            "id": "cs329z-2026au-l15-s14",
+            "startSec": 4067,
+            "title": "Audience Q&A: AI in Education"
+          }
+        ],
+        "title": "Andrew Ng on Building AI Agents | Stanford CS329Z Fireside Chat with Andrew Ng & Diyi Yang",
+        "track": [
+          "manual",
+          "en-j3PyPqV-e1s"
+        ],
+        "uploadDate": "20261127",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
+        "videoId": "aDHf1r6ZZRA"
+      },
       "e_m99aR7_3Q": {
-        "unavailable": "Private video",
+        "autoOrig": true,
+        "chapterList": [],
+        "chapters": 0,
+        "durationSec": 4834,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cs329z-2026au-l09",
+        "manual": [
+          "en-j3PyPqV-e1s"
+        ],
+        "segments": [],
+        "title": "Optimizing AI Agents: Prompts vs. Weights (GEPA, GRPO) | Stanford CS329Z Lecture 9 with Michael Ryan",
+        "track": [
+          "manual",
+          "en-j3PyPqV-e1s"
+        ],
+        "uploadDate": "20261117",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
         "videoId": "e_m99aR7_3Q"
       },
       "psLc-46GqY0": {
@@ -4829,7 +6254,25 @@
         "videoId": "q0Q-Hy8TTps"
       },
       "qh5tP6PBZ6U": {
-        "unavailable": "Private video",
+        "autoOrig": true,
+        "chapterList": [],
+        "chapters": 0,
+        "durationSec": 4734,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cs329z-2026au-l07",
+        "manual": [
+          "en-j3PyPqV-e1s"
+        ],
+        "segments": [],
+        "title": "How AI Agent Memory Works: MemGPT & Memory Types | Stanford CS329Z Lecture 7 with Michael Ryan",
+        "track": [
+          "manual",
+          "en-j3PyPqV-e1s"
+        ],
+        "uploadDate": "20261115",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
         "videoId": "qh5tP6PBZ6U"
       },
       "s0S38lz6O7M": {
@@ -4854,19 +6297,374 @@
         "uploaderOk": true,
         "videoId": "s0S38lz6O7M"
       },
+      "svGRZtwuUs4": {
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Introduction: Safety Risks for AI Agents"
+          },
+          {
+            "startSec": 87,
+            "title": "Case Studies: Agent Accidents vs. Attacks"
+          },
+          {
+            "startSec": 493,
+            "title": "Why Agents Change the Risk Picture"
+          },
+          {
+            "startSec": 666,
+            "title": "Threat Modeling and the STRIDE Checklist"
+          },
+          {
+            "startSec": 868,
+            "title": "Q&A: Sandboxes, Reward Hacking, Message Boards"
+          },
+          {
+            "startSec": 1029,
+            "title": "Agent Accidents: Reward Hacking"
+          },
+          {
+            "startSec": 1431,
+            "title": "Wrong Actions: Overeager Agents, Privacy Leaks"
+          },
+          {
+            "startSec": 1848,
+            "title": "Wrong Context and Wrong Reports"
+          },
+          {
+            "startSec": 2398,
+            "title": "Prompt Injection and Indirect Injection"
+          },
+          {
+            "startSec": 3090,
+            "title": "Misuse and Misalignment in AI Agents"
+          },
+          {
+            "startSec": 3432,
+            "title": "Emergent Collusion Among Multiple Agents"
+          },
+          {
+            "startSec": 3922,
+            "title": "Defenses, Guard Models, and Adaptive Attacks"
+          },
+          {
+            "startSec": 4108,
+            "title": "Secure Design Patterns: Plan-Execute, Dual LLM"
+          },
+          {
+            "startSec": 4440,
+            "title": "Risk Discovery, Monitoring, and Open Problems"
+          }
+        ],
+        "chapters": 14,
+        "durationSec": 4630,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cs329z-2026au-l14",
+        "manual": [],
+        "segments": [
+          {
+            "endSec": 87,
+            "id": "cs329z-2026au-l14-s01",
+            "startSec": 0,
+            "title": "Introduction: Safety Risks for AI Agents"
+          },
+          {
+            "endSec": 493,
+            "id": "cs329z-2026au-l14-s02",
+            "startSec": 87,
+            "title": "Case Studies: Agent Accidents vs. Attacks"
+          },
+          {
+            "endSec": 666,
+            "id": "cs329z-2026au-l14-s03",
+            "startSec": 493,
+            "title": "Why Agents Change the Risk Picture"
+          },
+          {
+            "endSec": 868,
+            "id": "cs329z-2026au-l14-s04",
+            "startSec": 666,
+            "title": "Threat Modeling and the STRIDE Checklist"
+          },
+          {
+            "endSec": 1029,
+            "id": "cs329z-2026au-l14-s05",
+            "startSec": 868,
+            "title": "Q&A: Sandboxes, Reward Hacking, Message Boards"
+          },
+          {
+            "endSec": 1431,
+            "id": "cs329z-2026au-l14-s06",
+            "startSec": 1029,
+            "title": "Agent Accidents: Reward Hacking"
+          },
+          {
+            "endSec": 1848,
+            "id": "cs329z-2026au-l14-s07",
+            "startSec": 1431,
+            "title": "Wrong Actions: Overeager Agents, Privacy Leaks"
+          },
+          {
+            "endSec": 2398,
+            "id": "cs329z-2026au-l14-s08",
+            "startSec": 1848,
+            "title": "Wrong Context and Wrong Reports"
+          },
+          {
+            "endSec": 3090,
+            "id": "cs329z-2026au-l14-s09",
+            "startSec": 2398,
+            "title": "Prompt Injection and Indirect Injection"
+          },
+          {
+            "endSec": 3432,
+            "id": "cs329z-2026au-l14-s10",
+            "startSec": 3090,
+            "title": "Misuse and Misalignment in AI Agents"
+          },
+          {
+            "endSec": 3922,
+            "id": "cs329z-2026au-l14-s11",
+            "startSec": 3432,
+            "title": "Emergent Collusion Among Multiple Agents"
+          },
+          {
+            "endSec": 4108,
+            "id": "cs329z-2026au-l14-s12",
+            "startSec": 3922,
+            "title": "Defenses, Guard Models, and Adaptive Attacks"
+          },
+          {
+            "endSec": 4440,
+            "id": "cs329z-2026au-l14-s13",
+            "startSec": 4108,
+            "title": "Secure Design Patterns: Plan-Execute, Dual LLM"
+          },
+          {
+            "endSec": 4630,
+            "id": "cs329z-2026au-l14-s14",
+            "startSec": 4440,
+            "title": "Risk Discovery, Monitoring, and Open Problems"
+          }
+        ],
+        "title": "AI Agent Safety: Prompt Injection & Guardrails | Stanford CS329Z Lecture 14 with Diyi Yang",
+        "track": [
+          "auto",
+          "en-orig"
+        ],
+        "uploadDate": "20261201",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
+        "videoId": "svGRZtwuUs4"
+      },
       "y2cwbmOy12U": {
-        "unavailable": "Private video",
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Introduction & recap"
+          },
+          {
+            "startSec": 330,
+            "title": "Millions of trajectories: which to keep?"
+          },
+          {
+            "startSec": 493,
+            "title": "The funnel: valid, learnable, selected"
+          },
+          {
+            "startSec": 873,
+            "title": "How SWE-bench Verified was built"
+          },
+          {
+            "startSec": 1313,
+            "title": "Automating quality checks: APIGen"
+          },
+          {
+            "startSec": 1507,
+            "title": "Filtering coding tasks: flaky tests & leakage"
+          },
+          {
+            "startSec": 1840,
+            "title": "Learnable tasks: RL signal & curricula"
+          },
+          {
+            "startSec": 2357,
+            "title": "Self-evolving curricula: WebRL"
+          },
+          {
+            "startSec": 2522,
+            "title": "Q&A: filtering & contamination"
+          },
+          {
+            "startSec": 2959,
+            "title": "Selecting SFT trajectories"
+          },
+          {
+            "startSec": 3449,
+            "title": "Masking low-quality actions"
+          },
+          {
+            "startSec": 3688,
+            "title": "Learning from failed trajectories"
+          },
+          {
+            "startSec": 3979,
+            "title": "More data vs. better data"
+          },
+          {
+            "startSec": 4374,
+            "title": "Summary & what's next: evaluation"
+          }
+        ],
+        "chapters": 14,
+        "durationSec": 4497,
+        "hasCaptions": true,
+        "language": "en-US",
+        "lectureId": "cs329z-2026au-l11",
+        "manual": [
+          "en-j3PyPqV-e1s"
+        ],
+        "segments": [
+          {
+            "endSec": 330,
+            "id": "cs329z-2026au-l11-s01",
+            "startSec": 0,
+            "title": "Introduction & recap"
+          },
+          {
+            "endSec": 493,
+            "id": "cs329z-2026au-l11-s02",
+            "startSec": 330,
+            "title": "Millions of trajectories: which to keep?"
+          },
+          {
+            "endSec": 873,
+            "id": "cs329z-2026au-l11-s03",
+            "startSec": 493,
+            "title": "The funnel: valid, learnable, selected"
+          },
+          {
+            "endSec": 1313,
+            "id": "cs329z-2026au-l11-s04",
+            "startSec": 873,
+            "title": "How SWE-bench Verified was built"
+          },
+          {
+            "endSec": 1507,
+            "id": "cs329z-2026au-l11-s05",
+            "startSec": 1313,
+            "title": "Automating quality checks: APIGen"
+          },
+          {
+            "endSec": 1840,
+            "id": "cs329z-2026au-l11-s06",
+            "startSec": 1507,
+            "title": "Filtering coding tasks: flaky tests & leakage"
+          },
+          {
+            "endSec": 2357,
+            "id": "cs329z-2026au-l11-s07",
+            "startSec": 1840,
+            "title": "Learnable tasks: RL signal & curricula"
+          },
+          {
+            "endSec": 2522,
+            "id": "cs329z-2026au-l11-s08",
+            "startSec": 2357,
+            "title": "Self-evolving curricula: WebRL"
+          },
+          {
+            "endSec": 2959,
+            "id": "cs329z-2026au-l11-s09",
+            "startSec": 2522,
+            "title": "Q&A: filtering & contamination"
+          },
+          {
+            "endSec": 3449,
+            "id": "cs329z-2026au-l11-s10",
+            "startSec": 2959,
+            "title": "Selecting SFT trajectories"
+          },
+          {
+            "endSec": 3688,
+            "id": "cs329z-2026au-l11-s11",
+            "startSec": 3449,
+            "title": "Masking low-quality actions"
+          },
+          {
+            "endSec": 3979,
+            "id": "cs329z-2026au-l11-s12",
+            "startSec": 3688,
+            "title": "Learning from failed trajectories"
+          },
+          {
+            "endSec": 4374,
+            "id": "cs329z-2026au-l11-s13",
+            "startSec": 3979,
+            "title": "More data vs. better data"
+          },
+          {
+            "endSec": 4497,
+            "id": "cs329z-2026au-l11-s14",
+            "startSec": 4374,
+            "title": "Summary & what's next: evaluation"
+          }
+        ],
+        "title": "Better Data for AI Agents: Data Selection & Quality | Stanford CS329Z Lecture 11 with John Yang",
+        "track": [
+          "manual",
+          "en-j3PyPqV-e1s"
+        ],
+        "uploadDate": "20261125",
+        "uploader": "Stanford Online",
+        "uploaderOk": true,
         "videoId": "y2cwbmOy12U"
       }
     }
   },
   "ibm-ai-agents": {
-    "checkedAt": "2026-11-15",
+    "checkedAt": "2026-12-02",
+    "lectureIds": {
+      "4LINhsEZEDI": "ibm-ai-agents-l23",
+      "BHGTA6ZEls4": "ibm-ai-agents-l11",
+      "BacJ6sEhqMo": "ibm-ai-agents-l19",
+      "BwXremQ-i6I": "ibm-ai-agents-l04",
+      "EkdIZXDnRK8": "ibm-ai-agents-l03",
+      "F3hlZSZc6UI": "ibm-ai-agents-l06",
+      "OX9-zSfT4xI": "ibm-ai-agents-l22",
+      "PjrXaC5UsIw": "ibm-ai-agents-l17",
+      "X4FVEEegCbk": "ibm-ai-agents-l08",
+      "_iTbNy5aOR0": "ibm-ai-agents-l21",
+      "bNRhppHct54": "ibm-ai-agents-l13",
+      "fCHe_fOqlYA": "ibm-ai-agents-l16",
+      "goU9VIXA8II": "ibm-ai-agents-l14",
+      "hTAWHgQI4xg": "ibm-ai-agents-l05",
+      "hvnPWgfmvyI": "ibm-ai-agents-l01",
+      "i1ZmNUbRGD4": "ibm-ai-agents-l10",
+      "iR4Cy-RURbo": "ibm-ai-agents-l20",
+      "jRMbbRdju7Q": "ibm-ai-agents-l07",
+      "k5jYwyhDMxA": "ibm-ai-agents-l15",
+      "kYkZI3oj2W4": "ibm-ai-agents-l18",
+      "nVImVgKpoOY": "ibm-ai-agents-l09",
+      "qYNs80FKIVc": "ibm-ai-agents-l12",
+      "rXFV1ivDe6c": "ibm-ai-agents-l02"
+    },
     "order": [
+      "iR4Cy-RURbo",
+      "_iTbNy5aOR0",
+      "8CGOcXDFyls",
+      "FjtrS3hzXh0",
+      "OX9-zSfT4xI",
+      "4LINhsEZEDI",
+      "TmtNq5pELvk",
+      "-Mip_TAht3M",
+      "-SBnbvhZ_zA",
       "hvnPWgfmvyI",
       "rXFV1ivDe6c",
       "EkdIZXDnRK8",
-      "4LINhsEZEDI",
       "BwXremQ-i6I",
       "hTAWHgQI4xg",
       "F3hlZSZc6UI",
@@ -4874,20 +6672,154 @@
       "X4FVEEegCbk",
       "nVImVgKpoOY",
       "i1ZmNUbRGD4",
-      "BHGTA6ZEls4",
-      "qYNs80FKIVc",
-      "bNRhppHct54",
-      "goU9VIXA8II",
-      "k5jYwyhDMxA",
-      "fCHe_fOqlYA",
-      "PjrXaC5UsIw",
-      "kYkZI3oj2W4",
-      "BacJ6sEhqMo"
+      "BHGTA6ZEls4"
     ],
     "videos": {
-      "4LINhsEZEDI": {
+      "-Mip_TAht3M": {
         "unavailable": "Private video",
+        "videoId": "-Mip_TAht3M"
+      },
+      "-SBnbvhZ_zA": {
+        "unavailable": "Private video",
+        "videoId": "-SBnbvhZ_zA"
+      },
+      "4LINhsEZEDI": {
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Understand How AI Agent Loops Work"
+          },
+          {
+            "startSec": 19,
+            "title": "Follow the Goal, Act, Observe & Adjust Cycle"
+          },
+          {
+            "startSec": 72,
+            "title": "Decide Who Controls the AI Agent Loop"
+          },
+          {
+            "startSec": 91,
+            "title": "Use Interactive Loops for Human-Led Tasks"
+          },
+          {
+            "startSec": 210,
+            "title": "Delegate Stopping Conditions to AI"
+          },
+          {
+            "startSec": 317,
+            "title": "Schedule Recurring AI Agent Workflows"
+          },
+          {
+            "startSec": 400,
+            "title": "Trigger AI Agent Loops with Events"
+          },
+          {
+            "startSec": 435,
+            "title": "Review AI Work with a Second Agent"
+          },
+          {
+            "startSec": 481,
+            "title": "Escalate Agent Exceptions to Humans"
+          },
+          {
+            "startSec": 512,
+            "title": "Compare the 4 Types of AI Agent Loops"
+          },
+          {
+            "startSec": 526,
+            "title": "Correction: The event-driven loop graphic shown in this video at.was inaccurately represented. Please note that the visual does not reflect the correct event-driven loop structure."
+          }
+        ],
+        "chapters": 11,
+        "durationSec": 548,
+        "hasCaptions": true,
+        "language": "en",
+        "lectureId": "ibm-ai-agents-l23",
+        "manual": [
+          "en"
+        ],
+        "segments": [
+          {
+            "endSec": 19,
+            "id": "ibm-ai-agents-l23-s01",
+            "startSec": 0,
+            "title": "Understand How AI Agent Loops Work"
+          },
+          {
+            "endSec": 72,
+            "id": "ibm-ai-agents-l23-s02",
+            "startSec": 19,
+            "title": "Follow the Goal, Act, Observe & Adjust Cycle"
+          },
+          {
+            "endSec": 91,
+            "id": "ibm-ai-agents-l23-s03",
+            "startSec": 72,
+            "title": "Decide Who Controls the AI Agent Loop"
+          },
+          {
+            "endSec": 210,
+            "id": "ibm-ai-agents-l23-s04",
+            "startSec": 91,
+            "title": "Use Interactive Loops for Human-Led Tasks"
+          },
+          {
+            "endSec": 317,
+            "id": "ibm-ai-agents-l23-s05",
+            "startSec": 210,
+            "title": "Delegate Stopping Conditions to AI"
+          },
+          {
+            "endSec": 400,
+            "id": "ibm-ai-agents-l23-s06",
+            "startSec": 317,
+            "title": "Schedule Recurring AI Agent Workflows"
+          },
+          {
+            "endSec": 435,
+            "id": "ibm-ai-agents-l23-s07",
+            "startSec": 400,
+            "title": "Trigger AI Agent Loops with Events"
+          },
+          {
+            "endSec": 481,
+            "id": "ibm-ai-agents-l23-s08",
+            "startSec": 435,
+            "title": "Review AI Work with a Second Agent"
+          },
+          {
+            "endSec": 512,
+            "id": "ibm-ai-agents-l23-s09",
+            "startSec": 481,
+            "title": "Escalate Agent Exceptions to Humans"
+          },
+          {
+            "endSec": 526,
+            "id": "ibm-ai-agents-l23-s10",
+            "startSec": 512,
+            "title": "Compare the 4 Types of AI Agent Loops"
+          },
+          {
+            "endSec": 548,
+            "id": "ibm-ai-agents-l23-s11",
+            "startSec": 526,
+            "title": "Correction: The event-driven loop graphic shown in this video at.was inaccurately represented. Please note that the visual does not reflect the correct event-driven loop structure."
+          }
+        ],
+        "title": "4 Types of AI Agent Loops: From Human-Led to Autonomous",
+        "track": [
+          "manual",
+          "en"
+        ],
+        "uploadDate": "20261119",
+        "uploader": "IBM Technology",
+        "uploaderOk": true,
         "videoId": "4LINhsEZEDI"
+      },
+      "8CGOcXDFyls": {
+        "unavailable": "Private video",
+        "videoId": "8CGOcXDFyls"
       },
       "BHGTA6ZEls4": {
         "autoOrig": true,
@@ -5337,6 +7269,134 @@
         "uploaderOk": true,
         "videoId": "F3hlZSZc6UI"
       },
+      "FjtrS3hzXh0": {
+        "unavailable": "Private video",
+        "videoId": "FjtrS3hzXh0"
+      },
+      "OX9-zSfT4xI": {
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "See Why AI Growth Creates a Control Problem"
+          },
+          {
+            "startSec": 42,
+            "title": "Understand What Sovereign AI Prevents"
+          },
+          {
+            "startSec": 87,
+            "title": "Go Beyond Data Sovereignty"
+          },
+          {
+            "startSec": 128,
+            "title": "Govern the Full AI Lifecycle"
+          },
+          {
+            "startSec": 162,
+            "title": "Control Where AI Inference Runs"
+          },
+          {
+            "startSec": 207,
+            "title": "Treat AI Sovereignty as a Spectrum"
+          },
+          {
+            "startSec": 291,
+            "title": "Make AI Explainable, Governed & Auditable"
+          },
+          {
+            "startSec": 329,
+            "title": "Turn AI Policies into Continuous Controls"
+          },
+          {
+            "startSec": 366,
+            "title": "Govern AI Agents and Autonomous Actions"
+          },
+          {
+            "startSec": 432,
+            "title": "Scale AI with Built-In Sovereignty"
+          }
+        ],
+        "chapters": 10,
+        "durationSec": 521,
+        "hasCaptions": true,
+        "language": "en",
+        "lectureId": "ibm-ai-agents-l22",
+        "manual": [
+          "en"
+        ],
+        "segments": [
+          {
+            "endSec": 42,
+            "id": "ibm-ai-agents-l22-s01",
+            "startSec": 0,
+            "title": "See Why AI Growth Creates a Control Problem"
+          },
+          {
+            "endSec": 87,
+            "id": "ibm-ai-agents-l22-s02",
+            "startSec": 42,
+            "title": "Understand What Sovereign AI Prevents"
+          },
+          {
+            "endSec": 128,
+            "id": "ibm-ai-agents-l22-s03",
+            "startSec": 87,
+            "title": "Go Beyond Data Sovereignty"
+          },
+          {
+            "endSec": 162,
+            "id": "ibm-ai-agents-l22-s04",
+            "startSec": 128,
+            "title": "Govern the Full AI Lifecycle"
+          },
+          {
+            "endSec": 207,
+            "id": "ibm-ai-agents-l22-s05",
+            "startSec": 162,
+            "title": "Control Where AI Inference Runs"
+          },
+          {
+            "endSec": 291,
+            "id": "ibm-ai-agents-l22-s06",
+            "startSec": 207,
+            "title": "Treat AI Sovereignty as a Spectrum"
+          },
+          {
+            "endSec": 329,
+            "id": "ibm-ai-agents-l22-s07",
+            "startSec": 291,
+            "title": "Make AI Explainable, Governed & Auditable"
+          },
+          {
+            "endSec": 366,
+            "id": "ibm-ai-agents-l22-s08",
+            "startSec": 329,
+            "title": "Turn AI Policies into Continuous Controls"
+          },
+          {
+            "endSec": 432,
+            "id": "ibm-ai-agents-l22-s09",
+            "startSec": 366,
+            "title": "Govern AI Agents and Autonomous Actions"
+          },
+          {
+            "endSec": 521,
+            "id": "ibm-ai-agents-l22-s10",
+            "startSec": 432,
+            "title": "Scale AI with Built-In Sovereignty"
+          }
+        ],
+        "title": "What Is Sovereign AI? Data, Models & AI Agents Explained",
+        "track": [
+          "manual",
+          "en"
+        ],
+        "uploadDate": "20261124",
+        "uploader": "IBM Technology",
+        "uploaderOk": true,
+        "videoId": "OX9-zSfT4xI"
+      },
       "PjrXaC5UsIw": {
         "autoOrig": true,
         "chapterList": [
@@ -5411,6 +7471,10 @@
         "uploaderOk": true,
         "videoId": "PjrXaC5UsIw"
       },
+      "TmtNq5pELvk": {
+        "unavailable": "Private video",
+        "videoId": "TmtNq5pELvk"
+      },
       "X4FVEEegCbk": {
         "autoOrig": true,
         "chapterList": [],
@@ -5432,6 +7496,120 @@
         "uploader": "IBM Technology",
         "uploaderOk": true,
         "videoId": "X4FVEEegCbk"
+      },
+      "_iTbNy5aOR0": {
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "Break an AI Agent Into 4 Workloads"
+          },
+          {
+            "startSec": 60,
+            "title": "Run LLM Inference on the Reasoning Plane"
+          },
+          {
+            "startSec": 117,
+            "title": "Deploy the AI Agent Loop on CPU Infrastructure"
+          },
+          {
+            "startSec": 199,
+            "title": "Secure Tool Calls on the Action Plane"
+          },
+          {
+            "startSec": 269,
+            "title": "Persist AI Agent State Across Restarts"
+          },
+          {
+            "startSec": 334,
+            "title": "Scale Each AI Agent Workload Independently"
+          },
+          {
+            "startSec": 349,
+            "title": "Checkpoint Agent Work Before Tool Calls"
+          },
+          {
+            "startSec": 364,
+            "title": "Isolate AI Agent Credentials and Permissions"
+          },
+          {
+            "startSec": 385,
+            "title": "Ask the 4 AI Agent Deployment Questions"
+          }
+        ],
+        "chapters": 9,
+        "durationSec": 420,
+        "hasCaptions": true,
+        "language": "en",
+        "lectureId": "ibm-ai-agents-l21",
+        "manual": [
+          "en"
+        ],
+        "segments": [
+          {
+            "endSec": 60,
+            "id": "ibm-ai-agents-l21-s01",
+            "startSec": 0,
+            "title": "Break an AI Agent Into 4 Workloads"
+          },
+          {
+            "endSec": 117,
+            "id": "ibm-ai-agents-l21-s02",
+            "startSec": 60,
+            "title": "Run LLM Inference on the Reasoning Plane"
+          },
+          {
+            "endSec": 199,
+            "id": "ibm-ai-agents-l21-s03",
+            "startSec": 117,
+            "title": "Deploy the AI Agent Loop on CPU Infrastructure"
+          },
+          {
+            "endSec": 269,
+            "id": "ibm-ai-agents-l21-s04",
+            "startSec": 199,
+            "title": "Secure Tool Calls on the Action Plane"
+          },
+          {
+            "endSec": 334,
+            "id": "ibm-ai-agents-l21-s05",
+            "startSec": 269,
+            "title": "Persist AI Agent State Across Restarts"
+          },
+          {
+            "endSec": 349,
+            "id": "ibm-ai-agents-l21-s06",
+            "startSec": 334,
+            "title": "Scale Each AI Agent Workload Independently"
+          },
+          {
+            "endSec": 364,
+            "id": "ibm-ai-agents-l21-s07",
+            "startSec": 349,
+            "title": "Checkpoint Agent Work Before Tool Calls"
+          },
+          {
+            "endSec": 385,
+            "id": "ibm-ai-agents-l21-s08",
+            "startSec": 364,
+            "title": "Isolate AI Agent Credentials and Permissions"
+          },
+          {
+            "endSec": 420,
+            "id": "ibm-ai-agents-l21-s09",
+            "startSec": 385,
+            "title": "Ask the 4 AI Agent Deployment Questions"
+          }
+        ],
+        "title": "AI Agent Architecture: Where Does Your Agent Actually Run?",
+        "track": [
+          "manual",
+          "en"
+        ],
+        "uploadDate": "20261126",
+        "uploader": "IBM Technology",
+        "uploaderOk": true,
+        "videoId": "_iTbNy5aOR0"
       },
       "bNRhppHct54": {
         "autoOrig": true,
@@ -6016,6 +8194,130 @@
         "uploader": "IBM Technology",
         "uploaderOk": true,
         "videoId": "i1ZmNUbRGD4"
+      },
+      "iR4Cy-RURbo": {
+        "autoOrig": true,
+        "chapterList": [
+          {
+            "startSec": 0,
+            "title": "See Why Powerful AI Agents Create Security Risk"
+          },
+          {
+            "startSec": 30,
+            "title": "Understand Prompt Injection Against AI Agents"
+          },
+          {
+            "startSec": 56,
+            "title": "Sandbox AI Agents with Policy Controls"
+          },
+          {
+            "startSec": 92,
+            "title": "Restrict Agent Access with Default Deny"
+          },
+          {
+            "startSec": 134,
+            "title": "Protect AI Agent Secrets and Credentials"
+          },
+          {
+            "startSec": 194,
+            "title": "Enforce AI Agent Policies with a Supervisor"
+          },
+          {
+            "startSec": 250,
+            "title": "Manage Agent Sandboxes from a Gateway"
+          },
+          {
+            "startSec": 275,
+            "title": "Deploy Sandboxes Across Containers and Kubernetes"
+          },
+          {
+            "startSec": 300,
+            "title": "Monitor and Update AI Agent Policies"
+          },
+          {
+            "startSec": 336,
+            "title": "Keep AI Agents Inside Their Security Boundary"
+          }
+        ],
+        "chapters": 10,
+        "durationSec": 378,
+        "hasCaptions": true,
+        "language": "en",
+        "lectureId": "ibm-ai-agents-l20",
+        "manual": [
+          "en"
+        ],
+        "segments": [
+          {
+            "endSec": 30,
+            "id": "ibm-ai-agents-l20-s01",
+            "startSec": 0,
+            "title": "See Why Powerful AI Agents Create Security Risk"
+          },
+          {
+            "endSec": 56,
+            "id": "ibm-ai-agents-l20-s02",
+            "startSec": 30,
+            "title": "Understand Prompt Injection Against AI Agents"
+          },
+          {
+            "endSec": 92,
+            "id": "ibm-ai-agents-l20-s03",
+            "startSec": 56,
+            "title": "Sandbox AI Agents with Policy Controls"
+          },
+          {
+            "endSec": 134,
+            "id": "ibm-ai-agents-l20-s04",
+            "startSec": 92,
+            "title": "Restrict Agent Access with Default Deny"
+          },
+          {
+            "endSec": 194,
+            "id": "ibm-ai-agents-l20-s05",
+            "startSec": 134,
+            "title": "Protect AI Agent Secrets and Credentials"
+          },
+          {
+            "endSec": 250,
+            "id": "ibm-ai-agents-l20-s06",
+            "startSec": 194,
+            "title": "Enforce AI Agent Policies with a Supervisor"
+          },
+          {
+            "endSec": 275,
+            "id": "ibm-ai-agents-l20-s07",
+            "startSec": 250,
+            "title": "Manage Agent Sandboxes from a Gateway"
+          },
+          {
+            "endSec": 300,
+            "id": "ibm-ai-agents-l20-s08",
+            "startSec": 275,
+            "title": "Deploy Sandboxes Across Containers and Kubernetes"
+          },
+          {
+            "endSec": 336,
+            "id": "ibm-ai-agents-l20-s09",
+            "startSec": 300,
+            "title": "Monitor and Update AI Agent Policies"
+          },
+          {
+            "endSec": 378,
+            "id": "ibm-ai-agents-l20-s10",
+            "startSec": 336,
+            "title": "Keep AI Agents Inside Their Security Boundary"
+          }
+        ],
+        "title": "Why AI Agents Need Sandboxes for Security & Access Control",
+        "track": [
+          "manual",
+          "en"
+        ],
+        "uploadDate": "20261129",
+        "uploader": "IBM Technology",
+        "uploaderOk": true,
+        "videoId": "iR4Cy-RURbo"
       },
       "jRMbbRdju7Q": {
         "autoOrig": true,

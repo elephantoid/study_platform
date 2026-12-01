@@ -173,6 +173,11 @@ def scan(sources: list[Source], manifest: dict, guard: FailGuard, refresh: bool 
         # persist in entry["lectureIds"] even if a video later goes private or leaves the playlist.
         avail = [v for v in ids if "title" in entry["videos"].get(v, {})]
         assigned = entry.setdefault("lectureIds", {})
+        # Manifests written before `lectureIds` existed carry the ids only on the records; seed the map
+        # from them, or ids get renumbered (ibm-ai-agents l01 -> l05 on 2026-12-01).
+        for v, rec in entry["videos"].items():
+            if rec.get("lectureId") and v not in assigned:
+                assigned[v] = rec["lectureId"]
         assigned.update(lecture_ids(s.id, avail, {v: entry["videos"][v]["title"] for v in avail}, assigned))
         for v in avail:
             rec = entry["videos"][v]
