@@ -258,7 +258,7 @@ web 은 `STUDY_API_URL` 이 있을 때만 이 API 로 복습한다. 브라우저
 
 ### `POST /api/attempts` (mcq, 결정적)
 
-본문은 `{ "questionId": "<id>", "answer": <보기 인덱스 0..n-1> }` 이고 다른 필드는 거부한다. 1 KiB 제한이 있고 `application/json` 이어야 한다. 아무것도 저장하지 않는다. 토큰도 필요 없다(읽기 전용, §4.5). FSRS 평가는 따로 `POST /api/review/{id}` 로 한다.
+본문은 `{ "questionId": "<id>", "answer": <보기 인덱스 0..n-1> }` 이고 다른 필드는 거부한다. 1 KiB 제한이 있고 `application/json` 이어야 한다. 아무것도 저장하지 않는다. `STUDY_API_TOKEN` 이 설정돼 있으면 다른 POST 와 같이 토큰이 필요하다(§4.5). FSRS 평가는 따로 `POST /api/review/{id}` 로 한다.
 
 mcq 의 `answerIndex` 와 `## 해설` 은 **이 응답에서만** 나온다. `GET /api/cards`·`GET /api/cards/{id}`·복습 큐·복습 상태 응답에는 없다(CONTRACT §3.2, `server/tests/attempts.rs` 가 응답 원문으로 검사한다).
 

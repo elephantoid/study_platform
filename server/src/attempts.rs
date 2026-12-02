@@ -1,13 +1,14 @@
 //! `POST /api/attempts` (docs/API.md §5). Only `mcq` is graded here, deterministically:
 //! the chosen index against `answerIndex`. The answer and the `## 해설` leave the server
 //! only in this response, never with the card (CONTRACT §3.2), so a learner sees them
-//! after committing to an answer. Nothing is stored; the FSRS rating stays a separate
+//! after committing to an answer. Guarded by `STUDY_API_TOKEN` like the review POST.
+//! Nothing is stored; the FSRS rating stays a separate
 //! `POST /api/review/{id}` (the UI pins it to Again after a wrong answer).
 
 use axum::Json;
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -110,8 +111,12 @@ pub fn grade_mcq<'a>(card: &'a Card, answer: &Value) -> Result<McqResult<'a>, Ap
 
 pub async fn attempt(
     State(app): State<AppState>,
+    headers: HeaderMap,
     body: Result<Json<AttemptBody>, JsonRejection>,
 ) -> Result<Response, ApiError> {
+    // Same STUDY_API_TOKEN gate as every other POST. The answer key is in the public
+    // content repo, so this is parity for exposed deployments, not secrecy.
+    crate::review::http::authorize(&app.review, &headers)?;
     let Json(body) = body.map_err(|r| body_error(&r))?;
     if !is_valid_id(&body.question_id) {
         return Err(ApiError::InvalidId);

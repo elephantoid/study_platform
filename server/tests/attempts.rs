@@ -266,3 +266,38 @@ fn exam_standards_match_the_schema() {
         want.as_slice()
     );
 }
+
+#[tokio::test]
+async fn attempts_use_the_api_token_when_one_is_set() {
+    let token = study_server::config::Config::from_lookup(|k| {
+        (k == "STUDY_API_TOKEN").then(|| "t0ken-for-tests-0123456789".to_owned())
+    })
+    .unwrap()
+    .api_token;
+    assert!(token.is_some());
+    let review = study_server::review::Review::new(
+        study_server::review::Db::open_in_memory().unwrap(),
+        20,
+        chrono::FixedOffset::east_opt(9 * 3600).unwrap(),
+        token,
+        Arc::new(chrono::Utc::now),
+    );
+    let app = study_server::api::router(Arc::new(store()), Arc::new(review));
+    let body = r#"{"questionId":"q1","answer":2}"#;
+    let req = |auth: Option<&str>| {
+        let mut b = Request::post("/api/attempts").header(header::CONTENT_TYPE, "application/json");
+        if let Some(a) = auth {
+            b = b.header(header::AUTHORIZATION, a);
+        }
+        b.body(Body::from(body)).unwrap()
+    };
+    let res = app.clone().oneshot(req(None)).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(!String::from_utf8_lossy(&bytes).contains(SECRET));
+    let res = app
+        .oneshot(req(Some("Bearer t0ken-for-tests-0123456789")))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+}

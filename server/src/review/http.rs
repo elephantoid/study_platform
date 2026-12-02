@@ -44,7 +44,7 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 /// `STUDY_API_TOKEN` gate for writes. No token configured = open (docs/API.md §4.5).
-fn authorize(review: &Review, headers: &HeaderMap) -> Result<(), ApiError> {
+pub(crate) fn authorize(review: &Review, headers: &HeaderMap) -> Result<(), ApiError> {
     let Some(token) = &review.api_token else {
         return Ok(());
     };
