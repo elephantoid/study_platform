@@ -13,7 +13,7 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-11-25'
+  at: '2026-12-02'
 followUps:
 - id: boost-algo-011-f1
   order: 1
@@ -65,7 +65,7 @@ followUps:
 
 ## 문제
 
-Dynamic Programming
+동적 프로그래밍(DP)은 무엇이고 어떤 조건에서 쓸 수 있나요? 메모이제이션(top-down)과 타뷸레이션(bottom-up)의 차이도 설명하세요.
 
 ## 해설
 
@@ -130,3 +130,7 @@ _아래는 검수에서 덧붙인 내용이며 원문에 없다._
 | 순서 | 의존 관계에 맞게 직접 정한다 | 재귀가 정한다 |
 | 비용 | 반복문이라 상수가 작다 | 호출 비용, 재귀 깊이 제한 |
 | 공간 최적화 | 앞의 몇 개만 남기기 쉽다 | 어렵다 |
+
+---
+
+_문제 문장은 검수에서 면접 질문으로 고쳐 썼다. 원문 제목: 「Dynamic Programming」_
