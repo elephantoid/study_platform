@@ -83,3 +83,23 @@ def test_planted_fabrications_are_well_formed():
     data = yaml.safe_load(cj.PLANTED.read_text())["planted"]
     assert len(data) >= 12 and all(p["textKo"].endswith("다.") for p in data)
     assert len({p["id"] for p in data}) == len(data)
+
+
+def test_owner_audit_compares_both_judges(tmp_path):
+    import json
+    audit = tmp_path / "audit"
+    audit.mkdir()
+    (audit / "key.json").write_text(json.dumps({"items": {"A001": {"sid": "S1"}, "A002": {"sid": "S2"}, "A003": {"sid": "S3"}}}))
+    filled = audit / "disputed.md"
+    filled.write_text("## A001\n판정:o\n\n## A002\n판정 : x\n\n## A003\n판정:\n")
+    owner = cj.owner_labels(audit, filled)
+    assert owner == {"S1": "O", "S2": "X"}  # A003 left blank: not audited
+    rows = [{"sid": "S1", "baseline": "dropped", "chunk": "kept-recited", "reason": None, "verdicts": []},
+            {"sid": "S2", "baseline": "kept", "chunk": "kept", "reason": None, "verdicts": []},
+            {"sid": "S3", "baseline": "kept", "chunk": "dropped", "reason": "no-evidence", "verdicts": []}]
+    a = cj.owner_agreement(rows, owner)
+    assert (a["audited"], a["baselineAgrees"], a["chunkAgrees"]) == (2, 0, 1)
+    assert [c["sid"] for c in a["changed"]] == ["S1"]
+    (audit / "bad.md").write_text("## A009\n판정:o\n")
+    with pytest.raises(ValueError):
+        cj.owner_labels(audit, audit / "bad.md")

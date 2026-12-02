@@ -421,3 +421,34 @@ def compare(rows: list[dict], baseline_planted: dict[str, str] | None = None) ->
                     "chunkVerdicts": dict(Counter(tuple(r["verdicts"]).__str__() for r in planted))},
         "withLexicalHits": sum(r["lexicalHits"] > 0 for r in rows),
     }
+
+
+# ---------------------------------------------------------------- owner audit (the 17 disputed cards)
+
+
+def owner_labels(audit_dir: Path, filled: Path) -> dict[str, str]:
+    """sid -> the owner's O/X from a (partial) filled audit sheet whose card IDs are in audit/key.json."""
+    from .sample import read_labels
+
+    key = json.loads((audit_dir / "key.json").read_text())["items"]
+    labels = read_labels(filled)
+    unknown = sorted(set(labels) - set(key))
+    if unknown:
+        raise ValueError(f"cards not in audit/key.json: {unknown[:5]}")
+    return {key[a]["sid"]: ("X" if v == "P" else v) for a, v in labels.items()}
+
+
+def owner_agreement(rows: list[dict], owner: dict[str, str]) -> dict:
+    """On the owner-audited sentences: how often the baseline (kept=O) and the chunk judge agree with the owner."""
+    kept = lambda r: r["chunk"] in ("kept", "kept-recited")  # noqa: E731
+    aud = [r for r in rows if r["sid"] in owner]
+    cell = lambda r, ok: ("kept" if ok else "dropped") + "/" + owner[r["sid"]]  # noqa: E731
+    return {
+        "audited": len(aud), "ownerLabels": dict(Counter(owner[r["sid"]] for r in aud)),
+        "baselineAgrees": sum((r["baseline"] == "kept") == (owner[r["sid"]] == "O") for r in aud),
+        "chunkAgrees": sum(kept(r) == (owner[r["sid"]] == "O") for r in aud),
+        "baselineCells": dict(Counter(cell(r, r["baseline"] == "kept") for r in aud)),
+        "chunkCells": dict(Counter(cell(r, kept(r)) for r in aud)),
+        "changed": [{"sid": r["sid"], "owner": owner[r["sid"]], "baseline": r["baseline"], "chunk": r["chunk"],
+                     "reason": r["reason"], "verdicts": r["verdicts"]} for r in aud if (r["baseline"] == "kept") != kept(r)],
+    }
