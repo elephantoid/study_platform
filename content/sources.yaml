@@ -101,3 +101,14 @@
   uploader: IBM Technology
   attribution: "IBM Technology — AI Agents Explained"
   checkedAt: 2026-11-15
+
+# --- 정보처리기사 필기 (자체 제작, 주인 결정 2026-12-02: CC-BY-4.0) ---
+# 국가기술자격 시험문제의 저작권자는 한국산업인력공단이고 공공누리 대상이 아니다. 기출 원문·복원 문제·외부 문항은 넣지 않는다 (docs/EIP_RESEARCH.md §3).
+# url 은 출제기준을 공고한 Q-Net 종목 페이지다 (근거 표시). 카드 본문은 출제기준 세세항목과 표준 지식으로 새로 쓴다.
+- id: eip-original
+  url: https://www.q-net.or.kr/crf005.do?id=crf00503&jmCd=1320
+  kind: original
+  license: CC-BY-4.0
+  reuse: verbatim
+  attribution: "study_platform 자체 제작 (CC BY 4.0) · 한국산업인력공단 정보처리기사 필기 출제기준(2027.1.1~2029.12.31) 기반 · 실제 기출 아님"
+  checkedAt: 2026-12-02

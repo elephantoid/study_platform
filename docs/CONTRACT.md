@@ -50,6 +50,22 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - `followUps`(꼬리질문)는 선택 항목이며, 넣을 때는 정확히 3개다. 생성은 CC 문항 생성기가 한다. 개념 카드(`concept`)에도 둘 수 있다 (근거: PR #3 이 concept 11개에 붙였고 PR #7 API 가 그대로 내보낸다). 개념 카드의 꼬리질문은 해설을 펼친 뒤 채점 없는 자가 점검으로만 연다. 퀴즈 카드의 꼬리질문은 본 문항을 제출한 뒤 연다. 어느 쪽이든 `rubricKeywords`·`modelAnswerKo` 는 그 꼬리질문 답을 확정하기 전에는 화면에 보이지 않는다.
 - `syllabus`·`slideRange`·`slideUnits`는 선택 항목이다. 강의계획서·슬라이드가 없는 재생목록(IBM)은 생략한다.
 
+## 3.2 시험 트랙 (eip, 정보처리기사 필기)
+
+주인 결정 2026-12-02 (트랙은 `roleId: eip`, 필기만, 자체 제작 콘텐츠는 CC-BY-4.0). 근거와 설계는 `docs/EIP_RESEARCH.md`.
+
+- **콘텐츠 소스**: `sources.yaml` 의 `eip-original` (`kind: original`, `reuse: verbatim`, `license: CC-BY-4.0`) 하나다. 국가기술자격 시험문제는 한국산업인력공단 저작물이고 공공누리 대상이 아니다. **기출 원문, 기억 복원 문제, 외부 사이트 문항·해설은 넣지 않는다.** 프롬프트에 외부 문항을 넣고 "변형"하는 것도 금지한다. 카드는 출제기준 세세항목과 표준 지식으로 새로 쓴다. `kind: original` 의 `attribution` 은 "실제 기출 아님" 을 포함해야 한다(스키마). 그러면 출처 배지(§5)에 그대로 나온다.
+- **토픽**: `eip-written`(시험) → 과목 4개(과락 단위) → 주요항목 20개. 카드의 `topicId` 는 주요항목이다. 트리의 정본은 `pipeline/manifests/eip-w-2027.json` 이다. 항목 **명칭만** 담았고, 공단 원문(HWP)과 대조하기 전이다(`verifiedAgainstOriginal: false`, 주인 확인 필요).
+- **카드 규칙** (스키마 + `ingest check`, 서버 로더도 같은 결과를 낸다):
+  - `roles: [eip]` 만 쓴다(면접 직무와 섞지 않는다). `roles` 에 eip 가 있는 것과 토픽이 `eip-written` 아래인 것은 함께 간다.
+  - `type` 은 `concept` 또는 `mcq` 다. mcq 는 보기 정확히 4개와 `answerIndex` 를 가진다.
+  - `examStandards`(예: `[eip-w-2027]`)와 `syllabusRefs`(세세항목 번호 `과목.주요항목.세부항목.세세항목`, 예: `2.2.2.4`)는 필수다. 번호는 manifest 에 있어야 한다. 번호가 카드 토픽과 다른 주요항목이면 경고한다. eip 가 아닌 카드는 두 필드를 쓰지 않는다.
+  - `reviewTarget.cardId`(다른 `concept` 카드)는 필수다. 오답 뒤에 그 개념 카드로 보낸다.
+  - `followUps`(꼬리질문)는 쓰지 않는다. 4지선다 재인 시험이라 같은 세세항목의 mcq 여러 개가 그 역할을 한다.
+- **mcq 해설**: 모든 mcq 는 `## 해설`(보기별 정오 이유)이 필수다. 해설과 `answerIndex` 는 **답 제출 전 응답에 싣지 않는다.** 채점 응답(`POST /api/attempts`, mcq 는 결정적 채점)으로만 준다.
+- **출제기준 필터**: 카드 목록과 복습 큐는 `examStandards` 로 거른다. `examStandards` 가 없는 면접 카드는 필터와 관계없이 통과한다. 구기준 전용 카드는 만들지 않는다. 2026 이하 기준에서 신기준으로의 매핑은 `docs/EIP_RESEARCH.md` §2.3 에 있다.
+- 검수는 기존 §3 흐름 그대로다. 체크리스트에 "정답이 하나뿐인가(복수 정답·정답 없음)", "특정 기출과 지문이 같은가" 를 추가한다.
+
 ## 3.1 ID·본문 규칙
 
 - **강의 ID** `<sourceId>-l<NN>`, **구간 ID** `<lectureId>-s<NN>`. 둘 다 `pipeline/manifests/videos.json` 이 정본이다. AG 는 강의 파일을 만들 때 manifest 의 `lectureId` 와 `segments[].id/startSec/endSec` 를 그대로 쓴다.
@@ -67,7 +83,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 정본 구현은 Rust 서버 `server/` 이고 엔드포인트·필드는 `docs/API.md` 가 자세히 적는다 (PR #7). 문항 경로는 **`GET /api/cards/{id}`·`GET /api/cards`** 로 통일한다 (예전 `/api/questions/:id` 는 쓰지 않는다). 서버에 아직 없는 엔드포인트(대시보드·강의·채점, API.md §6)는 아래 타입이 정본이다. 복습은 서버에 구현됐고(API.md §4) 아래 타입은 그 응답의 요약이다. UI 는 서버를 호출하기 전까지 `lib/content/load.ts`(서버 전용)가 같은 모양을 `content/` 에서 만들고, `tests/parity/` 가 실제 서버 응답과 필드 단위로 비교한다 (CI `web` 의 `parity` job).
 
 ```ts
-type RoleId = "mle" | "rs" | "agent" | "ds";
+type RoleId = "mle" | "rs" | "agent" | "ds" | "eip";   // eip = 시험 트랙 정보처리기사 필기 (§3.2)
 type ContentStatus = "draft" | "reviewed" | "published";
 
 type Attribution = { sourceId: string; license: string; reuse: "verbatim" | "summary_link" | "link_only"; attribution: string; url: string };
@@ -119,10 +135,10 @@ type CardView = {
   id: string; topicId: string; sourceId: string; type: "concept" | "open" | "mcq";
   difficulty: "basic" | "intermediate" | "advanced"; roles: RoleId[]; status: ContentStatus;
   promptMd: string;                         // 본문 `## 문제` 구간
-  explanationMd?: string;                   // concept 만. `## 해설` 이후 전부
+  explanationMd?: string;                   // concept 만. `## 해설` 이후 전부. mcq 해설은 채점 응답으로만 (§3.2)
   choices?: string[];                       // mcq 만. answerIndex 는 내보내지 않는다
   modelAnswerKo?: string;                   // open 만. UI 는 제출 전에는 화면에 보이지 않는다
-  reviewTarget: { noteId?: string; segment?: { id: string; lectureId: string; videoId: string; startSec: number } };
+  reviewTarget: { noteId?: string; segment?: { id: string; lectureId: string; videoId: string; startSec: number }; cardId?: string }; // cardId: 오답 시 볼 개념 카드 (eip)
   attribution: Attribution;                 // url: 노트 canonicalUrl → 강의 구간(watch?v=…&t=…s) → 출처 URL
   followUps?: [FollowUpItem, FollowUpItem, FollowUpItem]; // order 1→3. concept·quiz 모두 가능 (§3)
 };
@@ -211,6 +227,7 @@ type LectureView = {
 ## 5. UI 불변식 (AG 가 지킨다)
 
 - 외부 콘텐츠를 렌더링하는 모든 곳에 `Attribution` 배지(출처·라이선스·원본 링크)를 둔다. M4 DOM 검사 대상이다.
+- 자체 제작 소스(`kind: original`, eip 카드)도 같은 배지를 단다. `attribution` 문자열에 "실제 기출 아님" 이 들어 있으므로(스키마), 그 문자열을 줄이지 말고 보인다.
 - NotebookLM이 만든 해설에는 "NotebookLM 생성" 표기를 붙인다 (`generatedBy`).
 - `status: draft` 강의 파일의 생성 콘텐츠(`summaryKo`, `syllabus`, `slideUnits`, `readingParagraphs`)는 학습자 화면에 보이지 않는다. 영상과 YouTube 챕터 이동만 남긴다. 검수를 통과한 `reviewed` 이상만 노출한다 (사용자 결정 2026-11-16). 가리는 곳은 데이터 로더다: draft 면 필드 자체를 빼서 HTML·RSC payload·JS 번들에 싣지 않는다. 개발 미리보기는 서버 전용 플래그 `STUDY_SHOW_DRAFT=1` 로만 켠다.
 - 강의 영상은 YouTube 임베드만 쓴다. 세그먼트를 클릭하면 `startSec` 로 이동한다.

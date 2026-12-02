@@ -8,7 +8,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use serde_json::Value;
+use serde_json::{Value, json};
 use study_server::content::{self, LoadError, Store};
 use tower::ServiceExt;
 
@@ -555,4 +555,82 @@ fn prompt_heading_must_be_a_whole_line() {
     let bad = concept("c1", "").replace("## 문제\n", "## 문제점\n");
     let e = errors(load_fixture(&fixture("heading", &[("c1", bad)])));
     assert!(e.contains("'## 문제' line"), "{e}");
+}
+
+// ---------- exam track (eip, 정보처리기사 필기) ----------
+
+fn eip(id: &str, card_type: &str, target: &str, extra: &str, body: &str) -> String {
+    format!(
+        "---
+id: {id}
+topicId: eip-w-db-sql-use
+sourceId: eip-original
+type: {card_type}
+difficulty: basic
+roles: [eip]
+examStandards: [eip-w-2027]
+syllabusRefs: ['2.2.2.4']
+reviewTarget: {{ cardId: {target} }}
+status: draft
+generation: {{ by: claude-code, model: test, at: 2026-12-02 }}
+{extra}---
+
+{body}"
+    )
+}
+
+const QA: &str = "## 문제\n\nQ?\n\n## 해설\n\nA.\n";
+const MCQ_EXTRA: &str = "choices: [a, b, c, d]\nanswerIndex: 1\n";
+
+#[tokio::test]
+async fn eip_cards_load_and_link_to_their_concept_card() {
+    let dir = fixture(
+        "eip-ok",
+        &[
+            ("e1", eip("e1", "concept", "e2", "", QA)),
+            ("e2", eip("e2", "concept", "e1", "", QA)),
+            ("q1", eip("q1", "mcq", "e1", MCQ_EXTRA, QA)),
+        ],
+    );
+    let (_, v) = get(load_fixture(&dir).unwrap(), "/api/cards/q1").await;
+    assert_eq!(v["reviewTarget"]["cardId"], "e1");
+    assert_eq!(v["roles"], json!(["eip"]));
+    assert_eq!(v["attribution"]["sourceId"], "eip-original");
+}
+
+#[test]
+fn eip_card_target_must_be_another_concept_card() {
+    let e = errors(load_fixture(&fixture(
+        "eip-target",
+        &[
+            ("e1", eip("e1", "concept", "q2", "", QA)),
+            ("q1", eip("q1", "mcq", "missing", MCQ_EXTRA, QA)),
+            ("q2", eip("q2", "mcq", "e1", MCQ_EXTRA, QA)),
+        ],
+    )));
+    assert!(e.contains("reviewTarget.cardId missing not found"), "{e}");
+    assert!(
+        e.contains("e1: reviewTarget.cardId q2 must be another concept card"),
+        "{e}"
+    );
+}
+
+#[test]
+fn mcq_without_explanation_is_rejected() {
+    let e = errors(load_fixture(&fixture(
+        "eip-no-expl",
+        &[
+            ("e1", eip("e1", "concept", "e2", "", QA)),
+            ("e2", eip("e2", "concept", "e1", "", QA)),
+            ("q1", eip("q1", "mcq", "e1", MCQ_EXTRA, "## 문제\n\nQ?\n")),
+        ],
+    )));
+    assert!(e.contains("mcq question needs a '## 해설' section"), "{e}");
+}
+
+#[test]
+fn eip_card_without_exam_standard_is_rejected() {
+    let bad = eip("q1", "mcq", "e1", MCQ_EXTRA, QA).replace("examStandards: [eip-w-2027]\n", "");
+    let e = errors(load_fixture(&fixture("eip-std", &[("q1", bad)])));
+    assert!(e.contains("examStandards"), "{e}");
 }

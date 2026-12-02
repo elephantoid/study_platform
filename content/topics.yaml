@@ -35,3 +35,34 @@
 - { id: rag-retrieval, name: RAG와 검색, parentId: llm-agents, roles: { agent: 3, mle: 2, ds: 1 } }
 - { id: self-improving-agents, name: 자기개선 에이전트와 검증, parentId: llm-agents, roles: { rs: 3, agent: 3 } }
 - { id: ml-systems, name: ML 시스템과 인프라, parentId: llm-agents, roles: { mle: 3, agent: 2 } }
+
+# --- 정보처리기사 필기 (시험 트랙 eip, 출제기준 2027.1.1~2029.12.31) ---
+# 과목 = 과락 단위(20문항), 주요항목 = 카드의 topicId. 트리 정본은 pipeline/manifests/eip-w-2027.json (docs/EIP_RESEARCH.md §2.4).
+# 가중치는 전부 3 이다: 과목마다 20문항으로 같고, 주요항목별 출제 비율은 공표되지 않는다.
+- id: eip-written
+  name: 정보처리기사 필기
+  roles: { eip: 3 }
+- { id: eip-w-swdev, name: "1과목 소프트웨어 개발", parentId: eip-written, roles: { eip: 3 } }
+- { id: eip-w-db, name: "2과목 데이터베이스 구축", parentId: eip-written, roles: { eip: 3 } }
+- { id: eip-w-pl, name: "3과목 프로그래밍 언어 활용", parentId: eip-written, roles: { eip: 3 } }
+- { id: eip-w-ism, name: "4과목 정보시스템 구축관리", parentId: eip-written, roles: { eip: 3 } }
+- { id: eip-w-swdev-req, name: "요구사항 확인", parentId: eip-w-swdev, roles: { eip: 3 } }
+- { id: eip-w-swdev-ui, name: "화면 설계", parentId: eip-w-swdev, roles: { eip: 3 } }
+- { id: eip-w-swdev-app-design, name: "애플리케이션 설계", parentId: eip-w-swdev, roles: { eip: 3 } }
+- { id: eip-w-swdev-if-design, name: "인터페이스 설계", parentId: eip-w-swdev, roles: { eip: 3 } }
+- { id: eip-w-swdev-method, name: "소프트웨어개발 방법론 활용", parentId: eip-w-swdev, roles: { eip: 3 } }
+- { id: eip-w-swdev-integ, name: "통합 구현", parentId: eip-w-swdev, roles: { eip: 3 } }
+- { id: eip-w-swdev-pkg, name: "제품소프트웨어 패키징", parentId: eip-w-swdev, roles: { eip: 3 } }
+- { id: eip-w-swdev-test, name: "애플리케이션 테스트 관리", parentId: eip-w-swdev, roles: { eip: 3 } }
+- { id: eip-w-swdev-if-impl, name: "인터페이스 구현", parentId: eip-w-swdev, roles: { eip: 3 } }
+- { id: eip-w-db-sql-apply, name: "SQL 응용", parentId: eip-w-db, roles: { eip: 3 } }
+- { id: eip-w-db-sql-use, name: "SQL 활용", parentId: eip-w-db, roles: { eip: 3 } }
+- { id: eip-w-db-logical, name: "논리 데이터베이스 설계", parentId: eip-w-db, roles: { eip: 3 } }
+- { id: eip-w-db-physical, name: "물리 데이터베이스 설계", parentId: eip-w-db, roles: { eip: 3 } }
+- { id: eip-w-db-migration, name: "데이터 전환", parentId: eip-w-db, roles: { eip: 3 } }
+- { id: eip-w-pl-server, name: "서버프로그램 구현", parentId: eip-w-pl, roles: { eip: 3 } }
+- { id: eip-w-pl-lang, name: "프로그래밍 언어 활용", parentId: eip-w-pl, roles: { eip: 3 } }
+- { id: eip-w-pl-basic-tech, name: "응용 SW 기초 기술 활용", parentId: eip-w-pl, roles: { eip: 3 } }
+- { id: eip-w-ism-itpm, name: "IT프로젝트 정보시스템 구축관리", parentId: eip-w-ism, roles: { eip: 3 } }
+- { id: eip-w-ism-sw-sec, name: "소프트웨어 개발 보안 구축", parentId: eip-w-ism, roles: { eip: 3 } }
+- { id: eip-w-ism-sys-sec, name: "시스템 보안 구축", parentId: eip-w-ism, roles: { eip: 3 } }

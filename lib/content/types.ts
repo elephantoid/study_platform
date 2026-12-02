@@ -4,8 +4,9 @@
  * 파일 로더(lib/content/load.ts)와 Rust API 클라이언트(lib/content/api.ts)가 같은 모양을 만들고, lib/content/source.ts 가 STUDY_API_URL 로 둘 중 하나를 고른다.
  */
 
-export type RoleId = "mle" | "rs" | "agent" | "ds";
-export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds"];
+/** 면접 직무 4개 + 시험 트랙 eip(정보처리기사 필기, 주인 결정 2026-12-02). */
+export type RoleId = "mle" | "rs" | "agent" | "ds" | "eip";
+export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds", "eip"];
 
 export type ContentStatus = "draft" | "reviewed" | "published";
 export type Reuse = "verbatim" | "summary_link" | "link_only";
@@ -48,10 +49,10 @@ export type CardView = {
   roles: RoleId[];
   status: ContentStatus;
   promptMd: string;
-  explanationMd?: string; // concept
+  explanationMd?: string; // concept (mcq 해설은 답 제출 뒤 채점 응답으로만 온다)
   choices?: string[]; // mcq. answerIndex 는 서버에만 있다
   modelAnswerKo?: string; // open. UI 는 풀이 전에는 숨긴다
-  reviewTarget: { noteId?: string; segment?: SegmentRef };
+  reviewTarget: { noteId?: string; segment?: SegmentRef; cardId?: string }; // cardId: 오답 시 볼 개념 카드 (eip)
   attribution: Attribution;
   followUps?: [FollowUpItem, FollowUpItem, FollowUpItem];
 };

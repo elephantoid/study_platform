@@ -38,6 +38,7 @@ const ROLE_NAMES: Record<RoleId, string> = {
   mle: "ML Engineer",
   rs: "Research Scientist",
   ds: "Data Scientist",
+  eip: "정보처리기사 필기",
 };
 
 type Front = Record<string, unknown>;
@@ -137,7 +138,7 @@ function store(): Store {
     const source = sources.get(str(front.sourceId));
     if (!source) throw new Error(`${f}: unknown sourceId ${str(front.sourceId)}`);
     const { promptMd, explanationMd } = sections(body);
-    const rt = (front.reviewTarget ?? {}) as { noteId?: string; segmentId?: string };
+    const rt = (front.reviewTarget ?? {}) as { noteId?: string; segmentId?: string; cardId?: string };
     const note = rt.noteId ? notes.get(rt.noteId) : undefined;
     const segment = rt.segmentId ? segments.get(rt.segmentId) : undefined;
     const url = note
@@ -160,7 +161,11 @@ function store(): Store {
       ...(type === "concept" && explanationMd !== undefined ? { explanationMd } : {}),
       ...(type === "mcq" && Array.isArray(front.choices) ? { choices: front.choices as string[] } : {}),
       ...(type === "open" && rubric?.modelAnswerKo ? { modelAnswerKo: rubric.modelAnswerKo } : {}),
-      reviewTarget: { ...(rt.noteId ? { noteId: rt.noteId } : {}), ...(segment ? { segment } : {}) },
+      reviewTarget: {
+        ...(rt.noteId ? { noteId: rt.noteId } : {}),
+        ...(segment ? { segment } : {}),
+        ...(rt.cardId ? { cardId: rt.cardId } : {}),
+      },
       attribution: {
         sourceId: source.id,
         license: source.license,

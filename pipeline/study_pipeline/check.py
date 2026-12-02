@@ -72,6 +72,35 @@ def manifest_segments() -> set[str]:
     return {s["id"] for e in json.loads(p.read_text()).values() for v in e["videos"].values() for s in v.get("segments") or []}
 
 
+EIP_ROLE, EIP_ROOT = "eip", "eip-written"  # exam track (docs/EIP_RESEARCH.md §4)
+
+
+@lru_cache(maxsize=None)
+def syllabus(standard: str) -> dict[str, str] | None:
+    """`pipeline/manifests/<standard>.json` as {세세항목 ref "s.i.d.x": 주요항목 topicId}; None if missing."""
+    p = MANIFEST_DIR / f"{standard}.json"
+    if not p.exists():
+        return None
+    t = json.loads(p.read_text())
+    return {
+        f"{s['no']}.{i['no']}.{d['no']}.{x['no']}": i["topicId"]
+        for s in t["subjects"]
+        for i in s["items"]
+        for d in i["details"]
+        for x in d["subs"]
+    }
+
+
+def under(topics: dict[str, dict], tid: str | None, root: str) -> bool:
+    seen = set()
+    while tid and tid not in seen:
+        if tid == root:
+            return True
+        seen.add(tid)
+        tid = (topics.get(tid) or {}).get("parentId")
+    return False
+
+
 def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[list[str], list[str]]:
     schema = json.loads(SCHEMA.read_text())
     v = {k: jsonschema.Draft202012Validator({**schema, "$ref": f"#/$defs/{d}"}) for k, d in KINDS.items()}
@@ -136,7 +165,27 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
                     errors.append(f"{rel}: body must start with '## 문제'")
                 if f.get("type") == "concept" and "\n## 해설" not in body:
                     errors.append(f"{rel}: concept question needs a '## 해설' section")
+                if f.get("type") == "mcq" and "\n## 해설" not in body:
+                    errors.append(f"{rel}: mcq question needs a '## 해설' section (shown only after the answer)")
                 rt = f.get("reviewTarget") or {}
+                if cid := rt.get("cardId"):
+                    target = docs["questions"].get(cid)
+                    if target is None:
+                        errors.append(f"{rel}: reviewTarget.cardId {cid} not found")
+                    elif cid == fid or target[1].get("type") != "concept":
+                        errors.append(f"{rel}: reviewTarget.cardId {cid} must be another concept card")
+                if (EIP_ROLE in (f.get("roles") or [])) != under(topics, f.get("topicId"), EIP_ROOT):
+                    errors.append(f"{rel}: role {EIP_ROLE} and a topic under {EIP_ROOT} go together")
+                for std in f.get("examStandards") or []:
+                    refs = syllabus(std)
+                    if refs is None:
+                        errors.append(f"{rel}: no syllabus manifest for {std}")
+                        continue
+                    for ref in f.get("syllabusRefs") or []:
+                        if ref not in refs:
+                            errors.append(f"{rel}: syllabusRef {ref} not in {std}")
+                        elif refs[ref] != f.get("topicId"):
+                            warnings.append(f"{rel}: syllabusRef {ref} belongs to {refs[ref]}, card topic is {f.get('topicId')}")
                 if rt.get("noteId") and rt["noteId"] not in docs["notes"]:
                     errors.append(f"{rel}: reviewTarget.noteId {rt['noteId']} not found")
                 if sid := rt.get("segmentId"):

@@ -12,6 +12,8 @@ pub enum RoleId {
     Rs,
     Agent,
     Ds,
+    /// Exam track: 정보처리기사 필기 (owner decision 2026-12-02).
+    Eip,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,6 +112,8 @@ pub struct QuestionFront {
 pub struct ReviewTargetFront {
     pub note_id: Option<String>,
     pub segment_id: Option<String>,
+    /// A concept card to study after a wrong answer (exam track).
+    pub card_id: Option<String>,
 }
 
 /// `$defs/rubric`. Kept server side for the grader; not sent to clients (CONTRACT §4
@@ -181,6 +185,8 @@ pub struct ReviewTarget {
     pub note_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub segment: Option<SegmentRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_id: Option<String>,
 }
 
 /// A card ready to serve. Built once at startup; never mutated.
@@ -195,7 +201,7 @@ pub struct Card {
     pub status: Status,
     /// The `## 문제` section.
     pub prompt_md: String,
-    /// The `## 해설` section (concept cards only).
+    /// The `## 해설` section. Required for concept and mcq cards; open cards have none.
     pub explanation_md: Option<String>,
     pub choices: Option<Vec<String>>,
     pub rubric: Option<Rubric>,

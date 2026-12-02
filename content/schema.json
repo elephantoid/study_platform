@@ -14,8 +14,10 @@
         "mle",
         "rs",
         "agent",
-        "ds"
-      ]
+        "ds",
+        "eip"
+      ],
+      "description": "면접 직무 4개(mle·rs·agent·ds)와 시험 트랙(eip = 정보처리기사 필기). 주인 결정 2026-12-02"
     },
     "status": {
       "enum": [
@@ -430,7 +432,8 @@
           "enum": [
             "repo",
             "youtube-playlist",
-            "blog"
+            "blog",
+            "original"
           ]
         },
         "license": {
@@ -506,6 +509,26 @@
               },
               "reuse": {
                 "const": "summary_link"
+              }
+            }
+          }
+        },
+        {
+          "description": "자체 제작 콘텐츠: 원문 수록(verbatim) + 허용 라이선스, 출처 표기에 '실제 기출 아님' 을 넣는다 (CONTRACT §5 배지)",
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "original"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reuse": {
+                "const": "verbatim"
+              },
+              "attribution": {
+                "pattern": "실제 기출 아님"
               }
             }
           }
@@ -752,13 +775,16 @@
         },
         "reviewTarget": {
           "type": "object",
-          "description": "오답 시 이동할 곳. 둘 중 하나 이상.",
+          "description": "오답 시 이동할 곳. 하나 이상. cardId = 같은 범위의 개념 카드(type: concept) id",
           "additionalProperties": false,
           "properties": {
             "noteId": {
               "$ref": "#/$defs/id"
             },
             "segmentId": {
+              "$ref": "#/$defs/id"
+            },
+            "cardId": {
               "$ref": "#/$defs/id"
             }
           },
@@ -780,6 +806,25 @@
           },
           "minItems": 3,
           "maxItems": 3
+        },
+        "examStandards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/examStandard"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "시험 트랙 카드만. 기본 필터가 쓰는 기준 목록 (docs/EIP_RESEARCH.md §4.3)"
+        },
+        "syllabusRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]?(\\.[1-9][0-9]?){3}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "출제기준 세세항목 번호 과목.주요항목.세부항목.세세항목. pipeline/manifests/<examStandard>.json 에 있어야 한다 (ingest check)"
         }
       },
       "allOf": [
@@ -813,6 +858,68 @@
             "required": [
               "rubric"
             ]
+          }
+        },
+        {
+          "description": "시험 트랙(eip) 카드: 출제기준 태그 필수, 다른 직무와 섞지 않는다, 꼬리질문 없음, mcq 는 4지선다, 오답 이동은 개념 카드 (docs/EIP_RESEARCH.md §4)",
+          "if": {
+            "required": [
+              "roles"
+            ],
+            "properties": {
+              "roles": {
+                "contains": {
+                  "const": "eip"
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "examStandards",
+              "syllabusRefs"
+            ],
+            "properties": {
+              "roles": {
+                "maxItems": 1
+              },
+              "type": {
+                "enum": [
+                  "concept",
+                  "mcq"
+                ]
+              },
+              "choices": {
+                "minItems": 4,
+                "maxItems": 4
+              },
+              "reviewTarget": {
+                "required": [
+                  "cardId"
+                ]
+              }
+            },
+            "not": {
+              "required": [
+                "followUps"
+              ]
+            }
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "examStandards"
+                  ]
+                },
+                {
+                  "required": [
+                    "syllabusRefs"
+                  ]
+                }
+              ]
+            }
           }
         }
       ]
@@ -1250,6 +1357,12 @@
           "minProperties": 1
         }
       }
+    },
+    "examStandard": {
+      "enum": [
+        "eip-w-2027"
+      ],
+      "description": "카드가 유효한 출제기준. eip-w-2027 = 정보처리기사 필기 2027.1.1~2029.12.31. 새 기준은 계약 변경 PR 로 추가한다"
     }
   }
 }

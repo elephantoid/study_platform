@@ -41,7 +41,7 @@
 콘텐츠가 하나라도 잘못되면 서버는 뜨지 않고 모든 오류를 로그에 남긴 뒤 종료 코드 1로 끝난다. 검사 항목은 `pipeline/study_pipeline/check.py` 와 같다.
 
 - `content/schema.json` (Draft 2020-12) 로 `sources.yaml`·`topics.yaml`·노트·문항 frontmatter 검증. `format` 은 Python 쪽과 같게 검사하지 않는다 (두 검사기가 같은 결과를 내야 한다)
-- 파일 이름 = `id`, id 중복 금지, `topicId`·`sourceId`·`reviewTarget.noteId`·`reviewTarget.segmentId` 참조 무결성 (구간은 `pipeline/manifests/videos.json`)
+- 파일 이름 = `id`, id 중복 금지, `topicId`·`sourceId`·`reviewTarget.noteId`·`reviewTarget.segmentId`·`reviewTarget.cardId`(다른 concept 카드) 참조 무결성, `concept`·`mcq` 의 `## 해설` 필수 (구간은 `pipeline/manifests/videos.json`)
 - 본문은 `## 문제` 로 시작하고 `concept` 은 `## 해설` 필수, `link_only` 본문 600자 이하, `summary_link` 는 `segmentId` 필수
 - 스키마가 표현하지 못하는 계약: `followUps[].id = <cardId>-f<order>`, order 1·2·3 한 번씩 (CONTRACT §3, §4), `answerIndex < choices.length`
 - `content/` 안의 심볼릭 링크는 오류. 파일당 1 MiB 상한
@@ -104,7 +104,7 @@
 | `explanationMd` | `concept` | 본문의 `## 해설` 이후 전부 (원문의 `##` 소제목 포함) |
 | `choices` | `mcq` | 보기. `answerIndex` 는 내보내지 않는다 (CONTRACT §4 와 같다. 채점 API 가 판정) |
 | `modelAnswerKo` | `open` | `rubric.modelAnswerKo`. GRADER R2: draft 문항은 AI 채점 대신 모범답안을 보여준다. UI 는 풀이 전에는 숨긴다 |
-| `reviewTarget` | 항상 | `{ noteId?, segment?: { id, lectureId, videoId, startSec } }`. 오답 시 이동할 곳. 구간은 manifest 에서 풀어 준다 |
+| `reviewTarget` | 항상 | `{ noteId?, segment?: { id, lectureId, videoId, startSec }, cardId? }`. 오답 시 이동할 곳. 구간은 manifest 에서 풀어 준다. `cardId` = 개념 카드 (eip, CONTRACT §3.2) |
 | `attribution` | 항상 | `{ sourceId, license, reuse, attribution, url }`. **출처·라이선스·원본 링크.** `url` 은 개념 노트 원문(`canonicalUrl`) → 강의 구간(`https://www.youtube.com/watch?v=<videoId>&t=<startSec>s`) → 출처 URL 순으로 정한다 |
 | `followUps` | 꼬리질문이 있는 카드 | **꼬리질문** `FollowUpItem` 정확히 3개, `order` 1→3 순. 각 `id` = `<cardId>-f<order>` |
 

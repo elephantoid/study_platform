@@ -135,6 +135,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             cards.extend(card);
         }
     }
+    check_card_targets(&cards, &mut errs);
 
     if !errs.is_empty() {
         return Err(LoadError::Invalid(errs));
@@ -426,6 +427,31 @@ struct Known<'a> {
     topics: &'a [TopicFront],
 }
 
+/// `reviewTarget.cardId` must name another concept card (same rule as `ingest check`).
+fn check_card_targets(cards: &[Card], errs: &mut Vec<String>) {
+    let concept: HashMap<&str, bool> = cards
+        .iter()
+        .map(|c| (c.id.as_str(), c.card_type == CardType::Concept))
+        .collect();
+    for c in cards {
+        let Some(t) = c.review_target.card_id.as_deref() else {
+            continue;
+        };
+        match concept.get(t) {
+            None => errs.push(format!("{}: reviewTarget.cardId {t} not found", c.id)),
+            Some(false) => errs.push(format!(
+                "{}: reviewTarget.cardId {t} must be another concept card",
+                c.id
+            )),
+            Some(true) if t == c.id => errs.push(format!(
+                "{}: reviewTarget.cardId {t} must be another concept card",
+                c.id
+            )),
+            Some(true) => {}
+        }
+    }
+}
+
 fn check_common(
     doc: &Doc,
     id: &str,
@@ -479,6 +505,11 @@ fn build_card(
         .ok()?;
     if q.card_type == CardType::Concept && explanation_md.is_none() {
         errs.push(format!("{rel}: concept question needs a '## 해설' section"));
+    }
+    if q.card_type == CardType::Mcq && explanation_md.is_none() {
+        errs.push(format!(
+            "{rel}: mcq question needs a '## 해설' section (shown only after the answer)"
+        ));
     }
 
     let note = q.review_target.note_id.as_ref().and_then(|n| {
@@ -546,6 +577,7 @@ fn build_card(
         review_target: ReviewTarget {
             note_id: q.review_target.note_id,
             segment,
+            card_id: q.review_target.card_id,
         },
         id: q.id,
         topic_id: q.topic_id,
