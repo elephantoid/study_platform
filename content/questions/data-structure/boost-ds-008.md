@@ -18,7 +18,7 @@ followUps:
 - id: boost-ds-008-f1
   order: 1
   promptMd: 원형 큐에서 비어 있는 상태와 가득 찬 상태를 구별하는 방법을 두 가지 이상 설명하고 장단점을 비교하세요.
-  hintKo: 칸을 다 채우면 `front`와 `rear`가 어디를 가리키는지 보세요.
+  hintKo: 칸을 다 채우면 front와 rear가 어디를 가리키는지 보세요.
   rubricKeywords:
   - 다 채우면 가득 참도 front == rear가 되어 빔과 구별 불가
   - '한 칸 비우기: (rear + 1) % N == front면 가득 참, N-1칸만 사용'
@@ -46,7 +46,7 @@ followUps:
 - id: boost-ds-008-f3
   order: 3
   promptMd: 원형 큐의 용량을 2의 거듭제곱으로 잡으면 어떤 이점이 있나요? 인덱스를 나머지 연산으로 되돌리지 않고 계속 증가시키는 구현도 설명하세요.
-  hintKo: N = 2^k이면 `i % N`을 비트 연산으로 바꿀 수 있습니다. 원소 수를 두 인덱스의 차로 구해 보세요.
+  hintKo: N = 2^k이면 i % N을 비트 연산으로 바꿀 수 있습니다. 원소 수를 두 인덱스의 차로 구해 보세요.
   rubricKeywords:
   - N = 2^k면 i % N을 i & (N - 1)로 계산해 빠름
   - head와 tail을 계속 증가시키고 원소 수는 tail - head
