@@ -41,7 +41,7 @@ from .. import config
 from . import ledger as ledger_mod
 from . import pack as pack_mod
 from . import sample
-from .judge import AiRunner, BudgetError, CallError, Judge, _clip, _one_line, excerpt_cues, family_of
+from .judge import AiRunner, BudgetError, CallError, Judge, Route, _clip, _one_line, excerpt_cues, family_of, json_array, pick
 
 LABEL_PROMPT_ID = "lecture-label@1"
 LOW_CONF = 0.7
@@ -51,8 +51,22 @@ BATCH = 10
 MAX_ATTEMPTS = 2
 
 LABELER = Judge("scout", "openai", "codex/gpt-6-luna")
-VERIFIER = Judge("review", "anthropic", "antigravity/claude-sonnet-5-5", model="claude-sonnet-5-5", effort="medium")
-TIEBREAK = Judge("review", "anthropic", "antigravity/claude-opus-5-5", model="claude-opus-5-5", effort="medium")
+# Verifier and tiebreak follow the owner's pool order (2026-12-02): agy, then codex, then claude.
+# The codex routes share the labeler's family (openai); report.json records which route answered.
+VERIFIER = (
+    Route(Judge("review", "anthropic", "antigravity/claude-sonnet-5-5", model="claude-sonnet-5-5", effort="medium"), "agy-claude", 2),
+    Route(Judge("plan", "openai", "codex/gpt-6.2-sol", model="gpt-6.2-sol", effort="medium"), "codex", 2),
+    Route(Judge("review", "anthropic", "claude/claude-sonnet-5-5", model="claude-sonnet-5-5", effort="medium"), "claude-max", 2),
+)
+TIEBREAK = (
+    Route(Judge("review", "anthropic", "antigravity/claude-opus-5-5", model="claude-opus-5-5", effort="medium"), "agy-claude", 6),
+    Route(Judge("plan", "openai", "codex/gpt-6.2-sol", model="gpt-6.2-sol", effort="high"), "codex", 4),
+    Route(Judge("review", "anthropic", "claude/claude-opus-5-5", model="claude-opus-5-5", effort="medium"), "claude-max", 6),
+)
+
+
+def _whos(who) -> list[Judge]:
+    return [r.who for r in who] if isinstance(who, tuple) else [who]
 
 TEMPLATE = """You are auditing Korean study-note sentences against an English lecture transcript.
 For each numbered sentence, look ONLY at the transcript lines given for it and answer one question:
@@ -95,14 +109,9 @@ class LabelParseError(ValueError):
 
 
 def parse_reply(text: str, ids: list[str]) -> dict[str, dict]:
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
-    start, end = t.find("["), t.rfind("]")
-    if start < 0 or end < start:
-        raise LabelParseError("no JSON array in reply")
-    try:
-        data = json.loads(t[start:end + 1])
-    except json.JSONDecodeError as e:
-        raise LabelParseError(f"bad JSON: {e.msg}") from e
+    data = json_array(text)
+    if data is None:
+        raise LabelParseError("no JSON array of objects in reply")
     out = {}
     for d in data if isinstance(data, list) else []:
         if not isinstance(d, dict) or d.get("id") not in ids or str(d.get("label", "")).upper() not in ("O", "X"):
@@ -159,15 +168,20 @@ class Item:
 
 def load_items(sheet_dir: Path, root: Path | None = None) -> tuple[list[Item], dict]:
     key = json.loads((sheet_dir / "key.json").read_text())
-    ledgers = {}
+    # Several runs of one lecture (chapters judged in different quota windows) feed one sheet:
+    # index claims by (lecture, claim id), not by lecture.
+    claims: dict[tuple[str, str], dict] = {}
     for p in key.get("sources") or []:
         led = ledger_mod.load(Path(p))
-        ledgers[led["lectureId"]] = led
-    packs = {lid: pack_mod.load(lid, root) for lid in ledgers}
+        for c in led["claims"]:
+            k = (led["lectureId"], c["id"])
+            if k in claims and claims[k]["textKo"] != c["textKo"]:
+                raise ValueError(f"{c['id']}: two source ledgers disagree on this claim")
+            claims[k] = c
+    packs = {lid: pack_mod.load(lid, root) for lid in {lid for lid, _ in claims}}
     items = []
     for sid, it in sorted(key["items"].items()):
-        led = ledgers.get(it["lectureId"])
-        c = next((x for x in (led or {}).get("claims", []) if x["id"] == it["claimId"]), None)
+        c = claims.get((it["lectureId"], it["claimId"]))
         if c is None:
             raise ValueError(f"{sid}: claim {it['claimId']} not found in the sheet's source ledgers")
         items.append(Item(sid, c, packs[it["lectureId"]], it["stratum"], it["status"]))
@@ -177,20 +191,28 @@ def load_items(sheet_dir: Path, root: Path | None = None) -> tuple[list[Item], d
 # ---------------------------------------------------------------- calling
 
 
-def plan(items: list[Item], who: Judge, root=None) -> list[list[Item]]:
-    todo = [i for i in items if cget(cache_key(who, i.claim, i.pack), root) is None]
+def plan(items: list[Item], who, root=None) -> list[list[Item]]:
+    todo = [i for i in items if answer(i, who, root) is None]
     return [todo[k:k + BATCH] for k in range(0, len(todo), BATCH)]
 
 
-def ask(items: list[Item], who: Judge, runner: AiRunner, max_calls: int, root=None,
+def ask(items: list[Item], who, runner: AiRunner, max_calls: int, root=None,
         max_failures: int | None = None) -> dict:
-    """Label `items` with `who` (cache first). Returns stats; answers land in the label cache."""
+    """Label `items` with `who` (a Judge, or routes picked per call by pool room). Answers land in the cache."""
+    routes = who if isinstance(who, tuple) else None
     batches = plan(items, who, root)
     st = {"estimate": len(batches), "ok": 0, "failed": 0, "errors": {}, "calls": []}
     if len(batches) > max_calls:
-        raise BudgetError(f"{len(batches)} {who.role}/{who.family} label calls needed > budget {max_calls}")
+        raise BudgetError(f"{len(batches)} label calls needed > budget {max_calls}")
     cap = max_failures if max_failures is not None else max(max_calls, 1)
     for batch in batches:
+        if routes is not None:
+            r = pick(routes, runner.pools())
+            if r is None:
+                for i in batch:
+                    st["errors"][i.sid] = "every pool (agy, codex, claude) is full; not called"
+                continue
+            who = r.who
         if st["failed"] >= cap:
             for i in batch:
                 st["errors"][i.sid] = "failure cap reached; not called"
@@ -229,8 +251,12 @@ def ask(items: list[Item], who: Judge, runner: AiRunner, max_calls: int, root=No
     return st
 
 
-def answer(item: Item, who: Judge, root=None) -> dict | None:
-    return cget(cache_key(who, item.claim, item.pack), root)
+def answer(item: Item, who, root=None) -> dict | None:
+    """The first cached answer among `who` (one Judge, or routes in preference order)."""
+    for w in _whos(who):
+        if (a := cget(cache_key(w, item.claim, item.pack), root)) is not None:
+            return a
+    return None
 
 
 def to_verify(items: list[Item], root=None, seed: int = 0) -> tuple[list[Item], dict[str, str]]:
@@ -294,8 +320,11 @@ def report(combined: dict, key: dict) -> dict:
     m = sample.metrics(key, combined["final"])
     return {
         "basis": "model-assisted estimate (not owner-audited)",
-        "labeler": LABELER.expect, "verifier": VERIFIER.expect,
-        "familyOverlap": {"labeler": "openai = judge plan (codex)", "verifier": "anthropic = drafter (Sonnet)"},
+        "labeler": LABELER.expect,
+        "verifierModels": dict(Counter(r["second"]["model"] for r in rows if r["second"])),
+        "tiebreakModels": dict(Counter(r["tiebreak"]["model"] for r in rows if r.get("tiebreak"))),
+        "familyOverlap": {"labeler": "openai = judge plan (codex)",
+                          "verifier": "anthropic route = drafter (Sonnet); codex route = labeler and judge plan (openai)"},
         "outcomes": dict(Counter(r["outcome"] for r in rows)),
         "verifyReasons": dict(Counter(r["verifyReason"] for r in rows if r["verifyReason"])),
         "firstVsSystemAgree": sum(1 for r in rows if r["first"] and r["first"]["label"] == r["system"]),

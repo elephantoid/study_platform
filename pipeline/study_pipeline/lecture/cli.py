@@ -6,6 +6,7 @@ caches every answer so the same inputs give the same ledger without new calls.
 
 import hashlib
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -187,18 +188,26 @@ def cmd_draft(args) -> int:
               f"then run lecture-draft --from-paste <file>")
         return 0
     only = set(args.segments) if args.segments else None
+    if only and (bad := sorted(x for x in only if not x.startswith(f"{args.only[0] if args.only else ''}-s")
+                               or not re.fullmatch(r"[a-z0-9-]+-l\d\d-s\d\d", x))):
+        print(f"unknown segment id(s): {bad}", file=sys.stderr)  # a typo must not become a silent 0-claim run
+        return 2
     if args.from_paste:
         led = paste.to_ledger(Path(args.from_paste).read_text(), pk)
     else:
-        todo = draft.plan(pk, only=only)
-        print(f"lecture-draft {lid}: estimate {len(todo)} calls ({draft.DEFAULT_DRAFTER.expect}, {draft.PROMPT_ID}), budget {args.max_calls}")
+        runner = judge.AiRunner()
+        d = draft.choose(pk, runner, only)
+        if d is None:
+            print("lecture-draft: every drafter pool (agy, codex, claude) is full; wait for the 5-hour window", file=sys.stderr)
+            return 1
+        todo = draft.plan(pk, d, only=only)
+        print(f"lecture-draft {lid}: estimate {len(todo)} calls ({d.expect}, family {d.family}, {draft.PROMPT_ID}), budget {args.max_calls}")
         if args.estimate:
             return 0
-        runner = judge.AiRunner()
         if todo and not _preflight(runner):
             return 1
         try:
-            led, st = draft.run(pk, runner, args.max_calls, only=only)
+            led, st = draft.run(pk, runner, args.max_calls, d, only=only)
         except judge.BudgetError as e:
             print(f"lecture-draft: {e}", file=sys.stderr)
             return 1
@@ -219,21 +228,31 @@ def cmd_run(args) -> int:
     if lid is None:
         return 2
     only = set(args.segments) if args.segments else None
+    if only and (bad := sorted(x for x in only if not x.startswith(f"{args.only[0] if args.only else ''}-s")
+                               or not re.fullmatch(r"[a-z0-9-]+-l\d\d-s\d\d", x))):
+        print(f"unknown segment id(s): {bad}", file=sys.stderr)  # a typo must not become a silent 0-claim run
+        return 2
     try:
         pk = pack.load(lid)
     except pack.PackError as e:
         print(f"lecture-run: {e}", file=sys.stderr)
         return 1
+    runner = judge.AiRunner()
+    d = None
     if not args.from_paste:
-        est = run_mod.estimate(pk, only)
-        print(f"lecture-run {lid}: estimate draft {est['draft']} + judges ≤ {est['judgeUpperBound']} = {est['total']} calls, budget {args.max_calls}")
+        d = draft.choose(pk, runner, only)
+        if d is None:
+            print("lecture-run: every drafter pool (agy, codex, claude) is full; wait for the 5-hour window", file=sys.stderr)
+            return 1
+        est = run_mod.estimate(pk, only, d)
+        print(f"lecture-run {lid}: drafter {d.expect} ({d.family}); estimate draft {est['draft']} + judges ≤ "
+              f"{est['judgeUpperBound']} = {est['total']} calls, budget {args.max_calls}")
         if args.estimate:
             return 0
-    runner = judge.AiRunner()
     if not _preflight(runner):
         return 1
     try:
-        rep = run_mod.run(lid, runner, args.max_calls, only, Path(args.from_paste) if args.from_paste else None,
+        rep = run_mod.run(lid, runner, args.max_calls, only, Path(args.from_paste) if args.from_paste else None, drafter=d,
                           front=_lecture_front(lid))
     except judge.BudgetError as e:
         print(f"lecture-run: {e}", file=sys.stderr)
@@ -280,7 +299,8 @@ def cmd_label(args) -> int:
     }[args.stage]
     if who is not None:
         n = len(autolabel.plan(todo, who))
-        print(f"lecture-label {args.stage}: {len(todo)} items, estimate {n} calls ({who.expect}, {autolabel.LABEL_PROMPT_ID}), budget {args.max_calls}")
+        names = " -> ".join(w.expect for w in autolabel._whos(who))
+        print(f"lecture-label {args.stage}: {len(todo)} items, estimate {n} calls ({names}, {autolabel.LABEL_PROMPT_ID}), budget {args.max_calls}")
         if args.estimate:
             return 0
         runner = judge.AiRunner()

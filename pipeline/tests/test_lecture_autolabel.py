@@ -97,3 +97,42 @@ def test_sample_key_records_sources(sheet):
     key = json.loads((sheet / "key.json").read_text())
     assert key["sources"] and key["sources"][0].endswith("judged.json")
     assert sample.read_labels(sheet / "sheet.md") == {}
+
+
+def test_two_runs_of_one_lecture_feed_one_sheet(pk, raw_dir, tmp_path):  # noqa: F811
+    a, b = _judged(pk, kept=3, dis=0, drop=0), _judged(pk, kept=6, dis=0, drop=0)
+    b["claims"] = b["claims"][3:]  # second run: other claims of the same lecture
+    pa, pb = tmp_path / "a.json", tmp_path / "b.json"
+    pa.write_text(json.dumps(a, ensure_ascii=False))
+    pb.write_text(json.dumps(b, ensure_ascii=False))
+    assert cli.main(["lecture-sample", "--judged", str(pa), str(pb), "--name", "t-two"]) == 0
+    items, _ = autolabel.load_items(config.RAW_DIR / "work" / "labels" / "t-two")
+    assert len(items) == 6
+
+
+FULL = "  agy-claude   5시간 24/24   주간 78/120\n  codex        5시간 10/40   주간 98/240\n  claude-max   5시간 0/16   주간 0/80"
+
+
+def test_pool_order_agy_then_codex_then_claude():
+    from study_pipeline.lecture.judge import parse_pools, pick
+    pools = parse_pools("\x1b[1m풀\x1b[0m\n  agy-claude   5시간 22/24   주간 78/120\n  codex        5시간 \x1b[33m39/40\x1b[0m   주간 98/240\n"
+                        "  claude-max   5시간 6/16   주간 16/80\n")
+    assert pools["codex"] == (39.0, 40.0, 98.0, 240.0)
+    v = autolabel.VERIFIER
+    assert pick(v, pools).pool == "agy-claude"  # 22 + 2 <= 24
+    assert pick(v, pools, calls=2).pool == "claude-max"  # agy needs 4, codex only has 1 left
+    pools["codex"] = (10.0, 40.0, 98.0, 240.0)
+    assert pick(v, pools, calls=2).pool == "codex"
+    pools["claude-max"] = (16.0, 16.0, 16.0, 80.0)
+    pools["codex"] = (40.0, 40.0, 98.0, 240.0)
+    assert pick(v, pools, calls=2) is None
+    assert pick(v, {}).pool == "agy-claude"  # no stat: let ai-harness decide
+
+
+def test_verifier_falls_to_codex_when_agy_is_full(sheet, raw_dir, monkeypatch):  # noqa: F811
+    assert cli.main(["lecture-label", "--sheet", str(sheet), "--stage", "label", "--max-calls", "2"]) == 0
+    monkeypatch.setenv("FAKE_AI_STAT", FULL)
+    assert cli.main(["lecture-label", "--sheet", str(sheet), "--stage", "verify", "--max-calls", "2"]) == 0
+    assert "plan" in raw_dir()  # codex answered
+    rep = json.loads((sheet / "auto" / "report.json").read_text())
+    assert set(rep["verifierModels"]) == {"gpt-6.2-sol"}

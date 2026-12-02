@@ -54,6 +54,9 @@ def test_draft_garbage_reply_leaves_chapter_empty(pk, raw_dir, monkeypatch):
     monkeypatch.setenv("FAKE_AI_MODE", "garbage")
     led, st = draft.run(pk, judge.AiRunner(), max_calls=2, only={S1})
     assert led["claims"] == [] and "unparseable" in st.failedSegments[S1]
+    assert st.ok == 2 and len(raw_dir()) == 2  # one retry, then give up
+    led, st = draft.run(pk, judge.AiRunner(), max_calls=1, only={S1})
+    assert st.ok == 1  # the retry never goes past the budget
     assert draft.plan(pk, only={S1})  # not cached: asked again next time
 
 
@@ -228,3 +231,41 @@ def test_draft_caps_are_enforced(pk):
             [{"kind": "note", "textKo": f"n{i}", "cites": []} for i in range(5)]
     got = draft.capped(items, seg)
     assert [i["textKo"] for i in got] == ["s0", "s1", "n0", "n1", "n2"]
+
+
+def test_draft_repairs_only_the_missing_opening_quote():
+    bad = '[{"kind":"note","textKo":단어 수준 토큰화다.","cites":[{"from":"c0001","to":"c0002"}]}]'
+    assert draft.parse_reply(bad)[0]["textKo"] == "단어 수준 토큰화다."
+    with pytest.raises(draft.DraftParseError):
+        draft.parse_reply('[{"kind":"note","textKo":"열린 따옴표만 있다,"cites":[]}]')
+
+
+def test_failed_reply_is_recovered_without_a_call(pk, raw_dir):
+    seg = pk["segments"][0]
+    key = draft.cache_key(draft.DEFAULT_DRAFTER, pk, seg["id"])
+    p = config.RAW_DIR / "work" / "draft-failed" / f"{key}.txt"
+    p.parent.mkdir(parents=True)
+    p.write_text('[{"kind":"note","textKo":문장이다.","cites":[{"from":"c0002","to":"c0003"}]}]')
+    assert draft.plan(pk, only={seg["id"]}) == []
+    led, st = draft.run(pk, judge.AiRunner(), max_calls=0, only={seg["id"]})
+    assert [c["textKo"] for c in led["claims"]] == ["문장이다."] and raw_dir() == []
+
+
+def test_run_rejects_unknown_segment_ids(raw_dir):
+    assert cli.main(["lecture-run", "--only", LID, "--segments", f"{S1} {S2}", "--estimate"]) == 2
+    assert cli.main(["lecture-run", "--only", LID, "--segments", "other-2026au-l01-s01", "--estimate"]) == 2
+
+
+def test_drafter_falls_to_codex_and_judges_follow(pk, raw_dir, monkeypatch):
+    monkeypatch.setenv("FAKE_AI_STAT", "  agy-claude   5시간 24/24   주간 78/120\n  codex        5시간 0/40   주간 0/240\n"
+                                       "  claude-max   5시간 0/16   주간 0/80\n  agy-gemini   5시간 0/60   주간 0/500")
+    d = draft.choose(pk, judge.AiRunner())
+    assert d.family == "openai"
+    rep = run_mod.run(LID, judge.AiRunner(), max_calls=6, drafter=d)
+    assert rep["drafter"]["family"] == "openai" and rep["judges"] == ["review:google", "review:anthropic"]
+
+
+def test_drafter_keeps_a_fully_cached_route(pk, raw_dir, monkeypatch):
+    draft.run(pk, judge.AiRunner(), max_calls=2)  # Sonnet drafts everything
+    monkeypatch.setenv("FAKE_AI_STAT", "  agy-claude   5시간 24/24   주간 78/120\n  codex        5시간 0/40   주간 0/240")
+    assert draft.choose(pk, judge.AiRunner()) == draft.DEFAULT_DRAFTER  # no new call needed, family unchanged

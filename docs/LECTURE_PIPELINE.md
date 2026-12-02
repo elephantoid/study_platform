@@ -134,6 +134,23 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
   - `draft.family: google` 이므로 판정자는 Codex + Sonnet 이다.
 - **캐시:** 챕터 단위로 `work/draft-cache/` 에 둔다. 키는 (promptId, 초안기, 챕터 cue 텍스트, transcriptSha256)이다.
 
+## 쿼터 순서: agy → codex → claude (주인 결정 2026-12-02)
+
+- 풀이 차면 다음 풀로 넘어간다. 실행 전에 `ai stat` 의 5시간·주간 잔량을 읽고, 남은 호출을 감당하는 첫 경로를 쓴다(`judge.pick`). stat 을 못 읽으면 첫 경로를 쓰고, 판단은 ai-harness 자체 상한에 맡긴다.
+- **초안기** (`draft.DRAFT_ROUTES`)
+  - 순서는 agy Sonnet → codex sol → claude Sonnet 이다.
+  - 한 실행 안에서는 초안기 하나만 쓴다. `draft.family` 는 원장 전체에 하나이기 때문이다.
+  - 이미 모든 챕터를 캐시로 가진 초안기가 있으면 그것을 쓴다. 쿼터 때문에 이미 쓴 초안을 버리지 않는다.
+  - codex 가 초안을 쓰면 판정자는 자동으로 Gemini + Sonnet 이 된다(`judges_for`).
+- **판정자:** 계열이 고정이라 이 순서를 따르지 않는다.
+  - Gemini 판정자는 agy 에만 있다. Gemini 풀이 차면 창이 풀릴 때까지 기다린다.
+  - Sonnet 판정자는 ai-harness chain 에 따라 agy → claude 로 간다.
+  - 판정자를 codex 로 바꾸면 다른 판정자와 계열이 겹쳐 결정 2 가 깨진다.
+- **라벨 검증자·tiebreak** (`autolabel.VERIFIER`·`TIEBREAK`)
+  - 검증자는 agy Sonnet → codex sol medium → claude Sonnet 순이다.
+  - tiebreak 는 agy Opus → codex sol high → claude Opus 순이다.
+  - codex 경로는 1차 라벨러(Luna)·판정자 Codex 와 계열이 같아서 독립성이 더 약하다. 어느 경로가 답했는지는 `auto/report.json` 의 `verifierModels`·`tiebreakModels` 에 남긴다.
+
 ## `lecture-run` (`study_pipeline/lecture/run.py`)
 
 - 초안 → 결정적 검사 → 판정자 2명을 한 명령으로 돌린다. `work/<lid>/run/<key>/` 에 `draft.json`·`checked.json`·`judged.json`·`report.json` 을 남긴다.
@@ -265,6 +282,61 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
   - `lecture-label --sheet <dir> --audit-labels <채운 sheet>` 가 계산하는 것: `agreed` 모델 라벨의 오류율(Wilson 95% 구간), `disputed` 에서 주인이 1차 쪽이었는지 검증자 쪽이었는지.
   - 이 오류율이 모델 보조 수치를 믿을 수 있는지 판단하는 근거다.
 - **예산:** 단계마다 견적을 먼저 출력하고, `--max-calls`(성공 호출)를 넘으면 실행하지 않는다. 재시도는 1회, 실패 상한이 있다. 답은 `work/label-cache/` 에 캐시해서, 5시간 창마다 나눠 이어서 돌릴 수 있다.
+
+## 실측: CME295 L01·CS329Z L01 (2026-12-01, 초안 `lecture-draft@1` Sonnet, 판정 `lecture-judge@2` Gemini + Codex)
+
+ai-harness 5시간 쿼터 창을 따라 09:43Z~22:50Z 에 나눠 돌렸고, 캐시로 이어 붙였다. 단계 파일은 `RAW_DIR/work/<lid>/run/1b39f29afcf7/`(CME)·`9da0768aa00c/`(CS)에 있다.
+
+| | 챕터 | 문장 | kept | dropped (검사 / 판정) | 판정 drop 사유 |
+|---|---|---|---|---|---|
+| CME295 L01 | 9 | 113 | 90 (80%) | 23 (7 / 16) | 둘 다 partial 8, 불일치 8 |
+| CS329Z L01 | 14 | 107 | 87 (81%) | 20 (5 / 15) | 둘 다 partial 6, 불일치 8, contradicted+partial 1 |
+| 합계 | 23 | 220 | 177 | 43 (12 / 31) | |
+
+- **검사 drop:** 12건 전부 `range-too-long` 이다. 초안기가 90초 넘는 범위를 인용했다. 프롬프트에 90초 규칙이 있지만 cue 시각만 보고 길이를 맞추지 못한다.
+- **v1 실패본과 비교(같은 5개 챕터: CME s02·s08, CS s08·s09·s10):** v1 NotebookLM 은 66문장 중 kept 6(9%)이었다. 새 파이프라인은 41문장 중 kept 34(83%)다.
+  - v1 의 지어낸 토큰(BPE, WordPiece, GRU, STRIPS, 95%, 4대, 잔차·층 정규화, 순열 불변, 간접 프롬프트 주입, 집단사고)은 새 문장 220개에 하나도 없다. "과제" 가 나온 문장은 모두 task 라는 뜻이다.
+  - 슬라이드를 언급한 2문장은 자막이 말한 운영 안내다.
+  - v1 이 놓쳤다고 검수가 지적한 내용이 새 문장에 들어 있다. 예: CS s14 의 빈 팝업 87%, OpenAI 샌드박스 1,000여 에이전트, s09 의 Magentic 오케스트레이터.
+- **초안 상한 초과:** Sonnet 이 챕터 상한을 넘겨 쓴 문장 16개(CME 7, CS 9)를 응답 순서대로 잘라 냈다(`draftTruncated`). 위 문장 수는 자른 뒤의 수다.
+- **판정 템플릿 @1 대 @2:** 같은 판정자(Codex)·같은 문장 44개(회귀 5개 구간)에서 판정 일치는 43/44, `supported` 수는 11 대 11 이었다. 바뀐 1건은 unsupported → partial 이다. 서식(데이터 구획) 변경이 판정을 사실상 바꾸지 않았다.
+- **운영 중 고친 결함(PR 4):**
+  - 응답 앞 설명문의 `[c0012]` 때문에 JSON 을 못 찾음
+  - Sonnet 이 `"textKo":` 뒤 여는 따옴표를 빠뜨림(같은 챕터 2회, 복구 규칙 추가)
+  - 같은 강의 원장 여러 개를 한 표본에 넣으면 덮어씀
+  - 다른 계열 답이 캐시돼 재판정이 안 됨
+  - `--segments` 오타가 조용한 0문장 실행이 됨
+  - Gemini 실패 시 ai-harness 가 claude/sonnet 으로 폴백해 claude-max 를 쓰고 버려짐 → 판정자 `--model` 고정으로 막음
+- **호출과 쿼터(09:40Z 이후, ai-harness ledger):** 성공 133회, 실패 5회(쿼터 제외). @1/@2 비교와 라벨 호출을 포함한다. 성공 133회의 역할별 내역:
+  - Codex sol 41회, 82점
+  - Gemini carbon 34회, 95.2점
+  - antigravity Sonnet 30회, 60점(초안 23 + 라벨 검증 5 + 기타 2)
+  - claude-max Sonnet 8회, 16점(agy-claude 창이 찼을 때의 같은 계열 폴백)
+  - Luna 20회, 2점
+  - 합계 255.2점(주간 상한 대비: agy-claude 78/120, agy-gemini 115.5/500, codex 98/240, claude-max 16/80)
+
+### 모델 보조 라벨 결과 (추정, 사람 감사 전)
+
+- 표본: 181건 = kept 150(모집단 177) + 판정 불일치 16 전수 + 그 밖의 판정 drop 15 전수. 시트는 `RAW_DIR/work/labels/l01-both/` 에 있다.
+- **1차(Luna):** 181건 전부 라벨했다. 파이프라인과 일치는 152/181(84%)이다. 근거 cue 가 인용 범위 밖인 경우는 1건이다.
+- **2차(Sonnet, 블라인드):** 59건을 다시 라벨했다(불일치 29 + 무작위 감사 30). 결과는 agreed 42, disputed 17 이다.
+  - kept 문장의 disputed 10: Luna X/Sonnet O 5, Luna O/Sonnet X 5
+  - dropped 문장의 disputed 7: 전부 Luna O/Sonnet X
+- **tiebreak(2026-12-02, 쿼터 순서 적용):** disputed 17건을 Opus(agy, 10건)와 codex sol high(agy 가 차서, 7건)가 정했다.
+  - kept disputed 10건은 전부 O 였다.
+  - dropped disputed 7건은 X 6, O 1 이었다.
+- **추정 지표(181건 전부 최종 라벨, Wilson 95%):**
+  - kept 정밀도 150/150 = 1.00 (0.975~1.0)
+    - 합격선 하한 0.97 을 넘는다. 단 tiebreak 10건 중 Opus 판정은 Sonnet 초안과 같은 계열이다.
+  - 과잉 drop 18/31 = 0.58 (0.41~0.74)
+    - 판정자 둘 다 partial 이라 버린 문장을 라벨 모델들은 대부분 O 로 봤다. 판정자가 라벨러보다 엄격하다는 뜻이고, 정밀도를 범위(누락)와 바꾸고 있다는 뜻이다.
+    - 합격선 0.20 을 넘으므로 J2(재지정)·판정 기준 조정이 다음 과제다. 라벨 모델이 관대할 가능성은 사람 감사로만 배제된다.
+  - 판정 불일치 문장 중 O: 10/12 = 0.83 (0.55~0.95)
+  - 근거 없음 검출 재현율: 1.0 이다. kept 에서 X 가 0건이라 생기는 값이고, 표본 크기상 "kept 중 근거 없음 ≤ 약 2.5%" 이상을 말하지 못한다.
+- **계열 겹침:** 라벨러(openai)는 판정자 Codex 와, 검증자(anthropic)는 초안기 Sonnet 과 계열이 같다. kept 의 agreed 24건은 Sonnet 이 Sonnet 초안을 O 로 본 것이므로 증거가 약하다.
+- **사람 감사 시트:** `RAW_DIR/work/labels/l01-both/audit/sheet.md`·`sheet.csv` 다.
+  - disputed 17 + agreed 40 = 57건, 15~20분 분량이다. 모델 라벨은 보이지 않는다.
+  - 2026-12-02 기준 주인은 "레이아웃이 나오면 본다" 고 했다. 감사 전까지 위 수치는 추정이다.
 
 ## CONTRACT 변경 제안 (PR 4 에서 계약 변경 PR 로, AG 승인 필요)
 

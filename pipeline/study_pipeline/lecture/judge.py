@@ -82,9 +82,13 @@ class Judge:
 # One judge per family, in order of preference. Two are chosen per ledger, never the drafter's family
 # (a model is a poor judge of its own family's fabrications, design report §5.3). If a role falls back
 # to a different family the answer is rejected (judge-failed).
+# Judges pin their model (`ai --model`): when the first link fails, ai-harness falls back to the next link,
+# often another family (seen 2026-12-01: Gemini failed -> claude/sonnet answered, charged to claude-max,
+# then rejected here). With the model pinned, a fallback link of another backend fails uncharged instead.
+# `model` is not part of the cache key, so earlier answers stay valid.
 JUDGE_POOL = (
-    Judge("review", "google", "antigravity/gemini-4-carbon"),
-    Judge("plan", "openai", "codex/gpt-6.2-sol"),
+    Judge("review", "google", "antigravity/gemini-4-carbon", model="gemini-4-carbon"),
+    Judge("plan", "openai", "codex/gpt-6.2-sol", model="gpt-6.2-sol"),
     Judge("review", "anthropic", "antigravity/claude-sonnet-5-5", model="claude-sonnet-5-5", effort="medium"),
 )
 DEFAULT_JUDGES = JUDGE_POOL[:2]
@@ -137,6 +141,14 @@ class AiRunner:
             return False, str(e)
         return p.returncode == 0, (p.stdout + p.stderr).strip()[-500:]
 
+    def pools(self) -> dict[str, tuple[float, float, float, float]]:
+        """`ai stat` pools: {name: (used5h, cap5h, usedWeek, capWeek)}. Empty when stat is unavailable."""
+        try:
+            p = subprocess.run([self.binary, "stat"], capture_output=True, text=True, timeout=60, cwd=self._cwd())
+        except (OSError, subprocess.TimeoutExpired):
+            return {}
+        return parse_pools(p.stdout) if p.returncode == 0 else {}
+
     def call(self, role: str, prompt: str, model: str | None = None, effort: str | None = None) -> dict:
         extra = (["--model", model] if model else []) + (["--effort", effort] if effort else [])
         try:
@@ -156,6 +168,37 @@ class AiRunner:
         if out.get("status") != "SUCCESS" or not isinstance(out.get("text"), str):
             raise CallError(f"{role}: status {out.get('status')!r}")
         return out
+
+
+_POOL_LINE = re.compile(r"^\s*(\S+)\s+5시간\s+([\d.]+)/([\d.]+)\s+주간\s+([\d.]+)/([\d.]+)", re.M)
+
+
+def parse_pools(text: str) -> dict[str, tuple[float, float, float, float]]:
+    return {m[0]: tuple(float(x) for x in m[1:]) for m in _POOL_LINE.findall(_ansi(text))}
+
+
+@dataclass(frozen=True)
+class Route:
+    """One way to make a call: who answers, which ai-harness pool pays, and the call's weight there."""
+    who: object  # Judge or draft.Drafter
+    pool: str
+    weight: float
+
+
+def pick(routes, pools: dict, calls: int = 1):
+    """Owner rule (2026-12-02): agy first; when its pool is full, codex; when that is full too, claude.
+
+    `routes` are listed in that order; the first whose pool has room for `calls` calls in both the
+    5-hour and the weekly window wins. Without pool data (stat failed) the first route is used and
+    ai-harness's own caps decide. None means every pool is full.
+    """
+    if not pools:
+        return routes[0] if routes else None
+    for r in routes:
+        p = pools.get(r.pool)
+        if p and p[0] + calls * r.weight <= p[1] and p[2] + calls * r.weight <= p[3]:
+            return r
+    return None
 
 
 def _ansi(s: str) -> str:
@@ -207,17 +250,29 @@ def render_prompt(claims: list[dict], cues: list[dict]) -> str:
     return TEMPLATE.format(tag=tag, claims=body[0], excerpt=body[1])
 
 
+def json_array(text: str) -> list | None:
+    """The first JSON array of objects in a model reply, wherever it sits.
+
+    Replies wrap the array in prose or fences that themselves contain brackets ("[c0012]"), so slicing
+    from the first "[" to the last "]" breaks. Try every "[" and keep the first that decodes to a list
+    whose items are objects (an empty list also counts).
+    """
+    dec = json.JSONDecoder()
+    for m in re.finditer(r"\[", text):
+        try:
+            val, _ = dec.raw_decode(text, m.start())
+        except json.JSONDecodeError:
+            continue
+        if isinstance(val, list) and all(isinstance(x, dict) for x in val):
+            return val
+    return None
+
+
 def parse_reply(text: str, ids: list[str]) -> dict[str, dict]:
     """JSON array of {id, verdict, why} -> {id: {...}}. Anything malformed raises ParseError (never 'unsupported')."""
-    t = text.strip()
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t)
-    start, end = t.find("["), t.rfind("]")
-    if start < 0 or end < start:
-        raise ParseError("no JSON array in reply")
-    try:
-        data = json.loads(t[start:end + 1])
-    except json.JSONDecodeError as e:
-        raise ParseError(f"bad JSON: {e.msg}") from e
+    data = json_array(text)
+    if data is None:
+        raise ParseError("no JSON array of objects in reply")
     out = {}
     for d in data if isinstance(data, list) else []:
         if not isinstance(d, dict) or d.get("id") not in ids:
@@ -274,7 +329,9 @@ def plan(ledger: dict, pack: dict, judges=None, segments: set[str] | None = None
     for j in judges or judges_for(ledger):
         by_seg: dict = {}
         for c in ledger["claims"]:
-            if judgeable(c, segments) and cache_get(cache_key(j, c, pack), root) is None:
+            hit = cache_get(cache_key(j, c, pack), root) if judgeable(c, segments) else None
+            # A cached answer from the wrong family (role fallback) is no answer: ask again.
+            if judgeable(c, segments) and (hit is None or hit.get("family") != j.family):
                 by_seg.setdefault(c["segmentId"] or "", []).append(c)
         for seg in sorted(by_seg):
             cs = by_seg[seg]
