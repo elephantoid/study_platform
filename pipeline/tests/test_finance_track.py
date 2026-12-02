@@ -3,6 +3,7 @@
 Cards here are synthetic. Real finance cards are Self-Owned and live only in the private overlay.
 """
 
+import inspect
 import json
 import shutil
 
@@ -105,15 +106,21 @@ def _write(root, front: dict):
     p.write_text("---\n" + yaml.safe_dump(front, allow_unicode=True) + "---\n## 문제\n\nQ\n\n## 해설\n\nA\n")
 
 
+# Self-Owned cards belong to the private overlay (#20). Where check() reads one, put them there.
+OVERLAY = "private" in inspect.signature(check.check).parameters
+
+
 def run(monkeypatch, tmp_path, *cards):
-    root = _content(tmp_path)
+    pub = _content(tmp_path)
+    root = tmp_path / "private" if OVERLAY else pub
     _write(root, {**CIM, "id": "cim-law-c002", "reviewTarget": {"cardId": "cim-law-c001"}})
     _write(root, _clean({**CCA_MCQ, "id": "cca-fin-c001", "type": "concept", "calc": None, "choices": None,
                          "answerIndex": None, "reviewTarget": {"cardId": "cca-fin-c002"}}))
     for c in cards:
         _write(root, _clean(c))
-    monkeypatch.setattr(check, "CONTENT", root)
-    return check.check(content=root)
+    (pub / "questions").mkdir(exist_ok=True)
+    monkeypatch.setattr(check, "CONTENT", pub)
+    return check.check(content=pub, private=root) if OVERLAY else check.check(content=pub)
 
 
 def _clean(card: dict) -> dict:
