@@ -7,6 +7,14 @@
 /** 면접 직무 4개 + 시험 트랙 eip(정보처리기사 필기, 주인 결정 2026-12-02). */
 export type RoleId = "mle" | "rs" | "agent" | "ds" | "eip";
 export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds", "eip"];
+/** 화면 표시 이름. 서버 로더(load.ts)와 대시보드 컴포넌트가 함께 쓴다. */
+export const ROLE_NAMES: Record<RoleId, string> = {
+  agent: "Agent Engineer",
+  mle: "ML Engineer",
+  rs: "Research Scientist",
+  ds: "Data Scientist",
+  eip: "정보처리기사 필기",
+};
 
 export type ContentStatus = "draft" | "reviewed" | "published";
 export type Reuse = "verbatim" | "summary_link" | "link_only";

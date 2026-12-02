@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import type { Dashboard } from "@/lib/content/types";
-import { ROLE_IDS } from "@/lib/content/types";
+import { ROLE_IDS, ROLE_NAMES } from "@/lib/content/types";
 import { formatTimestamp } from "@/lib/format";
 import { AttributionBadge } from "@/components/common/attribution-badge";
 import { AuthGateBanner } from "@/components/common/auth-gate-banner";
@@ -12,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-const ROLE_LABELS = { agent: "Agent Engineer", mle: "ML Engineer", rs: "Research Scientist", ds: "Data Scientist", eip: "정보처리기사 필기" } as const;
 const WEIGHT_LABEL: Record<number, string> = { 3: "핵심", 2: "중요", 1: "참고" };
 
 export function RoleDashboardView({ dashboard, demoDueCount }: { dashboard: Dashboard; demoDueCount: number }) {
@@ -49,7 +48,7 @@ export function RoleDashboardView({ dashboard, demoDueCount }: { dashboard: Dash
                   active ? "border-indigo-600 bg-indigo-50/70 text-indigo-950" : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
                 }`}
               >
-                {ROLE_LABELS[id]}
+                {ROLE_NAMES[id]}
               </Link>
             );
           })}

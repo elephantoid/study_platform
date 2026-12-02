@@ -7,6 +7,17 @@
  "transcribedAt": "2026-12-02",
  "verifiedAgainstOriginal": false,
  "note": "항목 명칭만 옮겼다. 공단 원문 HWP 와 대조 전이다 (주인 확인 필요). syllabusRefs = 과목.주요항목.세부항목.세세항목 번호",
+ "examSpec": {
+  "track": "eip",
+  "rootTopic": "eip-written",
+  "name": "정보처리기사 필기",
+  "subjects": 4,
+  "questionsPerSubject": 20,
+  "minutes": 120,
+  "subjectPassRatio": 0.4,
+  "averagePassRatio": 0.6,
+  "choiceCount": 4
+ },
  "subjects": [
   {
    "no": 1,

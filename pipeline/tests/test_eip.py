@@ -43,13 +43,31 @@ def test_eip_needs_exam_standard_tags(drop):
 @pytest.mark.parametrize("bad", [
     {"roles": ["eip", "mle"]},                       # not mixed with interview roles
     {"type": "open", "rubric": {}},                   # concept or mcq only
-    {"choices": ["a", "b", "c"]},                     # exactly 4 choices
     {"reviewTarget": {"noteId": "n1"}},               # a wrong answer goes to a concept card
     {"syllabusRefs": ["2.2.2"]},                      # 세세항목 depth
     {"examStandards": ["eip-w-2026"]},                # closed list
 ])
 def test_eip_rules(bad):
     assert errors("question", {**MCQ, **bad})
+
+
+def test_concept_review_target_is_optional_but_mcq_needs_a_concept_card():
+    # 주인 결정 2026-12-02 (AG 추천): 시험 트랙 reviewTarget.cardId 는 mcq 만 필수
+    concept = {k: v for k, v in CONCEPT.items() if k != "reviewTarget"}
+    assert errors("question", concept) == []
+    assert errors("question", {k: v for k, v in MCQ.items() if k != "reviewTarget"}) != []
+    assert errors("question", {**MCQ, "reviewTarget": {"noteId": "n1"}}) != []
+    interview = {"id": "q1", "topicId": "t", "sourceId": "s", "type": "concept", "difficulty": "basic",
+                 "roles": ["mle"], "status": "draft", "generation": GEN}
+    assert errors("question", interview) != []  # 면접 카드는 여전히 reviewTarget 필수
+
+
+def test_exam_spec_schema():
+    spec = json.loads((MANIFEST_DIR / "exams" / "eip-w-2027.json").read_text())["examSpec"]
+    assert errors("examSpec", spec) == []
+    assert spec["choiceCount"] == 4 and spec["questionsPerSubject"] == 20 and spec["minutes"] == 120
+    assert errors("examSpec", {**spec, "track": "nope"})
+    assert errors("examSpec", {k: v for k, v in spec.items() if k != "choiceCount"})
 
 
 def test_eip_has_no_follow_ups():
@@ -122,6 +140,7 @@ def test_check_accepts_linked_cards(monkeypatch, tmp_path):
     (MCQ, "## 문제\n\nQ\n", "mcq question needs a '## 해설'"),
     ({**MCQ, "syllabusRefs": ["2.2.2.9"]}, BODY, "syllabusRef 2.2.2.9 not in eip-w-2027"),
     ({**MCQ, "topicId": "algorithm"}, BODY, "role eip and a topic under eip-written go together"),
+    ({**MCQ, "choices": ["a", "b", "c"]}, BODY, "eip-w-2027 mcq needs exactly 4 choices"),
 ])
 def test_check_rejects(monkeypatch, tmp_path, front, body, expect):
     root = _content(tmp_path)
@@ -142,5 +161,5 @@ def test_check_warns_on_ref_outside_topic(monkeypatch, tmp_path):
 
 
 def test_manifest_is_names_only():
-    t = json.loads((MANIFEST_DIR / "eip-w-2027.json").read_text())
+    t = json.loads((MANIFEST_DIR / "exams" / "eip-w-2027.json").read_text())
     assert t["verifiedAgainstOriginal"] is False  # 주인 확인 전 (공단 HWP 원문 미대조)
