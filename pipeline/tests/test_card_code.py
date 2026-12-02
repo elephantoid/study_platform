@@ -41,6 +41,9 @@ PINS = {
     "boost-algo-009": [
         "bff579e4e18f22e4610e3ebd24e34c2cb2e5c25b2c9c3dc615c0a2c695888657",
     ],
+    "boost-algo-010": [
+        "72f4049dd7b02fcea1669287a09847daf3dd0d6aa627d922497f3de768f6ad74",
+    ],
     "boost-algo-011": [
         "d0417f96bf17cd7b82d02df1db26dd3bb9ebf3997eee30e6c47b522a3b11cd1c",
         "bf577edb84c6071cefff9cf2e4dde8a207623bb3d21ff1d4d44fb689286f7ceb",
@@ -50,6 +53,9 @@ PINS = {
     ],
     "boost-algo-016": [
         "f48e7969ab944f37724ab5752dd461204c9116b216b58078896598fdd7264c9d",
+    ],
+    "boost-ds-008": [
+        "f8fd9f0350ac0d7739b6d4c6db24ed7ae4708be90077dc5cd806ab623c50fe53",
     ],
     "boost-algo-021": [
         "b409e57bb4e95518d57ae33ecf7dfc50da2f74080c0e64497381bbb4615fec57",
@@ -64,7 +70,8 @@ PINS = {
 
 
 def blocks(card: str) -> list[str]:
-    text = (CONTENT / "questions" / "algorithm" / f"{card}.md").read_text()
+    topic = "data-structure" if card.startswith("boost-ds-") else "algorithm"
+    text = (CONTENT / "questions" / topic / f"{card}.md").read_text()
     found = re.findall(r"```python\n(.*?)```", text, re.S)
     hashes = [hashlib.sha256(b.encode()).hexdigest() for b in found]
     assert hashes == PINS[card], f"{card}: code changed; read it, then update PINS: {hashes}"
@@ -147,6 +154,31 @@ def test_dp_cards_agree():
     up, down = run("boost-algo-011", 0)["fibb"], run("boost-algo-011", 1)["fibb"]
     assert [up(n) for n in range(1, 30)] == [down(n) for n in range(1, 30)]
     assert up(5) == 8
+    naive = run("boost-algo-010")["fibb"]  # divide-and-conquer card: same numbers, F(n+1) (see its note)
+    assert [naive(n) for n in range(1, 20)] == [up(n) for n in range(1, 20)]
+
+
+def test_circular_queue_card():
+    from collections import deque
+    CQ = run("boost-ds-008")["CircularQueue"]
+    rng = random.Random(6)
+    for cap in (1, 2, 3, 7):
+        q, ref = CQ(cap), deque()
+        for _ in range(2000):
+            if rng.random() < 0.55:
+                if len(ref) == cap:
+                    with pytest.raises(OverflowError):
+                        q.push(0)
+                else:
+                    x = rng.randint(0, 99)
+                    q.push(x)
+                    ref.append(x)
+            elif not ref:
+                with pytest.raises(IndexError):
+                    q.pop()
+            else:
+                assert q.pop() == ref.popleft()
+            assert q.is_empty() == (not ref) and q.is_full() == (len(ref) == cap)
 
 
 def test_bfs_dfs_card():
