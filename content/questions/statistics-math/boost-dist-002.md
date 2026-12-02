@@ -19,7 +19,7 @@ followUps:
 - id: boost-dist-002-f1
   order: 1
   promptMd: 이항 분포의 기댓값 $N\theta$와 분산 $N\theta(1-\theta)$를 베르누이 분포에서 유도하세요.
-  hintKo: 이항 확률변수를 베르누이 확률변수 $N$개의 합으로 써 보세요.
+  hintKo: 이항 확률변수를 베르누이 확률변수 N개의 합으로 써 보세요.
   rubricKeywords:
   - X = X_1 + ... + X_N, X_i는 독립인 Bern(θ)
   - 기댓값의 선형성으로 E[X] = Nθ (독립 불필요)
@@ -33,7 +33,7 @@ followUps:
 - id: boost-dist-002-f2
   order: 2
   promptMd: $N$이 크고 $\theta$가 아주 작을 때와, $N$이 크고 $\theta$가 0이나 1에 치우치지 않을 때 이항 분포를 각각 어떤 분포로 근사하나요? 근사할 때 주의할 점도 말해 보세요.
-  hintKo: $N\theta$가 일정하게 유지되며 $N$이 커지는 경우와, 중심극한정리를 떠올려 보세요.
+  hintKo: Nθ가 일정하게 유지되며 N이 커지는 경우와, 중심극한정리를 떠올려 보세요.
   rubricKeywords:
   - θ가 작고 Nθ = λ가 적당하면 포아송(λ) 근사
   - Nθ와 N(1-θ)가 충분히 크면 정규 N(Nθ, Nθ(1-θ)) 근사(중심극한정리)
@@ -47,7 +47,7 @@ followUps:
 - id: boost-dist-002-f3
   order: 3
   promptMd: A/B 테스트에서 사용자 $N$명 중 $s$명이 전환했습니다. 전환율 $\theta$의 최대우도 추정값과 그 표준오차를 구하고, 95% 신뢰구간은 어떻게 만드는지 설명하세요.
-  hintKo: 이항 분포의 로그우도를 $\theta$로 미분해 보세요. 추정값의 분산은 이항 분포의 분산에서 나옵니다.
+  hintKo: 이항 분포의 로그우도를 θ로 미분해 보세요. 추정값의 분산은 이항 분포의 분산에서 나옵니다.
   rubricKeywords:
   - 최대우도 추정값 θ̂ = s / N
   - Var(θ̂) = θ(1-θ)/N, 표준오차 sqrt(θ̂(1-θ̂)/N)

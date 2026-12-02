@@ -19,7 +19,7 @@ followUps:
 - id: boost-dist-010-f1
   order: 1
   promptMd: 동전의 앞면 확률 $\theta$에 대한 사전분포를 $Beta(2, 2)$로 두고, 10번 던져 앞면이 7번 나왔습니다. 사후분포와 사후 평균, MAP 추정값을 구하세요. 계산이 이렇게 간단한 이유는 무엇인가요?
-  hintKo: 이항 우도 $\theta^7(1-\theta)^3$에 사전분포의 밀도를 곱해 보세요.
+  hintKo: 이항 우도 θ⁷(1−θ)³에 사전분포의 밀도를 곱해 보세요.
   rubricKeywords:
   - 사후분포 Beta(2+7, 2+3) = Beta(9, 5)
   - 사후 평균 9/14 ≈ 0.643
@@ -33,7 +33,7 @@ followUps:
 - id: boost-dist-010-f2
   order: 2
   promptMd: 베타 분포의 모수 $\alpha$, $\beta$를 바꾸면 모양이 어떻게 달라지나요? $Beta(1, 1)$, $Beta(0.5, 0.5)$, $Beta(10, 10)$, $Beta(2, 8)$을 비교하세요.
-  hintKo: 평균 $\alpha/(\alpha+\beta)$와, $\alpha + \beta$가 커질 때 분산이 어떻게 되는지 보세요.
+  hintKo: 평균 α/(α+β)와, α+β가 커질 때 분산이 어떻게 되는지 보세요.
   rubricKeywords:
   - Beta(1,1)은 균등분포
   - Beta(0.5,0.5)는 양 끝이 높은 U자 모양
