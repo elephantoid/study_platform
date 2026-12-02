@@ -37,7 +37,7 @@
 - { id: ml-systems, name: ML 시스템과 인프라, parentId: llm-agents, roles: { mle: 3, agent: 2 } }
 
 # --- 정보처리기사 필기 (시험 트랙 eip, 출제기준 2027.1.1~2029.12.31) ---
-# 과목 = 과락 단위(20문항), 주요항목 = 카드의 topicId. 트리 정본은 pipeline/manifests/eip-w-2027.json (docs/EIP_RESEARCH.md §2.4).
+# 과목 = 과락 단위(20문항), 주요항목 = 카드의 topicId. 트리 정본은 pipeline/manifests/exams/eip-w-2027.json (docs/EIP_RESEARCH.md §2.4).
 # 가중치는 전부 3 이다: 과목마다 20문항으로 같고, 주요항목별 출제 비율은 공표되지 않는다.
 - id: eip-written
   name: 정보처리기사 필기
