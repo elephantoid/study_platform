@@ -12,7 +12,7 @@
 |---|---|
 | 기본 주소 | `http://127.0.0.1:8080` (컨테이너는 `0.0.0.0:8080`) |
 | 형식 | `application/json; charset=utf-8`. 모든 응답에 `X-Content-Type-Options: nosniff` |
-| 인증 | 없음. 단, `STUDY_API_TOKEN` 을 설정하면 **쓰기 요청**(`POST`)에 `Authorization: Bearer <token>` 이 필요하다 (§4.5) |
+| 인증 | 없음. 단, `STUDY_API_TOKEN` 을 설정하면 모든 `POST`(`/api/review/{id}`, `/api/attempts`)에 `Authorization: Bearer <token>` 이 필요하다 (§4.5) |
 | 정렬 | 카드는 `id` 오름차순. 응답이 실행마다 같다 |
 
 ### 1.1 오류 형식 (CONTRACT §4)
@@ -79,7 +79,7 @@
 | `source` | source id | `content/sources.yaml` 의 출처 (`boost-ai-tech-interview`, `cs329z-2026au`, …) |
 | `difficulty` | `basic` \| `intermediate` \| `advanced` | 난이도 |
 | `role` | `mle` \| `rs` \| `agent` \| `ds` \| `eip` | 직무 태그 (`eip` = 정보처리기사 필기 트랙) |
-| `standard` | `eip-w-2027` | 출제기준. 그 기준 태그(`examStandards`)가 있는 카드와 태그가 없는 카드(면접 카드)만 남긴다 (CONTRACT §3.2) |
+| `standard` | `<examStandard>[,<examStandard>…]` (예: `eip-w-2027`) | 출제기준(쉼표로 여러 개). 그중 하나라도 태그(`examStandards`)로 가진 카드만 남긴다. 면접 카드는 빠진다. 알려진 값은 `pipeline/manifests/exams/` 의 manifest 다 (CONTRACT §3.2) |
 | `status` | `draft` \| `reviewed` \| `published` | 검수 상태. 지금 콘텐츠는 전부 `draft` |
 | `limit` | 1–200, 기본 50 | 페이지 크기. 범위 밖이면 400 |
 | `offset` | 0 이상, 기본 0 | 건너뛸 개수 |
@@ -188,7 +188,8 @@ PLAN M3 완료 기준: 카드 10개를 평가하면 `ReviewCard.due` 가 FSRS �
 | `newLimit` | 0–1000 | 이 요청의 새 카드 하루 한도. 없으면 `STUDY_NEW_CARDS_PER_DAY` |
 | `type` | `concept` \| `quiz` \| `open` \| `mcq` | 카드 종류 |
 | `topic` | topic id | 하위 토픽 포함 |
-| `standard` | `eip-w-2027` | `GET /api/cards` 와 같다 |
+| `role` | `mle` \| `rs` \| `agent` \| `ds` \| `eip` | 직무·시험 트랙 태그 (`eip` 만 주면 정보처리기사 카드만) |
+| `standard` | `<examStandard>[,…]` | `GET /api/cards` 와 같다 |
 
 ```json
 {

@@ -147,6 +147,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
         cards,
         topic_views,
         sources.into_keys().collect(),
+        exams.into_iter().map(|(s, e)| (s, e.spec)).collect(),
     ))
 }
 

@@ -227,22 +227,31 @@ async fn open_cards_wait_for_the_model_grader() {
 }
 
 #[tokio::test]
-async fn standard_filter_keeps_untagged_cards_and_rejects_unknown_standards() {
+async fn standard_filter_keeps_only_tagged_cards_and_accepts_a_list() {
+    // AG review of #22: a standard filter returns exam cards only; interview cards need no filter.
     let all = real_store().cards().len();
-    let (_, text) = get(real_store(), "/api/cards?standard=eip-w-2027&limit=1").await;
+    let (_, text) = get(real_store(), "/api/cards?limit=1").await;
     let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(
-        v["total"], all,
-        "interview cards have no tag and always pass"
-    );
+    assert_eq!(v["total"], all);
 
     let (_, text) = get(store(), "/api/cards?standard=eip-w-2027").await;
     let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(v["total"], 3);
+    assert_eq!(v["total"], 3, "{text}");
+    let (_, text) = get(store(), "/api/cards?standard=eip-w-2027,eip-w-2027").await;
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["total"], 3, "a list is accepted: {text}");
+    let (_, text) = get(real_store(), "/api/cards?standard=eip-w-2027&limit=1").await;
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        v["total"], 0,
+        "no interview card passes a standard filter: {text}"
+    );
 
     for uri in [
         "/api/cards?standard=eip-w-2026",
+        "/api/cards?standard=eip-w-2027,nope",
         "/api/review/queue?standard=nope",
+        "/api/review/queue?role=nope",
     ] {
         let (s, text) = get(store(), uri).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{uri}: {text}");
@@ -250,21 +259,38 @@ async fn standard_filter_keeps_untagged_cards_and_rejects_unknown_standards() {
     }
 }
 
-#[test]
-fn exam_standards_match_the_schema() {
-    let schema: Value =
-        serde_json::from_str(&fs::read_to_string(repo().join("content/schema.json")).unwrap())
-            .unwrap();
-    let want: Vec<&str> = schema["$defs"]["examStandard"]["enum"]
+#[tokio::test]
+async fn review_queue_filters_by_role() {
+    let (s, text) = get(store(), "/api/review/queue?role=eip&limit=200").await;
+    assert_eq!(s, StatusCode::OK, "{text}");
+    let v: Value = serde_json::from_str(&text).unwrap();
+    let ids: Vec<&str> = v["items"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|v| v.as_str().unwrap())
+        .map(|i| i["questionId"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        study_server::content::model::EXAM_STANDARDS,
-        want.as_slice()
-    );
+    assert_eq!(ids, ["e1", "e2", "q1"]);
+    let (_, text) = get(store(), "/api/review/queue?role=mle&limit=200").await;
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["items"].as_array().unwrap().len(), 0, "{text}");
+}
+
+#[test]
+fn known_exam_standards_come_from_the_manifests() {
+    let mut on_disk: Vec<String> = fs::read_dir(repo().join("pipeline/manifests/exams"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let v: Value = serde_json::from_str(&fs::read_to_string(e.path()).ok()?).ok()?;
+            v.get("examSpec")?;
+            Some(v["standard"].as_str()?.to_owned())
+        })
+        .collect();
+    on_disk.sort();
+    let store = real_store();
+    assert_eq!(store.exam_standards(), on_disk);
+    assert_eq!(store.exam_spec("eip-w-2027").unwrap().choice_count, 4);
 }
 
 #[tokio::test]
