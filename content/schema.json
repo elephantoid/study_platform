@@ -15,9 +15,11 @@
         "rs",
         "agent",
         "ds",
-        "eip"
+        "eip",
+        "cim",
+        "cca"
       ],
-      "description": "면접 직무 4개(mle·rs·agent·ds)와 시험 트랙(eip = 정보처리기사 필기). 주인 결정 2026-12-02"
+      "description": "면접 직무 4개(mle·rs·agent·ds)와 시험 트랙(eip = 정보처리기사 필기, cim = 투자자산운용사, cca = 신용분석사). 주인 결정 2026-12-02"
     },
     "status": {
       "enum": [
@@ -43,7 +45,8 @@
         "BSD-3-Clause",
         "CC-BY-4.0",
         "CC-BY-SA-4.0",
-        "YouTube-Standard"
+        "YouTube-Standard",
+        "Self-Owned"
       ],
       "description": "닫힌 목록. 새 라이선스는 계약 변경 PR 로 추가한다"
     },
@@ -53,7 +56,8 @@
         "Apache-2.0",
         "BSD-3-Clause",
         "CC-BY-4.0",
-        "CC-BY-SA-4.0"
+        "CC-BY-SA-4.0",
+        "Self-Owned"
       ]
     },
     "reviewGate": {
@@ -532,6 +536,23 @@
               }
             }
           }
+        },
+        {
+          "description": "Self-Owned = 주인만 쓰는 자체 제작물(비공개, 재배포 안 함). 카드는 공개 repo 가 아니라 비공개 오버레이에만 둔다 (CONTRACT §3.3)",
+          "if": {
+            "properties": {
+              "license": {
+                "const": "Self-Owned"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "original"
+              }
+            }
+          }
         }
       ]
     },
@@ -825,6 +846,50 @@
           "minItems": 1,
           "uniqueItems": true,
           "description": "출제기준 세세항목 번호 과목.주요항목.세부항목.세세항목. pipeline/manifests/<examStandard>.json 에 있어야 한다 (ingest check)"
+        },
+        "basis": {
+          "type": "array",
+          "minItems": 1,
+          "description": "카드 내용의 1차 근거(법령 조문·회계기준 문단·표준 산식). 시험 트랙 카드만 (CONTRACT §3.3)",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "ref"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "statute",
+                  "regulation",
+                  "accounting-standard",
+                  "formula",
+                  "other"
+                ]
+              },
+              "ref": {
+                "type": "string",
+                "minLength": 1,
+                "description": "예: 자본시장과 금융투자업에 관한 법률 제9조"
+              },
+              "url": {
+                "$ref": "#/$defs/url"
+              },
+              "effectiveFrom": {
+                "$ref": "#/$defs/date",
+                "description": "그 조문·기준의 시행일"
+              }
+            }
+          }
+        },
+        "asOf": {
+          "$ref": "#/$defs/date",
+          "description": "작성자가 basis 를 확인한 날 (기준일). 개정되는 범위의 카드는 필수 (manifest volatile, ingest check)"
+        },
+        "calc": {
+          "type": "boolean",
+          "description": "계산 문제. true 면 비공개 오버레이 calc/<id>.yaml 로 정답을 다시 계산한다 (ingest calc-verify)"
         }
       },
       "allOf": [
@@ -861,7 +926,7 @@
           }
         },
         {
-          "description": "시험 트랙(eip) 카드: 출제기준 태그 필수, 다른 직무와 섞지 않는다, 꼬리질문 없음, mcq 는 4지선다, 오답 이동은 개념 카드 (docs/EIP_RESEARCH.md §4)",
+          "description": "시험 트랙(eip·cim·cca) 카드: 출제기준 태그 필수, 다른 직무와 섞지 않는다, 꼬리질문 없음, 오답 이동은 개념 카드 (CONTRACT §3.2·§3.3). 보기 수는 트랙별 규칙",
           "if": {
             "required": [
               "roles"
@@ -869,7 +934,11 @@
             "properties": {
               "roles": {
                 "contains": {
-                  "const": "eip"
+                  "enum": [
+                    "eip",
+                    "cim",
+                    "cca"
+                  ]
                 }
               }
             }
@@ -888,10 +957,6 @@
                   "concept",
                   "mcq"
                 ]
-              },
-              "choices": {
-                "minItems": 4,
-                "maxItems": 4
               },
               "reviewTarget": {
                 "required": [
@@ -917,9 +982,122 @@
                   "required": [
                     "syllabusRefs"
                   ]
+                },
+                {
+                  "required": [
+                    "basis"
+                  ]
+                },
+                {
+                  "required": [
+                    "asOf"
+                  ]
+                },
+                {
+                  "required": [
+                    "calc"
+                  ]
                 }
               ]
             }
+          }
+        },
+        {
+          "description": "정보처리기사·투자자산운용사 mcq 는 4지선다 (투운사 선택지 수는 공식 미확인, docs/EXAMS_FINANCE.md §8.2)",
+          "if": {
+            "required": [
+              "roles"
+            ],
+            "properties": {
+              "roles": {
+                "contains": {
+                  "enum": [
+                    "eip",
+                    "cim"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "choices": {
+                "minItems": 4,
+                "maxItems": 4
+              }
+            }
+          }
+        },
+        {
+          "description": "신용분석사 mcq 는 5지선다 (한국금융연수원 자격정보, 2026-12-02 확인)",
+          "if": {
+            "required": [
+              "roles"
+            ],
+            "properties": {
+              "roles": {
+                "contains": {
+                  "enum": [
+                    "cca"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "choices": {
+                "minItems": 5,
+                "maxItems": 5
+              }
+            }
+          }
+        },
+        {
+          "description": "calc 는 mcq 만",
+          "if": {
+            "required": [
+              "calc"
+            ],
+            "properties": {
+              "calc": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "const": "mcq"
+              }
+            }
+          }
+        },
+        {
+          "description": "투운사·신용분석사 mcq 는 calc 를 명시한다 (true 면 calc/<id>.yaml 정답 재계산 필수, 빠뜨려 검사를 피할 수 없게)",
+          "if": {
+            "required": [
+              "roles",
+              "type"
+            ],
+            "properties": {
+              "roles": {
+                "contains": {
+                  "enum": [
+                    "cim",
+                    "cca"
+                  ]
+                }
+              },
+              "type": {
+                "const": "mcq"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "calc"
+            ]
           }
         }
       ]
@@ -1360,9 +1538,11 @@
     },
     "examStandard": {
       "enum": [
-        "eip-w-2027"
+        "eip-w-2027",
+        "cim-2026",
+        "cca-2027"
       ],
-      "description": "카드가 유효한 출제기준. eip-w-2027 = 정보처리기사 필기 2027.1.1~2029.12.31. 새 기준은 계약 변경 PR 로 추가한다"
+      "description": "카드가 유효한 출제기준. eip-w-2027 = 정보처리기사 필기 2027.1.1~2029.12.31, cim-2026 = 투자자산운용사 협회 표준교재 2026년판, cca-2027 = 신용분석사 2027년 시행 회차. 새 기준은 계약 변경 PR 로 추가한다"
     }
   }
 }

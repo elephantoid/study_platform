@@ -14,6 +14,10 @@ pub enum RoleId {
     Ds,
     /// Exam track: 정보처리기사 필기 (owner decision 2026-12-02).
     Eip,
+    /// Exam track: 투자자산운용사 (owner decision 2026-12-02, cards only in the private overlay).
+    Cim,
+    /// Exam track: 신용분석사 (owner decision 2026-12-02, cards only in the private overlay).
+    Cca,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -73,6 +73,8 @@ def manifest_segments() -> set[str]:
 
 
 EIP_ROLE, EIP_ROOT = "eip", "eip-written"  # exam track (docs/EIP_RESEARCH.md §4)
+# Exam tracks: role -> root topic. A card has the role exactly when its topic is under the root.
+TRACKS = {EIP_ROLE: EIP_ROOT, "cim": "cim", "cca": "cca"}  # cim·cca: docs/EXAMS_FINANCE.md (CONTRACT §3.3)
 
 
 @lru_cache(maxsize=None)
@@ -89,6 +91,16 @@ def syllabus(standard: str) -> dict[str, str] | None:
         for d in i["details"]
         for x in d["subs"]
     }
+
+
+@lru_cache(maxsize=None)
+def volatile_topics(standard: str) -> frozenset[str]:
+    """Item topicIds marked `volatile` in a syllabus manifest: laws, tax, rules that get amended."""
+    p = MANIFEST_DIR / f"{standard}.json"
+    if not p.exists():
+        return frozenset()
+    t = json.loads(p.read_text())
+    return frozenset(i["topicId"] for s in t["subjects"] for i in s["items"] if i.get("volatile"))
 
 
 def under(topics: dict[str, dict], tid: str | None, root: str) -> bool:
@@ -174,8 +186,13 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
                         errors.append(f"{rel}: reviewTarget.cardId {cid} not found")
                     elif cid == fid or target[1].get("type") != "concept":
                         errors.append(f"{rel}: reviewTarget.cardId {cid} must be another concept card")
-                if (EIP_ROLE in (f.get("roles") or [])) != under(topics, f.get("topicId"), EIP_ROOT):
-                    errors.append(f"{rel}: role {EIP_ROLE} and a topic under {EIP_ROOT} go together")
+                for role, root in TRACKS.items():
+                    if (role in (f.get("roles") or [])) != under(topics, f.get("topicId"), root):
+                        errors.append(f"{rel}: role {role} and a topic under {root} go together")
+                if any(f.get("topicId") in volatile_topics(std) for std in f.get("examStandards") or []):
+                    missing = [k for k in ("basis", "asOf") if not f.get(k)]
+                    if missing:
+                        errors.append(f"{rel}: topic {f.get('topicId')} is amended over time; needs {' and '.join(missing)}")
                 for std in f.get("examStandards") or []:
                     refs = syllabus(std)
                     if refs is None:

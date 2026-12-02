@@ -39,6 +39,8 @@ const ROLE_NAMES: Record<RoleId, string> = {
   rs: "Research Scientist",
   ds: "Data Scientist",
   eip: "정보처리기사 필기",
+  cim: "투자자산운용사",
+  cca: "신용분석사",
 };
 
 type Front = Record<string, unknown>;
