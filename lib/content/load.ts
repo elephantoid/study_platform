@@ -22,6 +22,7 @@ import type {
   Topic,
 } from "./types";
 import { isQuizType } from "./types";
+import type { McqKey } from "./grade";
 
 /**
  * content/ 를 서버에서만 읽어 API.md 모양으로 만든다. 클라이언트 번들에는 들어가지 않는다 ("server-only").
@@ -50,6 +51,8 @@ type Store = {
   topics: Topic[];
   notes: Map<string, { canonicalUrl: string }>;
   cards: Map<string, CardView>;
+  /** mcq 정답·해설. 카드 응답(CardView)에는 싣지 않고 채점(gradeMcq)에서만 쓴다 (CONTRACT §3.2). */
+  mcqKeys: Map<string, McqKey>;
   lectures: Map<string, RawLecture>;
 };
 
@@ -133,6 +136,7 @@ function store(): Store {
   }
 
   const cards = new Map<string, CardView>();
+  const mcqKeys = new Map<string, McqKey>();
   for (const f of walk(path.join(CONTENT, "questions"))) {
     const { front, body } = splitFront(fs.readFileSync(f, "utf8"));
     const source = sources.get(str(front.sourceId));
@@ -176,6 +180,9 @@ function store(): Store {
       ...(followUps?.length === 3 ? { followUps: followUps as CardView["followUps"] } : {}),
     };
     cards.set(card.id, card);
+    if (type === "mcq" && explanationMd !== undefined && typeof front.answerIndex === "number" && Array.isArray(front.choices)) {
+      mcqKeys.set(card.id, { answerIndex: front.answerIndex, choiceCount: front.choices.length, explanationMd });
+    }
   }
 
   const topics: Topic[] = rawTopics.map((t) => ({ ...t, cardCounts: { concept: 0, quiz: 0 } }));
@@ -189,7 +196,7 @@ function store(): Store {
     }
   }
 
-  cache = { sources, topics, notes, cards, lectures };
+  cache = { sources, topics, notes, cards, mcqKeys, lectures };
   return cache;
 }
 
@@ -197,6 +204,11 @@ function store(): Store {
 
 export function getCard(id: string): CardView | null {
   return store().cards.get(id) ?? null;
+}
+
+/** 파일 모드의 mcq 정답 키. 서버 액션(app/questions/actions.ts)만 부른다. */
+export function mcqKey(id: string): McqKey | null {
+  return store().mcqKeys.get(id) ?? null;
 }
 
 export function listCards(): CardSummary[] {

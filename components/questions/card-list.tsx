@@ -33,11 +33,17 @@ export function CardList({
   const topic = sp.get("topic") ?? "";
   const q = (sp.get("q") ?? "").trim().toLowerCase();
   const names = new Map(topics.map((t) => [t.id, t.name]));
+  const parent = new Map(topics.map((t) => [t.id, t.parentId]));
+  // 상위 토픽을 고르면 하위 토픽 카드까지 보인다 (API.md `topic` 과 같다: 과목 → 주요항목).
+  const inTopic = (id: string) => {
+    for (let t: string | undefined = id; t; t = parent.get(t)) if (t === topic) return true;
+    return false;
+  };
 
   const shown = cards.filter(
     (c) =>
       (kind === "all" || (kind === "quiz") === isQuizType(c.type)) &&
-      (!topic || c.topicId === topic) &&
+      (!topic || inTopic(c.topicId)) &&
       (!q || c.id.includes(q) || plain(c.promptMd).toLowerCase().includes(q))
   );
 
