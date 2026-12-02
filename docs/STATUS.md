@@ -58,7 +58,8 @@
 - [ ] PR 2 서버 mcq 채점 (#22): `POST /api/attempts`, `standard` 필터
 - [ ] PR 3 2과목 데이터베이스 구축: 개념 56 + 4지선다 88 (세세항목 55/55, `ingest eip-coverage`). SQL 문제 7개는 SQLite 로 실행 검증(`tests/test_eip_sql.py`). critic: Codex gpt-6.2-sol 2회(지적 115 → 반영 후 재검수 22, 전부 반영) + 보조로 Sonnet 1회. Gemini 는 타임아웃·쿼터 소진으로 못 돌림. draft. 사람 확인 대기
 - [ ] PR 4 (AG) mcq 풀이 UI, 오답 시 Again 고정, eip 대시보드
-- [ ] PR 5 나머지 3과목, PR 6 모의고사
+- [ ] PR 5a 4과목 정보시스템 구축관리: 개념 26 + 4지선다 48 (세세항목 26/26). critic Codex gpt-6.2-sol 2회(54건 → 6건 반영). draft
+- [ ] PR 5b 3과목 프로그래밍 언어 활용, PR 5c 1과목 소프트웨어 개발, PR 6 모의고사
 
 ## 운영 메모
 
