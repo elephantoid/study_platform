@@ -8,6 +8,7 @@ const PAGES = [
   "/questions/cs329z-2026au-l01-q01",
   "/questions/eip-db-q017",
   "/roles/eip",
+  "/eip/mock?seed=1",
   "/review",
   "/lectures",
   "/lectures/cs329z-2026au-l01",

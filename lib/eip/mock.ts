@@ -1,0 +1,84 @@
+import { EIP_EXAM } from "./exam";
+
+/**
+ * 모의고사 규칙(순수 함수). 출제기준 2027: 4과목 × 20문항, 과목 40점 미만 과락, 평균 60점 이상 합격.
+ * 화면(components/eip/mock-exam.tsx)과 단위 테스트(tests/unit/mock.test.ts)가 함께 쓴다.
+ */
+
+export type MockSubject = { id: string; name: string; questionIds: string[] };
+
+/** 재현 가능한 의사난수(mulberry32). 같은 seed 면 같은 시험지가 나온다. */
+export function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** 과목마다 최대 n 문항을 겹치지 않게 뽑는다(Fisher–Yates). 문항이 n 보다 적으면 있는 만큼만. */
+export function pickQuestions(pool: MockSubject[], seed: number, n: number = EIP_EXAM.questionsPerSubject): MockSubject[] {
+  const next = rng(seed);
+  return pool.map((s) => {
+    const ids = [...s.questionIds].sort();
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(next() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    return { ...s, questionIds: ids.slice(0, n) };
+  });
+}
+
+export type SubjectScore = {
+  id: string;
+  name: string;
+  total: number;
+  correct: number;
+  /** 100점 만점 환산 (문항 수가 20 이 아니어도 비율로 계산한다) */
+  score: number;
+  failed: boolean;
+};
+
+export type MockVerdict = {
+  subjects: SubjectScore[];
+  average: number;
+  /** 4과목 모두 20문항이 출제되어 실제 시험과 같은 조건인가 */
+  official: boolean;
+  passed: boolean;
+  reason: string;
+};
+
+export function scoreMock(subjects: MockSubject[], correctIds: Set<string>): MockVerdict {
+  const rows: SubjectScore[] = subjects.map((s) => {
+    const total = s.questionIds.length;
+    const correct = s.questionIds.filter((id) => correctIds.has(id)).length;
+    const score = total ? Math.round((correct / total) * 1000) / 10 : 0;
+    return { id: s.id, name: s.name, total, correct, score, failed: total > 0 && score < EIP_EXAM.subjectPassRatio * 100 };
+  });
+  const taken = rows.filter((r) => r.total > 0);
+  const average = taken.length ? Math.round((taken.reduce((a, r) => a + r.score, 0) / taken.length) * 10) / 10 : 0;
+  const official =
+    rows.length === EIP_EXAM.subjects && rows.every((r) => r.total === EIP_EXAM.questionsPerSubject);
+  const failedSubjects = taken.filter((r) => r.failed);
+  const passed = taken.length > 0 && failedSubjects.length === 0 && average >= EIP_EXAM.averagePassRatio * 100;
+  const reason = failedSubjects.length
+    ? `과락: ${failedSubjects.map((r) => r.name).join(", ")} (40점 미만)`
+    : average < EIP_EXAM.averagePassRatio * 100
+      ? `평균 ${average}점으로 60점에 못 미칩니다`
+      : `모든 과목 40점 이상, 평균 ${average}점`;
+  return { subjects: rows, average, official, passed, reason };
+}
+
+/** 남은 시간 표시 (mm:ss, 1시간 이상이면 h:mm:ss) */
+export function formatRemaining(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(sec).padStart(2, "0");
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
