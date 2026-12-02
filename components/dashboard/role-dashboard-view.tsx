@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-const ROLE_LABELS = { agent: "Agent Engineer", mle: "ML Engineer", rs: "Research Scientist", ds: "Data Scientist", eip: "정보처리기사 필기" } as const;
+const ROLE_LABELS = { agent: "Agent Engineer", mle: "ML Engineer", rs: "Research Scientist", ds: "Data Scientist", eip: "정보처리기사 필기", cim: "투자자산운용사", cca: "신용분석사" } as const;
 const WEIGHT_LABEL: Record<number, string> = { 3: "핵심", 2: "중요", 1: "참고" };
 
 export function RoleDashboardView({ dashboard, demoDueCount }: { dashboard: Dashboard; demoDueCount: number }) {
@@ -37,7 +37,7 @@ export function RoleDashboardView({ dashboard, demoDueCount }: { dashboard: Dash
           </div>
         </div>
 
-        <nav aria-label="직무 선택" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <nav aria-label="직무 선택" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {ROLE_IDS.map((id) => {
             const active = id === dashboard.role.id;
             return (

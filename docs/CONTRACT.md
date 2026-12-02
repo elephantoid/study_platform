@@ -19,6 +19,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 | `app/`, `components/`, `lib/demo/` | AG | 화면, UI 컴포넌트, 데모 세션 데이터 |
 | `content/sources.yaml`, `content/topics.yaml` | 공용 | 계약 변경 PR 로만 고친다 |
 | `content/schema.json`, `docs/CONTRACT.md` | 공용 | 계약 변경 PR 로만 고친다 |
+| 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR` (repo 밖) | CC (주인 비공개 저장소) | `Self-Owned` 카드·계산 spec. 공개 repo 에 넣지 않는다 (§3.3) |
 | `docs/` (그 외) | CC | 계획 문서 정본 |
 
 ## 2. 브랜치·PR
@@ -66,6 +67,18 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - **출제기준 필터**: 카드 목록과 복습 큐는 `examStandards` 로 거른다. `examStandards` 가 없는 면접 카드는 필터와 관계없이 통과한다. 구기준 전용 카드는 만들지 않는다. 2026 이하 기준에서 신기준으로의 매핑은 `docs/EIP_RESEARCH.md` §2.3 에 있다.
 - 검수는 기존 §3 흐름 그대로다. 체크리스트에 "정답이 하나뿐인가(복수 정답·정답 없음)", "특정 기출과 지문이 같은가" 를 추가한다.
 
+## 3.3 시험 트랙 (cim 투자자산운용사, cca 신용분석사)
+
+주인 결정 2026-12-02: 두 시험 모두 첫 회차 전 범위, 자체 작성 콘텐츠는 `Self-Owned`(비공개, 재배포 안 함), **공개 repo 에 올리지 않는다**. 근거와 설계는 `docs/EXAMS_FINANCE.md`. §3.2(eip)의 카드 규칙(트랙 단독 `roles`, `concept`·`mcq` 만, `examStandards`·`syllabusRefs`·`reviewTarget.cardId` 필수, 꼬리질문 없음, mcq `## 해설` 은 제출 뒤에만)을 그대로 따르고, 아래만 다르다.
+
+- **보관 위치**: 카드(`questions/<topicId>/*.md`)와 계산 spec(`calc/<cardId>.yaml`)은 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR`(기본 `~/.local/share/study-platform/private`, repo 밖)에만 둔다. 공개 repo 에는 schema·출처 메타(`cim-original`·`cca-original`)·토픽 트리·범위 manifest·코드만 있다. `ingest check`·서버·`lib/content/load.ts` 가 같은 규칙으로 읽고, 오버레이 카드는 `Self-Owned` 출처만, 공개 카드는 `Self-Owned` 출처 금지다(오버레이 PR). 오버레이가 없으면 공개 콘텐츠만으로 동작한다.
+- **출처**: `license: Self-Owned` 는 `kind: original` 에만 쓴다(스키마). 기출·복원 기출·교재 문장·교재 요약은 넣지 않는다. 교재는 범위 확인(목차 수준)에만 쓴다.
+- **토픽·범위**: `cim`(과목 3, 세부과목 16) · `cca`(과목 4, 세부 7). 정본은 `pipeline/manifests/cim-2026.json`·`cca-2027.json`. 공식 원문은 과목·세부과목·문항 수(투운사)/배점(신용분석사)뿐이고, 단원 이하는 study_platform 이 나눈 학습 단위다(`verifiedAgainstOriginal: false`).
+- **보기 수**: `cca` mcq 5개(공식), `cim` mcq 4개(공식 미확인, 확인되면 계약 변경).
+- **기준일**: manifest 의 `volatile` 세부과목(투운사 세제·금융상품·부동산상품·자본시장법규·협회규정, 신용분석사 회계 3개) 카드는 `basis`(1차 근거: 법령 조문·기준서·산식)와 `asOf`(확인일)가 필수다(`ingest check`). 트랙 밖 카드는 `basis`·`asOf`·`calc` 를 쓰지 않는다.
+- **계산 문제**: 투운사·신용분석사 mcq 는 `calc`(true/false)를 명시한다. `true` 면 오버레이 `calc/<cardId>.yaml` 이 정답을 다시 계산해야 한다(`ingest calc-verify`, 코드 실행 없는 산식 평가).
+- 검수는 §3 흐름 그대로다(`status: draft`, 다른 계열 + 사람). 검수자도 비공개 디렉터리를 공개 위치로 옮기지 않는다.
+
 ## 3.1 ID·본문 규칙
 
 - **강의 ID** `<sourceId>-l<NN>`, **구간 ID** `<lectureId>-s<NN>`. 둘 다 `pipeline/manifests/videos.json` 이 정본이다. AG 는 강의 파일을 만들 때 manifest 의 `lectureId` 와 `segments[].id/startSec/endSec` 를 그대로 쓴다.
@@ -83,7 +96,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 정본 구현은 Rust 서버 `server/` 이고 엔드포인트·필드는 `docs/API.md` 가 자세히 적는다 (PR #7). 문항 경로는 **`GET /api/cards/{id}`·`GET /api/cards`** 로 통일한다 (예전 `/api/questions/:id` 는 쓰지 않는다). 서버에 아직 없는 엔드포인트(대시보드·강의·채점, API.md §6)는 아래 타입이 정본이다. 복습은 서버에 구현됐고(API.md §4) 아래 타입은 그 응답의 요약이다. UI 는 서버를 호출하기 전까지 `lib/content/load.ts`(서버 전용)가 같은 모양을 `content/` 에서 만들고, `tests/parity/` 가 실제 서버 응답과 필드 단위로 비교한다 (CI `web` 의 `parity` job).
 
 ```ts
-type RoleId = "mle" | "rs" | "agent" | "ds" | "eip";   // eip = 시험 트랙 정보처리기사 필기 (§3.2)
+type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca";   // 시험 트랙: eip 정보처리기사 필기 (§3.2), cim 투자자산운용사·cca 신용분석사 (§3.3)
 type ContentStatus = "draft" | "reviewed" | "published";
 
 type Attribution = { sourceId: string; license: string; reuse: "verbatim" | "summary_link" | "link_only"; attribution: string; url: string };

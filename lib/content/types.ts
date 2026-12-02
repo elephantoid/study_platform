@@ -4,9 +4,9 @@
  * 파일 로더(lib/content/load.ts)와 Rust API 클라이언트(lib/content/api.ts)가 같은 모양을 만들고, lib/content/source.ts 가 STUDY_API_URL 로 둘 중 하나를 고른다.
  */
 
-/** 면접 직무 4개 + 시험 트랙 eip(정보처리기사 필기, 주인 결정 2026-12-02). */
-export type RoleId = "mle" | "rs" | "agent" | "ds" | "eip";
-export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds", "eip"];
+/** 면접 직무 4개 + 시험 트랙 eip(정보처리기사 필기)·cim(투자자산운용사)·cca(신용분석사). 주인 결정 2026-12-02. */
+export type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca";
+export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds", "eip", "cim", "cca"];
 
 export type ContentStatus = "draft" | "reviewed" | "published";
 export type Reuse = "verbatim" | "summary_link" | "link_only";
