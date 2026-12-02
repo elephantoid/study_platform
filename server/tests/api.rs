@@ -556,3 +556,107 @@ fn prompt_heading_must_be_a_whole_line() {
     let e = errors(load_fixture(&fixture("heading", &[("c1", bad)])));
     assert!(e.contains("'## 문제' line"), "{e}");
 }
+
+// ---------- private overlay (docs/EXAMS_FINANCE.md §10) ----------
+
+/// The fixture plus a `Self-Owned` source `own`. The license value arrives with the finance
+/// contract PR; until then the fixture's schema copy gets it so the loader rule can be tested.
+fn fixture_with_own_source(name: &str, questions: &[(&str, String)]) -> PathBuf {
+    let dir = fixture(name, questions);
+    let mut schema: Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("schema.json")).unwrap()).unwrap();
+    for def in ["license", "verbatimLicense"] {
+        let e = schema["$defs"][def]["enum"].as_array_mut().unwrap();
+        if !e.iter().any(|v| v == content::SELF_OWNED) {
+            e.push(content::SELF_OWNED.into());
+        }
+    }
+    fs::write(dir.join("schema.json"), schema.to_string()).unwrap();
+    let mut sources = fs::read_to_string(dir.join("sources.yaml")).unwrap();
+    sources.push_str(
+        "\n- { id: own, url: https://example.com/own, kind: repo, license: Self-Owned, reuse: verbatim, attribution: own, checkedAt: 2026-12-02 }\n",
+    );
+    fs::write(dir.join("sources.yaml"), sources).unwrap();
+    dir
+}
+
+fn private_dir(name: &str, questions: &[(&str, String)]) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "{name}-private-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir_all(dir.join("questions/algorithm")).unwrap();
+    for (id, text) in questions {
+        fs::write(dir.join(format!("questions/algorithm/{id}.md")), text).unwrap();
+    }
+    dir
+}
+
+fn own(id: &str) -> String {
+    concept(id, "").replace("sourceId: jbee-interview-beginner", "sourceId: own")
+}
+
+fn load_private(dir: &Path, private: &Path) -> Result<Store, LoadError> {
+    content::load_with_private(
+        dir,
+        &repo().join("pipeline/manifests/videos.json"),
+        Some(private),
+    )
+}
+
+#[tokio::test]
+async fn private_overlay_cards_are_served_with_public_ones() {
+    let dir = fixture_with_own_source("overlay", &[("c1", concept("c1", ""))]);
+    let private = private_dir("overlay", &[("p1", own("p1"))]);
+    let (_, list) = get(load_private(&dir, &private).unwrap(), "/api/cards").await;
+    assert_eq!(list["total"], 2);
+    let (status, v) = get(load_private(&dir, &private).unwrap(), "/api/cards/p1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(v["attribution"]["license"], content::SELF_OWNED);
+}
+
+#[tokio::test]
+async fn missing_private_dir_loads_public_content_only() {
+    let dir = fixture_with_own_source("overlay-none", &[("c1", concept("c1", ""))]);
+    let (_, list) = get(
+        load_private(&dir, &dir.join("no-such-dir")).unwrap(),
+        "/api/cards",
+    )
+    .await;
+    assert_eq!(list["total"], 1);
+}
+
+#[test]
+fn private_card_must_cite_a_self_owned_source() {
+    let dir = fixture_with_own_source("overlay-mit", &[("c1", concept("c1", ""))]);
+    let private = private_dir("overlay-mit", &[("p1", concept("p1", ""))]);
+    let e = errors(load_private(&dir, &private));
+    assert!(
+        e.contains(
+            "private:questions/algorithm/p1.md: private overlay cards must cite a Self-Owned source"
+        ),
+        "{e}"
+    );
+}
+
+#[test]
+fn self_owned_source_is_refused_in_public_content() {
+    let dir = fixture_with_own_source("overlay-leak", &[("c1", own("c1"))]);
+    let e = errors(load_fixture(&dir));
+    assert!(
+        e.contains("Self-Owned source own must not be used in public content/"),
+        "{e}"
+    );
+}
+
+#[test]
+fn private_id_may_not_shadow_a_public_card() {
+    let dir = fixture_with_own_source("overlay-dup", &[("c1", concept("c1", ""))]);
+    let private = private_dir("overlay-dup", &[("c1", own("c1"))]);
+    let e = errors(load_private(&dir, &private));
+    assert!(e.contains("duplicate id c1"), "{e}");
+}
