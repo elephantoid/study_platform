@@ -120,6 +120,14 @@ export function LiveReviewView({ items, stats: initialStats }: { items: ReviewIt
   // "오늘 나중에 다시"는 학습 단계 시각을 서버만 알아 추정하지 않는다 (다음 동기화 때 맞춰진다).
   const [stats, setStats] = React.useState(initialStats);
   const [unsynced, setUnsynced] = React.useState<string[]>([]);
+  // router.refresh() 로 서버가 새 stats prop 을 주면(큐가 같아 key 가 그대로여도) 그 값으로 다시 맞춘다.
+  // effect 대신 렌더 중에 이전 prop 과 비교한다 (React 권장 패턴, 한 번 더 그리지 않는다).
+  const [prevInitial, setPrevInitial] = React.useState(initialStats);
+  if (prevInitial !== initialStats) {
+    setPrevInitial(initialStats);
+    setStats(initialStats);
+    setUnsynced([]);
+  }
 
   const rated = Object.values(results);
   const unsyncedNew = items.filter((i) => i.state === "new" && unsynced.includes(i.card.id)).length;

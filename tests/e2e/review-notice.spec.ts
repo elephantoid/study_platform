@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, demoLogin } from "./fixtures";
 
 /**
  * 비로그인 안내는 모드마다 다르다.
@@ -34,4 +34,20 @@ test("개념 카드: 해설을 펼친 비로그인 화면이 모드에 맞는 �
     await expect(explanation.getByTestId("guest-auth-gate")).toBeVisible();
     await expect(page.getByTestId("review-live-notice")).toHaveCount(0);
   }
+});
+
+// API 모드가 데모 로그인보다 우선한다: 문항 화면의 평가 버튼은 저장되지 않으므로 저장되는 /review 로 안내한다.
+test("개념 카드: 데모 로그인이어도 API 모드면 평가 버튼 대신 저장 안내를 보인다", async ({ page }) => {
+  await page.goto(CONCEPT);
+  await demoLogin(page);
+  await page.getByTestId("reveal-explanation-btn").click();
+  const explanation = page.getByTestId("concept-explanation");
+  if (API_MODE) {
+    await expect(explanation.getByTestId("review-live-notice")).toBeVisible();
+    await expect(explanation.getByTestId("fsrs-rate-3")).toHaveCount(0);
+  } else {
+    await expect(explanation.getByTestId("fsrs-rate-3")).toBeVisible();
+    await expect(page.getByTestId("review-live-notice")).toHaveCount(0);
+  }
+  await expect(page.getByTestId("guest-auth-gate")).toHaveCount(0);
 });
