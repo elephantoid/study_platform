@@ -635,3 +635,49 @@ fn eip_card_without_exam_standard_is_rejected() {
     let e = errors(load_fixture(&fixture("eip-std", &[("q1", bad)])));
     assert!(e.contains("examStandards"), "{e}");
 }
+
+#[test]
+fn eip_rules_from_the_exam_manifest_are_enforced() {
+    let e = errors(load_fixture(&fixture(
+        "eip-manifest",
+        &[
+            ("e1", eip("e1", "concept", "e2", "", QA)),
+            ("e2", eip("e2", "concept", "e1", "", QA)),
+            (
+                "q1",
+                eip(
+                    "q1",
+                    "mcq",
+                    "e1",
+                    "choices: [a, b, c]\nanswerIndex: 1\n",
+                    QA,
+                ),
+            ),
+            (
+                "q2",
+                eip("q2", "mcq", "e1", MCQ_EXTRA, QA).replace("'2.2.2.4'", "'2.2.2.9'"),
+            ),
+            (
+                "q3",
+                eip("q3", "mcq", "e1", MCQ_EXTRA, QA).replace("eip-w-db-sql-use", "algorithm"),
+            ),
+        ],
+    )));
+    assert!(
+        e.contains("q1.md: eip-w-2027 mcq needs exactly 4 choices"),
+        "{e}"
+    );
+    assert!(e.contains("syllabusRef 2.2.2.9 not in eip-w-2027"), "{e}");
+    assert!(
+        e.contains("role eip and a topic under eip-written go together"),
+        "{e}"
+    );
+}
+
+#[test]
+fn eip_concept_needs_no_review_target() {
+    let concept = eip("e1", "concept", "x", "", QA).replace("reviewTarget: { cardId: x }\n", "");
+    let dir = fixture("eip-concept-no-target", &[("e1", concept)]);
+    let store = load_fixture(&dir).unwrap();
+    assert!(store.card("e1").is_some());
+}
