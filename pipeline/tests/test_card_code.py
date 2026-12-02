@@ -54,9 +54,6 @@ PINS = {
     "boost-algo-016": [
         "f48e7969ab944f37724ab5752dd461204c9116b216b58078896598fdd7264c9d",
     ],
-    "boost-ds-008": [
-        "f8fd9f0350ac0d7739b6d4c6db24ed7ae4708be90077dc5cd806ab623c50fe53",
-    ],
     "boost-algo-021": [
         "b409e57bb4e95518d57ae33ecf7dfc50da2f74080c0e64497381bbb4615fec57",
     ],
@@ -65,6 +62,9 @@ PINS = {
     ],
     "boost-algo-023": [
         "3e514acda990ea7dcc60fd7ab4043d193e1d089896bfaf0543db2564a9f35383",
+    ],
+    "boost-ds-008": [
+        "f8fd9f0350ac0d7739b6d4c6db24ed7ae4708be90077dc5cd806ab623c50fe53",
     ],
 }
 
