@@ -356,13 +356,23 @@ validFor: ["kofia-cim@2026"] # 어느 교재판/시험 기준에 맞춘 카드�
 2. **1차 근거**: 법령 조문(국가법령정보센터 링크, 저작권법 제7조로 인용 가능), 회계기준 문단 번호(인용 없이 재구성), 표준 산식. 카드마다 근거(`basis`)와 확인일(`asOf`)을 단다(계약 PR C 의 필드).
 3. **기준일**: `volatile` 세부과목 카드는 기준일 필수. 투운사 48회는 2026년판 표준교재 기준으로 쓰고(§2.4 [추정]), 2027년판 개정내역(3월 말 예상)이 나오면 49회용으로 다시 본다. 법령은 **시험일 현재 시행 중인 조문**이 아니라 **교재 판의 기준일 조문**과 다를 수 있으므로, 둘이 다르면 카드에 "개정 주의" 문장을 넣는다.
 4. **선택지 수**: 신용분석사 5지(공식). 투운사는 공식 확인 전까지 4지로 쓴다[추정]. 정답 위치는 고르게 분산.
-5. **계산 문제**: 숫자는 새로 만든다. 정답은 반드시 `calc/<cardId>.py` 의 `solve()` 로 다시 계산하고 `ingest calc-verify --root <비공개 루트>` 가 통과해야 한다. 오답 선택지는 대표 실수(부호, 기간 불일치, 평균잔액 대신 기말잔액 등)로 만들고 해설에 왜 틀렸는지 쓴다. 수식은 KaTeX(`$...$`), 재무제표는 GFM 표.
+5. **계산 문제**: 숫자는 새로 만든다. 정답은 반드시 `calc/<cardId>.yaml` 산식으로 다시 계산하고 `ingest calc-verify --root <비공개 루트>` 가 통과해야 한다. 카드에 `calc: true` 를 달면(계약 PR C 의 필드) spec 이 없을 때 오류다. 오답 선택지는 대표 실수(부호, 기간 불일치, 평균잔액 대신 기말잔액 등)로 만들고 해설에 왜 틀렸는지 쓴다. 수식은 KaTeX(`$...$`), 재무제표는 GFM 표.
 6. **해설**: `mcq` 도 `## 해설` 필수(정처기 PR 1 규칙). 계산은 단계별 식, 법규는 조문 번호.
 7. **분량 목표(초안)**: 세부과목당 개념 카드 = 문항 수(배점) 비례. 투운사 개념 ~600 + mcq ~400, 신용분석사 개념 ~350 + 계산 mcq ~250.
 
 ### 8.3 계산 정답 검증기 (`ingest calc-verify`)
 
-`pipeline/study_pipeline/calcverify.py`. `<root>/calc/<cardId>.py` 의 `solve()` 를 격리된 인터프리터(`python -I`, 10초 제한)에서 실행해, 정답 선택지가 표시 반올림 범위(마지막 자리의 ±0.5, 또는 spec 의 `TOLERANCE`) 안에 있고 다른 선택지는 그 범위 밖인지 본다. 비공개 루트가 없으면 0건 검사로 통과한다(CI). 테스트는 합성 카드만 쓴다(`pipeline/tests/test_calcverify.py`).
+`pipeline/study_pipeline/calcverify.py`. spec 은 **코드가 아니라 데이터**다:
+
+```yaml
+# calc/<cardId>.yaml
+vars:  {ni: 120, equity: 960}       # 카드에 적힌 숫자
+steps: {roe: "ni / equity * 100"}   # 순서대로 계산. 앞 이름만 쓸 수 있다
+answer: roe
+tolerance: 0.05                     # 선택. 값의 1% 이하
+```
+
+식은 `ast` 로 파싱해 사칙·거듭제곱(지수 ≤1000)·이미 정의된 이름·숫자/리스트 리터럴·허용 함수(`abs min max round sum sqrt ln log10 exp npv irr annuity`)만 평가한다. import·속성 접근·임의 호출은 오류다(자동 보안 리뷰 지적 반영: 처음 안의 `python -I` 실행을 버렸다). 정답 선택지는 숫자가 정확히 하나여야 하고(`(1,200)`·`−3` 음수 지원, 천 단위 쉼표 검사), 그 표시 반올림 또는 `tolerance` 안이어야 하며, 다른 선택지는 그 범위 밖이어야 한다. `calc: true` 카드에 spec 이 없거나, spec 에 카드가 없거나, `calc/` 에 YAML 이 아닌 파일이 있으면 오류다. 비공개 루트가 없으면 0건 검사로 통과한다(CI). 테스트는 합성 카드만 쓴다(`pipeline/tests/test_calcverify.py`).
 
 ## 9. 주차별 학습 계획 (세 시험 동시)
 
@@ -397,12 +407,12 @@ repo 는 PUBLIC 이고 LICENSE 파일이 없다(`gh repo view`, 2026-12-02). 그
 | 무엇 | 어디 |
 |---|---|
 | schema·sources(`fin-original` 출처 메타)·topics(시험 트리)·범위 manifest·코드 | 공개 repo |
-| 금융 카드 `questions/<topicId>/*.md`, 계산 spec `calc/<cardId>.py` | 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR` (기본 `~/.local/share/study-platform/private`, repo 밖) |
+| 금융 카드 `questions/<topicId>/*.md`, 계산 spec `calc/<cardId>.yaml` | 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR` (기본 `~/.local/share/study-platform/private`, repo 밖) |
 
 - **오버레이 규칙**: 비공개 루트는 `questions/` 와 `calc/` 만 가진다. 공개 토픽·출처만 참조할 수 있고, id 가 공개 카드와 겹치면 오류다. 디렉터리가 없으면 공개 콘텐츠만으로 동작한다(CI 는 비공개 없이 green).
 - **세 로더 공통**: `ingest check`(Python), `server/` 로더(Rust), `lib/content/load.ts`(UI 파일 모드, AG 소유 → PR 본문에 AG 검수 요청). 패리티 테스트는 공개 콘텐츠로 그대로 비교한다.
 - **유출 가드**: (a) `ingest check` 가 공개 `content/` 안에서 license `Self-Owned` 출처를 쓰는 카드를 오류로 막는다(pre-commit·CI 가 이미 돌린다) (b) 비공개 경로가 repo 안이면 `git check-ignore` 로 무시되는지 확인, 아니면 오류 (c) `.gitignore`·`.dockerignore` 에 `content-private/` (d) 이미지에 굽지 않는다. compose 는 env 가 있을 때만 읽기 전용 마운트.
-- **보관 방식**: 주인 답변 대기. 그동안 기본 경로(repo 밖)만 가정한다. 비공개 GitHub repo 생성은 외부 게시라 허락 후에만.
+- **보관 방식 (주인 결정 2026-12-02)**: 비공개 GitHub repo 를 기본 경로에 clone 한다. repo 생성은 주인 승인 뒤에만 하고, 그 전에는 기본 경로에 로컬 `git init` 만 한다(원격·push 없음). 오버레이 코드는 원격 유무와 무관하다.
 
 ### PR 목록
 
