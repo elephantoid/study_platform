@@ -559,22 +559,27 @@ fn prompt_heading_must_be_a_whole_line() {
 
 // ---------- private overlay (docs/EXAMS_FINANCE.md §10) ----------
 
-/// The fixture plus a `Self-Owned` source `own`. The license value arrives with the finance
-/// contract PR; until then the fixture's schema copy gets it so the loader rule can be tested.
+/// The fixture plus a `Self-Owned` source `own` (`kind: original`). The license value and the
+/// source kind arrive with the exam contract PRs; until then the fixture's schema copy gets them
+/// so the loader rule can be tested on either side of those PRs.
 fn fixture_with_own_source(name: &str, questions: &[(&str, String)]) -> PathBuf {
     let dir = fixture(name, questions);
     let mut schema: Value =
         serde_json::from_str(&fs::read_to_string(dir.join("schema.json")).unwrap()).unwrap();
-    for def in ["license", "verbatimLicense"] {
-        let e = schema["$defs"][def]["enum"].as_array_mut().unwrap();
-        if !e.iter().any(|v| v == content::SELF_OWNED) {
-            e.push(content::SELF_OWNED.into());
+    for (enum_at, value) in [
+        ("/$defs/license/enum", content::SELF_OWNED),
+        ("/$defs/verbatimLicense/enum", content::SELF_OWNED),
+        ("/$defs/source/properties/kind/enum", "original"),
+    ] {
+        let e = schema.pointer_mut(enum_at).unwrap().as_array_mut().unwrap();
+        if !e.iter().any(|v| v == value) {
+            e.push(value.into());
         }
     }
     fs::write(dir.join("schema.json"), schema.to_string()).unwrap();
     let mut sources = fs::read_to_string(dir.join("sources.yaml")).unwrap();
     sources.push_str(
-        "\n- { id: own, url: https://example.com/own, kind: repo, license: Self-Owned, reuse: verbatim, attribution: own, checkedAt: 2026-12-02 }\n",
+        "\n- { id: own, url: https://example.com/own, kind: original, license: Self-Owned, reuse: verbatim, attribution: '자체 제작 · 실제 기출 아님', checkedAt: 2026-12-02 }\n",
     );
     fs::write(dir.join("sources.yaml"), sources).unwrap();
     dir
