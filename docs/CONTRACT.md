@@ -55,12 +55,13 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 주인 결정 2026-12-02 (트랙은 `roleId: eip`, 필기만, 자체 제작 콘텐츠는 CC-BY-4.0). 근거와 설계는 `docs/EIP_RESEARCH.md`.
 
 - **콘텐츠 소스**: `sources.yaml` 의 `eip-original` (`kind: original`, `reuse: verbatim`, `license: CC-BY-4.0`) 하나다. 국가기술자격 시험문제는 한국산업인력공단 저작물이고 공공누리 대상이 아니다. **기출 원문, 기억 복원 문제, 외부 사이트 문항·해설은 넣지 않는다.** 프롬프트에 외부 문항을 넣고 "변형"하는 것도 금지한다. 카드는 출제기준 세세항목과 표준 지식으로 새로 쓴다. `kind: original` 의 `attribution` 은 "실제 기출 아님" 을 포함해야 한다(스키마). 그러면 출처 배지(§5)에 그대로 나온다.
-- **토픽**: `eip-written`(시험) → 과목 4개(과락 단위) → 주요항목 20개. 카드의 `topicId` 는 주요항목이다. 트리의 정본은 `pipeline/manifests/eip-w-2027.json` 이다. 항목 **명칭만** 담았고, 공단 원문(HWP)과 대조하기 전이다(`verifiedAgainstOriginal: false`, 주인 확인 필요).
+- **토픽**: `eip-written`(시험) → 과목 4개(과락 단위) → 주요항목 20개. 카드의 `topicId` 는 주요항목이다. 트리의 정본은 `pipeline/manifests/exams/eip-w-2027.json` 이다. 항목 **명칭만** 담았고, 공단 원문(HWP)과 대조하기 전이다(`verifiedAgainstOriginal: false`, 주인 확인 필요).
+- **시험 구조(examSpec)**: 시험 트랙마다 `pipeline/manifests/exams/<examStandard>.json` 의 `examSpec` 이 정본이다(주인 결정 2026-12-02, AG 추천): 트랙 roleId, 루트 토픽, 과목 수, 과목당 문항 수, 시간, 과락 비율, 합격 평균 비율, 보기 수. 스키마 `$defs/examSpec` 이 형식을 정하고, 검사기·서버 로더·웹(대시보드·모의고사)이 여기서 읽는다. 새 시험(예: 금융 자격)은 manifest 하나와 `$defs/examTrack` 값 하나로 추가한다. 서버·웹 이미지는 `pipeline/manifests/exams/` 를 함께 싣는다.
 - **카드 규칙** (스키마 + `ingest check`, 서버 로더도 같은 결과를 낸다):
-  - `roles: [eip]` 만 쓴다(면접 직무와 섞지 않는다). `roles` 에 eip 가 있는 것과 토픽이 `eip-written` 아래인 것은 함께 간다.
-  - `type` 은 `concept` 또는 `mcq` 다. mcq 는 보기 정확히 4개와 `answerIndex` 를 가진다.
+  - 트랙 roleId(`examTrack`) 하나만 쓴다(면접 직무와 섞지 않는다). `roles` 에 트랙이 있는 것과 토픽이 그 트랙 `examSpec.rootTopic` 아래인 것은 함께 간다.
+  - `type` 은 `concept` 또는 `mcq` 다. mcq 는 보기 정확히 `examSpec.choiceCount`(eip 는 4)개와 `answerIndex` 를 가진다.
   - `examStandards`(예: `[eip-w-2027]`)와 `syllabusRefs`(세세항목 번호 `과목.주요항목.세부항목.세세항목`, 예: `2.2.2.4`)는 필수다. 번호는 manifest 에 있어야 한다. 번호가 카드 토픽과 다른 주요항목이면 경고한다. eip 가 아닌 카드는 두 필드를 쓰지 않는다.
-  - `reviewTarget.cardId`(다른 `concept` 카드)는 필수다. 오답 뒤에 그 개념 카드로 보낸다.
+  - mcq 는 `reviewTarget.cardId`(다른 `concept` 카드)가 필수다. 오답 뒤에 그 개념 카드로 보낸다. 시험 트랙 concept 카드는 `reviewTarget` 을 생략할 수 있다(주인 결정 2026-12-02, AG 추천).
   - `followUps`(꼬리질문)는 쓰지 않는다. 4지선다 재인 시험이라 같은 세세항목의 mcq 여러 개가 그 역할을 한다.
 - **mcq 해설**: 모든 mcq 는 `## 해설`(보기별 정오 이유)이 필수다. 해설과 `answerIndex` 는 **답 제출 전 응답에 싣지 않는다.** 채점 응답(`POST /api/attempts`, mcq 는 결정적 채점)으로만 준다.
 - **출제기준 필터**: 카드 목록과 복습 큐는 `examStandards` 로 거른다. `examStandards` 가 없는 면접 카드는 필터와 관계없이 통과한다. 구기준 전용 카드는 만들지 않는다. 2026 이하 기준에서 신기준으로의 매핑은 `docs/EIP_RESEARCH.md` §2.3 에 있다.

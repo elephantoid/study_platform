@@ -721,7 +721,6 @@
         "type",
         "difficulty",
         "roles",
-        "reviewTarget",
         "status",
         "generation"
       ],
@@ -824,7 +823,7 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "출제기준 세세항목 번호 과목.주요항목.세부항목.세세항목. pipeline/manifests/<examStandard>.json 에 있어야 한다 (ingest check)"
+          "description": "출제기준 세세항목 번호 과목.주요항목.세부항목.세세항목. pipeline/manifests/exams/<examStandard>.json 에 있어야 한다 (ingest check)"
         }
       },
       "allOf": [
@@ -861,7 +860,7 @@
           }
         },
         {
-          "description": "시험 트랙(eip) 카드: 출제기준 태그 필수, 다른 직무와 섞지 않는다, 꼬리질문 없음, mcq 는 4지선다, 오답 이동은 개념 카드 (docs/EIP_RESEARCH.md §4)",
+          "description": "시험 트랙 카드(roles 에 examTrack): 출제기준 태그 필수, 다른 직무와 섞지 않는다, concept·mcq 만, 꼬리질문 없음, mcq 는 오답 시 볼 개념 카드(reviewTarget.cardId) 필수. 보기 수·루트 토픽·세세항목 번호는 manifest examSpec 으로 검사한다(ingest check, 서버 로더)",
           "if": {
             "required": [
               "roles"
@@ -869,7 +868,7 @@
             "properties": {
               "roles": {
                 "contains": {
-                  "const": "eip"
+                  "$ref": "#/$defs/examTrack"
                 }
               }
             }
@@ -888,21 +887,28 @@
                   "concept",
                   "mcq"
                 ]
-              },
-              "choices": {
-                "minItems": 4,
-                "maxItems": 4
-              },
-              "reviewTarget": {
-                "required": [
-                  "cardId"
-                ]
               }
             },
             "not": {
               "required": [
                 "followUps"
               ]
+            },
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "mcq"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reviewTarget": {
+                  "required": [
+                    "cardId"
+                  ]
+                }
+              }
             }
           },
           "else": {
@@ -920,6 +926,32 @@
                 }
               ]
             }
+          }
+        },
+        {
+          "description": "reviewTarget 은 시험 트랙 concept 카드를 뺀 모든 카드에 필수다(시험 트랙 concept 는 오답 이동 대상이 없다)",
+          "if": {
+            "not": {
+              "required": [
+                "roles",
+                "type"
+              ],
+              "properties": {
+                "roles": {
+                  "contains": {
+                    "$ref": "#/$defs/examTrack"
+                  }
+                },
+                "type": {
+                  "const": "concept"
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reviewTarget"
+            ]
           }
         }
       ]
@@ -1363,6 +1395,66 @@
         "eip-w-2027"
       ],
       "description": "카드가 유효한 출제기준. eip-w-2027 = 정보처리기사 필기 2027.1.1~2029.12.31. 새 기준은 계약 변경 PR 로 추가한다"
+    },
+    "examTrack": {
+      "enum": [
+        "eip"
+      ],
+      "description": "시험 트랙인 roleId. 트랙마다 pipeline/manifests/exams/<examStandard>.json 의 examSpec 이 구조(과목·문항 수·시간·과락·보기 수·루트 토픽)를 정한다"
+    },
+    "examSpec": {
+      "type": "object",
+      "description": "시험 구조 메타의 정본 (주인 결정 2026-12-02, AG 추천). UI·서버·검사기가 여기서 읽는다",
+      "required": [
+        "track",
+        "rootTopic",
+        "name",
+        "subjects",
+        "questionsPerSubject",
+        "minutes",
+        "subjectPassRatio",
+        "averagePassRatio",
+        "choiceCount"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/examTrack"
+        },
+        "rootTopic": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "questionsPerSubject": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "minutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "subjectPassRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "averagePassRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "choiceCount": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        }
+      }
     }
   }
 }

@@ -25,7 +25,7 @@ pub const MAX_LIMIT: usize = 200;
 /// The only message for a query string that does not parse. Lists what is accepted instead
 /// of echoing what was sent.
 const QUERY_HELP: &str = "invalid query. Allowed: type=concept|quiz|open|mcq, topic=<id>, \
-source=<id>, difficulty=basic|intermediate|advanced, role=mle|rs|agent|ds, \
+source=<id>, difficulty=basic|intermediate|advanced, role=mle|rs|agent|ds|eip, \
 status=draft|reviewed|published, limit=1-200, offset>=0";
 
 /// Shared by every route. Content handlers take `State<Arc<Store>>` (via [`FromRef`]).
