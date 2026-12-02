@@ -15,6 +15,7 @@ import type {
   LectureSummary,
   LectureSyllabus,
   LectureView,
+  ReadingParagraph,
   RoleId,
   SegmentRef,
   SlideStudyUnit,
@@ -270,6 +271,7 @@ export function getLecture(id: string): LectureView | null {
           ...(s.summaryKo ? { summaryKo: str(s.summaryKo) } : {}),
           ...(s.slideRange ? { slideRange: str(s.slideRange) } : {}),
           ...(Array.isArray(s.slideUnits) ? { slideUnits: s.slideUnits as SlideStudyUnit[] } : {}),
+          ...(Array.isArray(s.readingParagraphs) ? { readingParagraphs: s.readingParagraphs as ReadingParagraph[] } : {}),
         }
       : {}),
   }));

@@ -28,10 +28,8 @@ def estimate(pk: dict, only: set[str] | None, drafter: draft.Drafter = draft.DEF
              root: Path | None = None) -> dict:
     """Before any call. Cached chapters: exact judge batches still needed. Uncached: upper bound (sentence cap)."""
     todo = {s["id"] for s in draft.plan(pk, drafter, only, root)}
-    judge_calls = 0
-    for s in draft.segments_of(pk, only):
-        if s["id"] in todo:
-            judge_calls += 2 * math.ceil((draft.SUMMARY_SENTENCES + draft.note_cap(s)) / judge.MAX_BATCH)
+    cap = sum(draft.SUMMARY_SENTENCES + draft.note_cap(s) for s in draft.segments_of(pk, only) if s["id"] in todo)
+    judge_calls = 2 * math.ceil(cap / judge.MAX_BATCH)
     done = {s["id"] for s in draft.segments_of(pk, only)} - todo
     if done:
         led, _ = draft.run(pk, None, 0, drafter, only=done, root=root)  # cache only, no calls

@@ -149,6 +149,9 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
                 for s in f.get("segments") or []:
                     if not 0 <= s["startSec"] < s["endSec"] <= dur:
                         errors.append(f"{rel}: segment {s['id']} outside 0..{dur}s")
+                if (f.get("generation") or {}).get("by") == "pipeline":
+                    from .lecture.render import verify as verify_render  # pipeline-owned generated fields (decision 6)
+                    errors += [f"{rel}: {m}" for m in verify_render(f)]
                 e, w = slide_provenance(f)
                 errors += [f"{rel}: {m}" for m in e]
                 warnings += [f"{rel}: {m}" for m in w]

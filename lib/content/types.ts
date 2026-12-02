@@ -108,6 +108,9 @@ export type SlideStudyUnit = {
   generatedBy: "antigravity" | "notebooklm" | "human";
 };
 
+export type ReadingSentence = { textKo: string; fromSec: number; toSec: number };
+export type ReadingParagraph = { sentences: ReadingSentence[] };
+
 export type LectureSyllabus = {
   lectureNo: number;
   date: string;
@@ -128,6 +131,8 @@ export type LectureSegmentView = {
   summaryKo?: string; // 생성 콘텐츠: draft 면 서버가 뺀다
   slideRange?: string; // 생성 콘텐츠
   slideUnits?: SlideStudyUnit[]; // 생성 콘텐츠
+  /** 생성 콘텐츠(파이프라인): 교재식 읽기 본문. 문장마다 근거 자막 구간(초) */
+  readingParagraphs?: ReadingParagraph[];
   questions: { id: string; type: CardType }[]; // content/questions 의 reviewTarget.segmentId 에서 역으로 만든다
 };
 

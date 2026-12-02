@@ -17,9 +17,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ko">
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased overflow-x-hidden">
+      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased overflow-x-clip">
         <DemoSessionProvider>
-          <div className="flex min-h-screen flex-col overflow-x-hidden">
+          {/* overflow-x-clip: 가로 넘침은 막되 스크롤 컨테이너를 만들지 않아 position: sticky 가 동작한다 (강의 읽기 화면) */}
+          <div className="flex min-h-screen flex-col overflow-x-clip">
             <AppHeader />
             <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
               {children}

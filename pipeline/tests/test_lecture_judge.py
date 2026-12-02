@@ -101,11 +101,11 @@ def test_retry_recovers_flaky_call(pk, fake_ai, monkeypatch):
 
 def test_budget_is_checked_before_any_call(pk, fake_ai):
     src = checked(pk, claim("에이전트 구성 요소는 다섯 가지다."), claim("Attention 을 다룬다.", seg=S2, cites=(("c0013", "c0013"),), n=2))
-    assert len(judge.plan(src, pk)) == 4  # 2 segments x 2 judges
+    assert len(judge.plan(src, pk)) == 2  # one batch per judge: a batch may span segments
     with pytest.raises(judge.BudgetError):
-        judge.run(src, pk, judge.AiRunner(), max_calls=3)
+        judge.run(src, pk, judge.AiRunner(), max_calls=1)
     assert fake_ai() == []
-    out, _ = judge.run(src, pk, judge.AiRunner(), max_calls=2, segments={S1})  # narrowing fits the budget
+    out, _ = judge.run(src, pk, judge.AiRunner(), max_calls=2, segments={S1})  # narrowing to one segment
     assert [c["status"] for c in out["claims"]] == ["kept", "pending"]
 
 

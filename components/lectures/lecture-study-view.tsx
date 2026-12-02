@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LectureReadingView } from "@/components/lectures/lecture-reading-view";
 
 const YT_ORIGIN = "https://www.youtube.com";
 
@@ -79,6 +80,36 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
       ...(syllabus?.slidesUrl ? [`- 공식 Slides PDF: ${syllabus.slidesUrl}${syllabus.slidesTitle ? ` (${syllabus.slidesTitle})` : ""}`] : []),
       ...(syllabus?.readingLinks ?? []).map((r, i) => `${i + 2}. ${r.title}: ${r.url}`),
     ].join("\n");
+
+  const videoCard = (
+    <Card className="overflow-hidden">
+      <div className="relative aspect-video w-full bg-slate-950">
+        <iframe
+          ref={iframeRef}
+          data-testid="youtube-embed-iframe"
+          data-current-sec={currentSec}
+          src={embedUrl}
+          title={lecture.title}
+          className="h-full w-full border-0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+        />
+      </div>
+      <CardContent className="space-y-3 p-4">
+        <Badge variant="info" data-testid="current-timestamp-badge">
+          현재 이동 위치: {formatTimestamp(currentSec)} ({currentSec}초)
+        </Badge>
+        <AttributionBadge attribution={lecture.attribution} />
+      </CardContent>
+    </Card>
+  );
+
+  // 파이프라인 강의는 카드가 아니라 교재식 읽기 본문이다 (10–15분 분량, 문장마다 근거 시각).
+  const reading = shown && segments.some((sg) => (sg.readingParagraphs?.length ?? 0) > 0);
+  const jumpTo = (sec: number) => {
+    setCurrentSec(sec);
+    setActiveSegmentId(segmentAt(segments, sec)?.id);
+  };
 
   return (
     <div className="space-y-6">
@@ -230,28 +261,12 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
         </section>
       )}
 
+      {reading ? (
+        <LectureReadingView segments={segments} videoCard={videoCard} onSeek={jumpTo} onJumpSegment={jumpToSegment} />
+      ) : (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
-          <Card className="overflow-hidden">
-            <div className="relative aspect-video w-full bg-slate-950">
-              <iframe
-                ref={iframeRef}
-                data-testid="youtube-embed-iframe"
-                data-current-sec={currentSec}
-                src={embedUrl}
-                title={lecture.title}
-                className="h-full w-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            </div>
-            <CardContent className="space-y-3 p-4">
-              <Badge variant="info" data-testid="current-timestamp-badge">
-                현재 이동 위치: {formatTimestamp(currentSec)} ({currentSec}초)
-              </Badge>
-              <AttributionBadge attribution={lecture.attribution} />
-            </CardContent>
-          </Card>
+          {videoCard}
 
           {shown && syllabus && (
             <Card data-testid="syllabus-metadata-card">
@@ -333,6 +348,7 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
           </Card>
         </div>
       </div>
+      )}
     </div>
   );
 }
