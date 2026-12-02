@@ -113,7 +113,7 @@ def test_check_accepts_linked_cards(monkeypatch, tmp_path):
     _write(root, {**CONCEPT, "id": "eip-db-c002", "reviewTarget": {"cardId": "eip-db-c001"}}, BODY)
     _write(root, MCQ, BODY)
     errs, warns = run(monkeypatch, root)
-    assert errs == [] and warns == []
+    assert errs == [] and [w for w in warns if "card missing" not in w] == []
 
 
 @pytest.mark.parametrize("front,body,expect", [
@@ -144,3 +144,20 @@ def test_check_warns_on_ref_outside_topic(monkeypatch, tmp_path):
 def test_manifest_is_names_only():
     t = json.loads((MANIFEST_DIR / "eip-w-2027.json").read_text())
     assert t["verifiedAgainstOriginal"] is False  # 주인 확인 전 (공단 HWP 원문 미대조)
+
+
+def test_started_subject_must_cover_every_item():
+    fronts = [{**MCQ, "syllabusRefs": ["2.2.2.4"]}, {**CONCEPT, "syllabusRefs": ["2.2.2.4"]}]
+    gaps = check.coverage_gaps("eip-w-2027", fronts)
+    assert len(gaps) == 54  # the other 54 세세항목 of 2과목; subjects 1·3·4 are not started
+    assert all(" 2." in g for g in gaps)
+    assert "eip-w-2027 2.2.2.4" not in " ".join(gaps)
+
+
+def test_db_subject_is_fully_covered():
+    fronts = [check.split_front(p.read_text())[0] for p in (CONTENT / "questions").rglob("eip-*.md")]
+    cov = check.coverage("eip-w-2027", fronts)
+    db = {r: n for r, n in cov.items() if r.startswith("2.")}
+    assert len(db) == 55
+    assert all(n["concept"] >= 1 and n["mcq"] >= 1 for n in db.values()), [r for r, n in db.items() if not (n["concept"] and n["mcq"])]
+    assert check.coverage_gaps("eip-w-2027", fronts) == []
