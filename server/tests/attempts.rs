@@ -1,0 +1,303 @@
+//! `POST /api/attempts` (mcq, deterministic) and the rule that an mcq's answer and
+//! explanation never leave the server before an answer is submitted (CONTRACT §3.2).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use study_server::content::{self, Store};
+use tower::ServiceExt;
+
+const SECRET: &str = "보기별-해설-비밀문장";
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_owned()
+}
+
+fn eip(id: &str, card_type: &str, target: &str, extra: &str, body: &str) -> String {
+    format!(
+        "---
+id: {id}
+topicId: eip-w-db-sql-use
+sourceId: eip-original
+type: {card_type}
+difficulty: basic
+roles: [eip]
+examStandards: [eip-w-2027]
+syllabusRefs: ['2.2.2.4']
+reviewTarget: {{ cardId: {target} }}
+status: draft
+generation: {{ by: claude-code, model: test, at: 2026-12-02 }}
+{extra}---
+
+{body}"
+    )
+}
+
+/// Real schema/sources/topics plus one interview concept card, two eip concept cards and
+/// one eip mcq whose correct answer is index 2.
+fn store() -> Store {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("attempts-{}-{nanos}", std::process::id()));
+    fs::create_dir_all(dir.join("questions/x")).unwrap();
+    fs::create_dir_all(dir.join("notes")).unwrap();
+    for f in ["schema.json", "sources.yaml", "topics.yaml"] {
+        fs::copy(repo().join("content").join(f), dir.join(f)).unwrap();
+    }
+    let qa = "## 문제\n\nQ?\n\n## 해설\n\nA.\n";
+    let mcq_body = format!("## 문제\n\n조인은?\n\n## 해설\n\n{SECRET}\n");
+    let files = [
+        ("e1", eip("e1", "concept", "e2", "", qa)),
+        ("e2", eip("e2", "concept", "e1", "", qa)),
+        (
+            "q1",
+            eip(
+                "q1",
+                "mcq",
+                "e1",
+                "choices: [가, 나, 다, 라]\nanswerIndex: 2\n",
+                &mcq_body,
+            ),
+        ),
+    ];
+    for (id, text) in files {
+        fs::write(dir.join(format!("questions/x/{id}.md")), text).unwrap();
+    }
+    content::load(&dir, &repo().join("pipeline/manifests/videos.json")).unwrap()
+}
+
+fn real_store() -> Store {
+    let r = repo();
+    content::load(
+        &r.join("content"),
+        &r.join("pipeline/manifests/videos.json"),
+    )
+    .unwrap()
+}
+
+fn router(store: Store) -> axum::Router {
+    let review = study_server::review::Review::new(
+        study_server::review::Db::open_in_memory().unwrap(),
+        20,
+        chrono::FixedOffset::east_opt(9 * 3600).unwrap(),
+        None,
+        Arc::new(chrono::Utc::now),
+    );
+    study_server::api::router(Arc::new(store), Arc::new(review))
+}
+
+async fn send(store: Store, req: Request<Body>) -> (StatusCode, String) {
+    let res = router(store).oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+async fn get(store: Store, uri: &str) -> (StatusCode, String) {
+    send(store, Request::get(uri).body(Body::empty()).unwrap()).await
+}
+
+async fn attempt(store: Store, body: &str) -> (StatusCode, Value) {
+    let req = Request::post("/api/attempts")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap();
+    let (s, text) = send(store, req).await;
+    (s, serde_json::from_str(&text).unwrap())
+}
+
+#[tokio::test]
+async fn mcq_answer_and_explanation_are_not_sent_before_an_attempt() {
+    for uri in [
+        "/api/cards/q1",
+        "/api/cards",
+        "/api/cards?type=mcq",
+        "/api/cards?role=eip&standard=eip-w-2027",
+        "/api/review/queue?limit=200",
+        "/api/review/q1",
+    ] {
+        let (s, text) = get(store(), uri).await;
+        assert_eq!(s, StatusCode::OK, "{uri}: {text}");
+        assert!(
+            !text.contains("answerIndex"),
+            "{uri} leaks answerIndex: {text}"
+        );
+        assert!(!text.contains("correctIndex"), "{uri}: {text}");
+        assert!(
+            !text.contains(SECRET),
+            "{uri} leaks the explanation: {text}"
+        );
+        assert!(!text.contains("explanationMd\":\"보기"), "{uri}: {text}");
+    }
+    // The card itself still carries the choices.
+    let (_, text) = get(store(), "/api/cards/q1").await;
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["choices"], json!(["가", "나", "다", "라"]));
+    assert!(v.get("explanationMd").is_none());
+}
+
+#[tokio::test]
+async fn correct_answer_passes_with_explanation() {
+    let (s, v) = attempt(store(), r#"{"questionId":"q1","answer":2}"#).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["correct"], true);
+    assert_eq!(v["verdict"], "pass");
+    assert_eq!(v["score"], 1);
+    assert_eq!(v["maxScore"], 1);
+    assert_eq!(v["chosenIndex"], 2);
+    assert_eq!(v["correctIndex"], 2);
+    assert_eq!(v["suggestedRating"], 3);
+    assert_eq!(v["explanationMd"], SECRET);
+    assert_eq!(v["criteria"], json!([]));
+}
+
+#[tokio::test]
+async fn wrong_answer_fails_and_suggests_again() {
+    let (s, v) = attempt(store(), r#"{"questionId":"q1","answer":0}"#).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["correct"], false);
+    assert_eq!(v["verdict"], "fail");
+    assert_eq!(v["score"], 0);
+    assert_eq!(v["correctIndex"], 2);
+    assert_eq!(v["suggestedRating"], 1);
+    assert_eq!(v["feedbackKo"], "오답입니다. 정답은 3번입니다.");
+}
+
+#[tokio::test]
+async fn bad_attempts_are_rejected_without_revealing_the_answer() {
+    for (body, code) in [
+        (r#"{"questionId":"q1","answer":4}"#, "INVALID_BODY"),
+        (r#"{"questionId":"q1","answer":-1}"#, "INVALID_BODY"),
+        (r#"{"questionId":"q1","answer":"2"}"#, "INVALID_BODY"),
+        (r#"{"questionId":"q1","answer":1.5}"#, "INVALID_BODY"),
+        (r#"{"questionId":"q1"}"#, "INVALID_BODY"),
+        (r#"{"questionId":"q1","answer":2,"x":1}"#, "INVALID_BODY"),
+        (r#"{"questionId":"e1","answer":0}"#, "INVALID_BODY"),
+        (r#"{"questionId":"nope","answer":0}"#, "CARD_NOT_FOUND"),
+        (r#"{"questionId":"../x","answer":0}"#, "INVALID_ID"),
+    ] {
+        let (s, v) = attempt(store(), body).await;
+        assert_eq!(v["error"]["code"], code, "{body}: {v}");
+        assert!(s.is_client_error(), "{body}");
+        let text = v.to_string();
+        assert!(
+            !text.contains(SECRET) && !text.contains("correctIndex"),
+            "{body}: {text}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn attempt_needs_a_json_body() {
+    let req = Request::post("/api/attempts")
+        .body(Body::from(r#"{"questionId":"q1","answer":2}"#))
+        .unwrap();
+    let (s, text) = send(store(), req).await;
+    assert_eq!(s, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{text}");
+}
+
+#[tokio::test]
+async fn open_cards_wait_for_the_model_grader() {
+    let store = real_store();
+    let open = store
+        .cards()
+        .iter()
+        .find(|c| c.card_type == study_server::content::model::CardType::Open)
+        .unwrap()
+        .id
+        .clone();
+    let (s, v) = attempt(
+        store,
+        &json!({ "questionId": open, "answer": "답" }).to_string(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE, "{v}");
+    assert_eq!(v["error"]["code"], "GRADER_UNAVAILABLE");
+}
+
+#[tokio::test]
+async fn standard_filter_keeps_untagged_cards_and_rejects_unknown_standards() {
+    let all = real_store().cards().len();
+    let (_, text) = get(real_store(), "/api/cards?standard=eip-w-2027&limit=1").await;
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        v["total"], all,
+        "interview cards have no tag and always pass"
+    );
+
+    let (_, text) = get(store(), "/api/cards?standard=eip-w-2027").await;
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["total"], 3);
+
+    for uri in [
+        "/api/cards?standard=eip-w-2026",
+        "/api/review/queue?standard=nope",
+    ] {
+        let (s, text) = get(store(), uri).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{uri}: {text}");
+        assert!(text.contains("INVALID_QUERY"), "{text}");
+    }
+}
+
+#[test]
+fn exam_standards_match_the_schema() {
+    let schema: Value =
+        serde_json::from_str(&fs::read_to_string(repo().join("content/schema.json")).unwrap())
+            .unwrap();
+    let want: Vec<&str> = schema["$defs"]["examStandard"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        study_server::content::model::EXAM_STANDARDS,
+        want.as_slice()
+    );
+}
+
+#[tokio::test]
+async fn attempts_use_the_api_token_when_one_is_set() {
+    let token = study_server::config::Config::from_lookup(|k| {
+        (k == "STUDY_API_TOKEN").then(|| "t0ken-for-tests-0123456789".to_owned())
+    })
+    .unwrap()
+    .api_token;
+    assert!(token.is_some());
+    let review = study_server::review::Review::new(
+        study_server::review::Db::open_in_memory().unwrap(),
+        20,
+        chrono::FixedOffset::east_opt(9 * 3600).unwrap(),
+        token,
+        Arc::new(chrono::Utc::now),
+    );
+    let app = study_server::api::router(Arc::new(store()), Arc::new(review));
+    let body = r#"{"questionId":"q1","answer":2}"#;
+    let req = |auth: Option<&str>| {
+        let mut b = Request::post("/api/attempts").header(header::CONTENT_TYPE, "application/json");
+        if let Some(a) = auth {
+            b = b.header(header::AUTHORIZATION, a);
+        }
+        b.body(Body::from(body)).unwrap()
+    };
+    let res = app.clone().oneshot(req(None)).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(!String::from_utf8_lossy(&bytes).contains(SECRET));
+    let res = app
+        .oneshot(req(Some("Bearer t0ken-for-tests-0123456789")))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+}

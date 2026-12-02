@@ -6,7 +6,7 @@ use axum::extract::rejection::QueryRejection;
 use axum::extract::{DefaultBodyLimit, FromRef, Path, Query, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -14,7 +14,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::content::Store;
 use crate::content::model::{
-    Attribution, Card, CardType, Difficulty, FollowUp, ReviewTarget, RoleId, Status,
+    Attribution, Card, CardType, Difficulty, EXAM_STANDARDS, FollowUp, ReviewTarget, RoleId, Status,
 };
 use crate::error::ApiError;
 use crate::review::{Review, http as review_http};
@@ -25,8 +25,8 @@ pub const MAX_LIMIT: usize = 200;
 /// The only message for a query string that does not parse. Lists what is accepted instead
 /// of echoing what was sent.
 const QUERY_HELP: &str = "invalid query. Allowed: type=concept|quiz|open|mcq, topic=<id>, \
-source=<id>, difficulty=basic|intermediate|advanced, role=mle|rs|agent|ds, \
-status=draft|reviewed|published, limit=1-200, offset>=0";
+source=<id>, difficulty=basic|intermediate|advanced, role=mle|rs|agent|ds|eip, \
+status=draft|reviewed|published, standard=eip-w-2027, limit=1-200, offset>=0";
 
 /// Shared by every route. Content handlers take `State<Arc<Store>>` (via [`FromRef`]).
 #[derive(Clone)]
@@ -47,6 +47,7 @@ pub fn router(store: Arc<Store>, review: Arc<Review>) -> Router {
         .route("/api/topics", get(topics))
         .route("/api/cards", get(list_cards))
         .route("/api/cards/{id}", get(get_card))
+        .route("/api/attempts", post(crate::attempts::attempt))
         // Static segments win over `{id}` (no card can be named `queue`/`stats` and be
         // reached here; docs/API.md §4).
         .route("/api/review/queue", get(review_http::queue))
@@ -125,6 +126,7 @@ struct CardQuery {
     difficulty: Option<Difficulty>,
     role: Option<RoleId>,
     status: Option<Status>,
+    standard: Option<String>,
     limit: Option<usize>,
     offset: Option<usize>,
 }
@@ -180,6 +182,25 @@ pub(crate) fn is_valid_id(s: &str) -> bool {
         })
 }
 
+/// `standard=<examStandard>`: one of `$defs/examStandard`.
+pub(crate) fn checked_standard(value: Option<&str>) -> Result<Option<&str>, ApiError> {
+    match value {
+        Some(v) if !EXAM_STANDARDS.contains(&v) => Err(ApiError::InvalidQuery(format!(
+            "standard must be one of: {}",
+            EXAM_STANDARDS.join(", ")
+        ))),
+        v => Ok(v),
+    }
+}
+
+/// A card passes a standard filter when it is tagged with it or carries no tag at all
+/// (interview cards are not tied to an exam syllabus). CONTRACT §3.2.
+pub(crate) fn in_standard(card: &Card, standard: Option<&str>) -> bool {
+    standard.is_none_or(|s| {
+        card.exam_standards.is_empty() || card.exam_standards.iter().any(|x| x == s)
+    })
+}
+
 pub(crate) fn checked_id<'a>(
     name: &str,
     value: Option<&'a str>,
@@ -203,6 +224,7 @@ async fn list_cards(
     let Query(q) = query.map_err(|_| ApiError::InvalidQuery(QUERY_HELP.into()))?;
     let topic = checked_id("topic", q.topic.as_deref(), |v| store.has_topic(v))?;
     let source = checked_id("source", q.source.as_deref(), |v| store.has_source(v))?;
+    let standard = checked_standard(q.standard.as_deref())?;
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
         return Err(ApiError::InvalidQuery(format!(
@@ -220,6 +242,7 @@ async fn list_cards(
         .filter(|c| q.difficulty.is_none_or(|d| c.difficulty == d))
         .filter(|c| q.role.is_none_or(|r| c.roles.contains(&r)))
         .filter(|c| q.status.is_none_or(|s| c.status == s))
+        .filter(|c| in_standard(c, standard))
         .collect();
     let page = CardPage {
         total: matching.len(),
@@ -237,6 +260,7 @@ async fn list_cards(
 
 /// CONTRACT §4 `QuestionView` plus fields the contract leaves to the server:
 /// `sourceId`, `roles`, `status`, `explanationMd` (concept), `modelAnswerKo` (open).
+/// An mcq's `answerIndex` and `## 해설` are never here: only `POST /api/attempts` returns them.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CardView<'a> {
