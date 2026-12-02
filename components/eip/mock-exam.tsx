@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { gradeMock, type MockGradeItem } from "@/app/eip/mock/actions";
-import { EIP_EXAM, subjectPassCount } from "@/lib/eip/exam";
+import type { ExamSpec } from "@/lib/content/types";
+import { subjectPassCount } from "@/lib/eip/exam";
 import { formatRemaining, scoreMock, type MockSubject, type MockVerdict } from "@/lib/eip/mock";
 import { recordMcqResult } from "@/lib/eip/progress";
 import { Markdown } from "@/components/common/markdown";
@@ -14,7 +15,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export type MockQuestion = { id: string; subjectId: string; promptMd: string; choices: string[]; conceptId?: string };
 
 const MARK = ["①", "②", "③", "④", "⑤", "⑥"];
-const LIMIT_MS = EIP_EXAM.minutes * 60 * 1000;
 
 type Phase = "ready" | "running" | "grading" | "done";
 
@@ -23,7 +23,8 @@ type Phase = "ready" | "running" | "grading" | "done";
  * 제출하면 서버 액션이 한꺼번에 채점하고, 과목별 점수·과락·합격 여부와 문항별 정답·해설을 보인다.
  * 결과는 이 브라우저의 풀이 기록(대시보드 정답률)에도 남긴다.
  */
-export function MockExam({ seed, subjects, questions }: { seed: number; subjects: MockSubject[]; questions: MockQuestion[] }) {
+export function MockExam({ seed, spec, subjects, questions }: { seed: number; spec: ExamSpec; subjects: MockSubject[]; questions: MockQuestion[] }) {
+  const LIMIT_MS = spec.minutes * 60 * 1000;
   const [phase, setPhase] = React.useState<Phase>("ready");
   const [answers, setAnswers] = React.useState<Record<string, number>>({});
   const [deadline, setDeadline] = React.useState<number | null>(null);
@@ -37,7 +38,7 @@ export function MockExam({ seed, subjects, questions }: { seed: number; subjects
   const numbered = React.useMemo(() => subjects.flatMap((s) => s.questionIds.map((id) => byId.get(id)!).filter(Boolean)), [subjects, byId]);
   const answered = Object.keys(answers).length;
   const remaining = deadline === null ? LIMIT_MS : deadline - now;
-  const official = subjects.length === EIP_EXAM.subjects && subjects.every((s) => s.questionIds.length === EIP_EXAM.questionsPerSubject);
+  const official = subjects.length === spec.subjects && subjects.every((s) => s.questionIds.length === spec.questionsPerSubject);
 
   const submit = React.useCallback(async () => {
     if (submitted.current) return;
@@ -51,7 +52,7 @@ export function MockExam({ seed, subjects, questions }: { seed: number; subjects
       const items = new Map(res.items.map((i) => [i.id, i]));
       const correct = new Set(res.items.filter((i) => i.result?.correct).map((i) => i.id));
       for (const i of res.items) if (i.choice !== null && i.result) recordMcqResult(i.id, i.result.correct);
-      setGraded({ items, verdict: scoreMock(subjects, correct) });
+      setGraded({ items, verdict: scoreMock(spec, subjects, correct) });
       setPhase("done");
       window.scrollTo({ top: 0 });
     } catch (e) {
@@ -59,7 +60,7 @@ export function MockExam({ seed, subjects, questions }: { seed: number; subjects
       setPhase("running");
       setError(e instanceof Error ? e.message : "채점하지 못했습니다.");
     }
-  }, [answers, numbered, subjects]);
+  }, [answers, numbered, subjects, spec]);
 
   const submitRef = React.useRef(submit);
   React.useEffect(() => {
@@ -94,15 +95,15 @@ export function MockExam({ seed, subjects, questions }: { seed: number; subjects
   return (
     <div className="space-y-6" data-testid="mock-exam" data-phase={phase}>
       <section className="space-y-2">
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">정보처리기사 필기 모의고사</h1>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{spec.name} 모의고사</h1>
         <p className="text-xs text-slate-600 sm:text-sm">
-          과목마다 4지선다 {EIP_EXAM.questionsPerSubject}문항, 제한 시간 {EIP_EXAM.minutes}분. 과목별 {subjectPassCount}문항(40점) 미만이면 과락, 평균 60점 이상이면
-          합격입니다. 시험지 번호 #{seed}
+          과목마다 {spec.choiceCount}지선다 {spec.questionsPerSubject}문항, 제한 시간 {spec.minutes}분. 과목별 {subjectPassCount(spec)}문항(
+          {Math.round(spec.subjectPassRatio * 100)}점) 미만이면 과락, 평균 {Math.round(spec.averagePassRatio * 100)}점 이상이면 합격입니다. 시험지 번호 #{seed}
         </p>
         {!official && (
           <p data-testid="mock-partial-notice" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-            지금은 준비된 문항이 있는 과목만 출제합니다({subjects.filter((s) => s.questionIds.length).length}과목, {numbered.length}문항). 실제 시험(4과목 ×
-            20문항)과 조건이 달라 참고용 판정입니다.
+            지금은 준비된 문항이 있는 과목만 출제합니다({subjects.filter((s) => s.questionIds.length).length}과목, {numbered.length}문항). 실제 시험({spec.subjects}과목 ×{" "}
+            {spec.questionsPerSubject}문항)과 조건이 달라 참고용 판정입니다.
           </p>
         )}
       </section>
@@ -155,7 +156,7 @@ export function MockExam({ seed, subjects, questions }: { seed: number; subjects
 
       {phase === "ready" ? (
         <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-          준비되면 「시험 시작」을 누르세요. 시작하면 문항이 보이고 {EIP_EXAM.minutes}분 타이머가 돌아갑니다. 시간이 끝나면 자동으로 제출됩니다.
+          준비되면 「시험 시작」을 누르세요. 시작하면 문항이 보이고 {spec.minutes}분 타이머가 돌아갑니다. 시간이 끝나면 자동으로 제출됩니다.
         </p>
       ) : (
         subjects

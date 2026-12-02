@@ -1,7 +1,7 @@
-import { EIP_EXAM } from "./exam";
+import type { ExamSpec } from "@/lib/content/types";
 
 /**
- * 모의고사 규칙(순수 함수). 출제기준 2027: 4과목 × 20문항, 과목 40점 미만 과락, 평균 60점 이상 합격.
+ * 모의고사 규칙(순수 함수). 시험 구조는 manifest examSpec 을 인자로 받는다(과목 수·문항 수·과락·합격 비율).
  * 화면(components/eip/mock-exam.tsx)과 단위 테스트(tests/unit/mock.test.ts)가 함께 쓴다.
  */
 
@@ -20,7 +20,7 @@ export function rng(seed: number): () => number {
 }
 
 /** 과목마다 최대 n 문항을 겹치지 않게 뽑는다(Fisher–Yates). 문항이 n 보다 적으면 있는 만큼만. */
-export function pickQuestions(pool: MockSubject[], seed: number, n: number = EIP_EXAM.questionsPerSubject): MockSubject[] {
+export function pickQuestions(pool: MockSubject[], seed: number, n: number): MockSubject[] {
   const next = rng(seed);
   return pool.map((s) => {
     const ids = [...s.questionIds].sort();
@@ -51,24 +51,23 @@ export type MockVerdict = {
   reason: string;
 };
 
-export function scoreMock(subjects: MockSubject[], correctIds: Set<string>): MockVerdict {
+export function scoreMock(spec: ExamSpec, subjects: MockSubject[], correctIds: Set<string>): MockVerdict {
   const rows: SubjectScore[] = subjects.map((s) => {
     const total = s.questionIds.length;
     const correct = s.questionIds.filter((id) => correctIds.has(id)).length;
     const score = total ? Math.round((correct / total) * 1000) / 10 : 0;
-    return { id: s.id, name: s.name, total, correct, score, failed: total > 0 && score < EIP_EXAM.subjectPassRatio * 100 };
+    return { id: s.id, name: s.name, total, correct, score, failed: total > 0 && score < spec.subjectPassRatio * 100 };
   });
   const taken = rows.filter((r) => r.total > 0);
   const average = taken.length ? Math.round((taken.reduce((a, r) => a + r.score, 0) / taken.length) * 10) / 10 : 0;
-  const official =
-    rows.length === EIP_EXAM.subjects && rows.every((r) => r.total === EIP_EXAM.questionsPerSubject);
+  const official = rows.length === spec.subjects && rows.every((r) => r.total === spec.questionsPerSubject);
   const failedSubjects = taken.filter((r) => r.failed);
-  const passed = taken.length > 0 && failedSubjects.length === 0 && average >= EIP_EXAM.averagePassRatio * 100;
+  const passed = taken.length > 0 && failedSubjects.length === 0 && average >= spec.averagePassRatio * 100;
   const reason = failedSubjects.length
-    ? `과락: ${failedSubjects.map((r) => r.name).join(", ")} (40점 미만)`
-    : average < EIP_EXAM.averagePassRatio * 100
-      ? `평균 ${average}점으로 60점에 못 미칩니다`
-      : `모든 과목 40점 이상, 평균 ${average}점`;
+    ? `과락: ${failedSubjects.map((r) => r.name).join(", ")} (${Math.round(spec.subjectPassRatio * 100)}점 미만)`
+    : average < spec.averagePassRatio * 100
+      ? `평균 ${average}점으로 ${Math.round(spec.averagePassRatio * 100)}점에 못 미칩니다`
+      : `모든 과목 ${Math.round(spec.subjectPassRatio * 100)}점 이상, 평균 ${average}점`;
   return { subjects: rows, average, official, passed, reason };
 }
 

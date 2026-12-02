@@ -2,11 +2,11 @@ import "server-only";
 
 import { contentApiUrl } from "./source";
 import { mcqKey } from "./load";
-import { gradeMcq, type McqGradeResult } from "./grade";
+import { gradeMcq, isMcqGradeResult } from "./grade";
 
 const TIMEOUT_MS = 5_000;
 
-export type GradeOutcome = { ok: true; result: McqGradeResult } | { ok: false; message: string };
+export type GradeOutcome = { ok: true; result: import("./grade").McqGradeResult } | { ok: false; message: string };
 
 /**
  * 4지선다 한 문항 채점. API 모드는 POST /api/attempts(토큰은 web 서버에만), 파일 모드는 content/ 정답 키로
@@ -32,7 +32,9 @@ export async function gradeOne(questionId: string, answer: number): Promise<Grad
     });
     if (res.status === 401) return { ok: false, message: "API 토큰이 맞지 않아 채점하지 못했습니다 (STUDY_API_TOKEN)." };
     if (!res.ok) return { ok: false, message: "채점하지 못했습니다. 잠시 후 다시 시도하세요." };
-    return { ok: true, result: (await res.json()) as McqGradeResult };
+    const r: unknown = await res.json();
+    if (!isMcqGradeResult(r) || r.questionId !== questionId) return { ok: false, message: "채점 응답 형식이 올바르지 않습니다." };
+    return { ok: true, result: r };
   } catch (e) {
     console.error(e);
     return { ok: false, message: "채점 서버에 연결하지 못했습니다." };

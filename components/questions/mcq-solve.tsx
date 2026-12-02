@@ -19,25 +19,29 @@ export function McqSolve({
   card,
   after,
   onGraded,
+  graded,
 }: {
   card: CardView;
   after?: (r: McqGradeResult) => React.ReactNode;
   onGraded?: (r: McqGradeResult) => void;
+  /** 이미 채점된 결과(부모가 보존). 있으면 그 상태로 보이고 다시 제출할 수 없다(복습 큐에서 카드를 오가도 오답 Again 고정이 유지된다). */
+  graded?: McqGradeResult;
 }) {
-  const [choice, setChoice] = React.useState<number | null>(null);
-  const [result, setResult] = React.useState<McqGradeResult | null>(null);
+  const [choice, setChoice] = React.useState<number | null>(graded?.chosenIndex ?? null);
+  const [own, setOwn] = React.useState<McqGradeResult | null>(null);
+  const result = graded ?? own;
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const choices = card.choices ?? [];
 
   const submit = async () => {
-    if (choice === null || pending || result) return;
+    if (choice === null || pending || result || graded) return;
     setPending(true);
     setError(null);
     try {
       const res = await submitMcq(card.id, choice);
       if (res.ok) {
-        setResult(res.result);
+        setOwn(res.result);
         recordMcqResult(card.id, res.result.correct);
         onGraded?.(res.result);
       } else setError(res.message);

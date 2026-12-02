@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatRemaining, pickQuestions, scoreMock, type MockSubject } from "../../lib/eip/mock";
+import { formatRemaining, pickQuestions, scoreMock as score, type MockSubject } from "../../lib/eip/mock";
+import type { ExamSpec } from "../../lib/content/types";
+
+const SPEC: ExamSpec = {
+  track: "eip", rootTopic: "eip-written", name: "정보처리기사 필기", subjects: 4, questionsPerSubject: 20,
+  minutes: 120, subjectPassRatio: 0.4, averagePassRatio: 0.6, choiceCount: 4,
+};
+const scoreMock = (subjects: MockSubject[], correct: Set<string>) => score(SPEC, subjects, correct);
 
 const ids = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${p}-${String(i).padStart(3, "0")}`);
 const POOL: MockSubject[] = [
@@ -11,9 +18,9 @@ const POOL: MockSubject[] = [
 ];
 
 test("과목마다 20문항을 겹치지 않게 뽑고 같은 seed 면 같은 시험지", () => {
-  const a = pickQuestions(POOL, 7);
-  assert.deepEqual(a, pickQuestions(POOL, 7));
-  assert.notDeepEqual(a.map((s) => s.questionIds), pickQuestions(POOL, 8).map((s) => s.questionIds));
+  const a = pickQuestions(POOL, 7, 20);
+  assert.deepEqual(a, pickQuestions(POOL, 7, 20));
+  assert.notDeepEqual(a.map((s) => s.questionIds), pickQuestions(POOL, 8, 20).map((s) => s.questionIds));
   for (const [i, s] of a.entries()) {
     assert.equal(s.questionIds.length, 20);
     assert.equal(new Set(s.questionIds).size, 20);
@@ -22,11 +29,11 @@ test("과목마다 20문항을 겹치지 않게 뽑고 같은 seed 면 같은 �
 });
 
 test("문항이 모자란 과목은 있는 만큼만 낸다", () => {
-  const p = pickQuestions([{ id: "x", name: "x", questionIds: ids("x", 5) }], 1);
+  const p = pickQuestions([{ id: "x", name: "x", questionIds: ids("x", 5) }], 1, 20);
   assert.equal(p[0].questionIds.length, 5);
 });
 
-const paper = pickQuestions(POOL, 3);
+const paper = pickQuestions(POOL, 3, 20);
 const correctFirst = (counts: number[]) => new Set(paper.flatMap((s, i) => s.questionIds.slice(0, counts[i])));
 
 test("합격: 모든 과목 8문항(40점) 이상, 평균 60점 이상", () => {

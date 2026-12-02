@@ -1,10 +1,11 @@
 import { connection } from "next/server";
 import { MockExam, type MockQuestion } from "@/components/eip/mock-exam";
 import { getCard, listCards, listTopics } from "@/lib/content/source";
-import { EIP_EXAM } from "@/lib/eip/exam";
+import { notFound } from "next/navigation";
+import { examSpecForTrack } from "@/lib/content/exam";
 import { pickQuestions, type MockSubject } from "@/lib/eip/mock";
 
-export const metadata = { title: "정보처리기사 필기 모의고사 — AI Tech Study Platform" };
+export const metadata = { title: "모의고사 — AI Tech Study Platform" };
 
 /**
  * 모의고사: 과목마다 4지선다 20문항을 무작위로 뽑는다(seed 로 재현 가능). 정답·해설은 제출 뒤 채점 응답으로만 온다.
@@ -18,20 +19,22 @@ export default async function MockPage({ searchParams }: { searchParams: Promise
   // eslint-disable-next-line react-hooks/purity
   const seed = Number.isFinite(parsed) && parsed > 0 ? parsed % 2_147_483_647 : Math.floor(Math.random() * 1_000_000) + 1;
 
+  const spec = examSpecForTrack("eip");
+  if (!spec) notFound();
   const [topics, cards] = await Promise.all([listTopics(), listCards()]);
   const parent = new Map(topics.map((t) => [t.id, t.parentId]));
   const subjectOf = (topicId: string) => {
-    for (let t: string | undefined = topicId; t; t = parent.get(t)) if (parent.get(t) === EIP_EXAM.root) return t;
+    for (let t: string | undefined = topicId; t; t = parent.get(t)) if (parent.get(t) === spec.rootTopic) return t;
     return undefined;
   };
   const pool: MockSubject[] = topics
-    .filter((t) => t.parentId === EIP_EXAM.root)
+    .filter((t) => t.parentId === spec.rootTopic)
     .map((s) => ({
       id: s.id,
       name: s.name,
-      questionIds: cards.filter((c) => c.type === "mcq" && c.roles.includes("eip") && subjectOf(c.topicId) === s.id).map((c) => c.id),
+      questionIds: cards.filter((c) => c.type === "mcq" && c.roles.includes(spec.track) && subjectOf(c.topicId) === s.id).map((c) => c.id),
     }));
-  const paper = pickQuestions(pool, seed);
+  const paper = pickQuestions(pool, seed, spec.questionsPerSubject);
   const questions: MockQuestion[] = (
     await Promise.all(
       paper.flatMap((s) =>
@@ -43,5 +46,5 @@ export default async function MockPage({ searchParams }: { searchParams: Promise
     )
   ).flat();
   const shown = paper.map((s) => ({ ...s, questionIds: s.questionIds.filter((id) => questions.some((q) => q.id === id)) }));
-  return <MockExam key={seed} seed={seed} subjects={shown} questions={questions} />;
+  return <MockExam key={seed} seed={seed} spec={spec} subjects={shown} questions={questions} />;
 }

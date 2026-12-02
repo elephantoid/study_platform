@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { EIP_EXAM, subjectPassCount, totalPassCount } from "@/lib/eip/exam";
+import type { ExamSpec, RoleId } from "@/lib/content/types";
+import { ROLE_IDS, ROLE_NAMES } from "@/lib/content/types";
+import { subjectPassCount, totalPassCount } from "@/lib/eip/exam";
 import { parseMcqRecords, rawMcqRecords, subscribeMcqRecords, type McqRecord } from "@/lib/eip/progress";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -24,22 +26,37 @@ const MIN_ANSWERED = 5;
  * 과락선(40%)과 비교한다. 정답률은 문항마다 마지막 풀이 결과로 계산한다(lib/eip/progress.ts).
  * 실제 시험과 같은 조건의 과락·합격 판정은 모의고사에서 한다.
  */
-export function EipDashboardView({ subjects }: { subjects: EipSubject[] }) {
+export function EipDashboardView({ spec, subjects, track = "eip" }: { spec: ExamSpec; subjects: EipSubject[]; track?: RoleId }) {
   // 서버 렌더에는 기록이 없다(null). 브라우저에서만 localStorage 를 읽는다.
   const raw = React.useSyncExternalStore(subscribeMcqRecords, rawMcqRecords, () => null);
   const records = React.useMemo(() => (raw === null ? null : parseMcqRecords(raw)), [raw]);
 
   return (
     <div className="space-y-6" data-testid="eip-dashboard">
+      <nav aria-label="직무·시험 트랙 선택" className="grid grid-cols-2 gap-2 sm:grid-cols-5" data-testid="track-nav">
+        {ROLE_IDS.map((id) => (
+          <Link
+            key={id}
+            href={`/roles/${id}`}
+            aria-current={id === track ? "page" : undefined}
+            className={`rounded-xl border p-3 text-xs font-bold sm:text-sm ${
+              id === track ? "border-indigo-600 bg-indigo-50/70 text-indigo-950" : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
+            }`}
+          >
+            {ROLE_NAMES[id]}
+          </Link>
+        ))}
+      </nav>
+
       <section className="space-y-2">
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">정보처리기사 필기 대시보드</h1>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{spec.name} 대시보드</h1>
         <p className="text-xs text-slate-600 sm:text-sm">
-          출제기준 2027.1.1~2029.12.31 · {EIP_EXAM.subjects}과목 × {EIP_EXAM.questionsPerSubject}문항 = {EIP_EXAM.subjects * EIP_EXAM.questionsPerSubject}
-          문항, {EIP_EXAM.minutes}분
+          {spec.subjects}과목 × {spec.questionsPerSubject}문항 = {spec.subjects * spec.questionsPerSubject}문항, {spec.minutes}분
         </p>
         <div data-testid="eip-pass-rule" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 sm:text-sm">
-          합격 기준: 과목마다 <strong>40점 이상</strong>(20문항 중 {subjectPassCount}문항) <strong>그리고</strong> 전 과목 평균{" "}
-          <strong>60점 이상</strong>(80문항 중 {totalPassCount}문항). 한 과목이라도 {subjectPassCount - 1}문항 이하면 평균과 관계없이 불합격(과락)입니다.
+          합격 기준: 과목마다 <strong>{Math.round(spec.subjectPassRatio * 100)}점 이상</strong>({spec.questionsPerSubject}문항 중 {subjectPassCount(spec)}
+          문항) <strong>그리고</strong> 전 과목 평균 <strong>{Math.round(spec.averagePassRatio * 100)}점 이상</strong>({spec.subjects * spec.questionsPerSubject}문항 중{" "}
+          {totalPassCount(spec)}문항). 한 과목이라도 {subjectPassCount(spec) - 1}문항 이하면 평균과 관계없이 불합격(과락)입니다.
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/eip/mock" className={buttonVariants({ variant: "primary", size: "sm" })} data-testid="eip-mock-link">
@@ -48,7 +65,7 @@ export function EipDashboardView({ subjects }: { subjects: EipSubject[] }) {
           <Link href="/review" className={buttonVariants({ variant: "outline", size: "sm" })}>
             오늘의 복습
           </Link>
-          <Link href={`/questions?topic=${EIP_EXAM.root}&type=quiz`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <Link href={`/questions?topic=${spec.rootTopic}&type=quiz`} className={buttonVariants({ variant: "outline", size: "sm" })}>
             4지선다 전체 목록
           </Link>
         </div>
@@ -56,7 +73,7 @@ export function EipDashboardView({ subjects }: { subjects: EipSubject[] }) {
 
       <section aria-label="과목별 현황" className="grid gap-4 lg:grid-cols-2">
         {subjects.map((s, i) => (
-          <SubjectCard key={s.id} no={i + 1} subject={s} records={records} />
+          <SubjectCard key={s.id} no={i + 1} subject={s} records={records} spec={spec} />
         ))}
       </section>
 
@@ -67,12 +84,14 @@ export function EipDashboardView({ subjects }: { subjects: EipSubject[] }) {
   );
 }
 
-function SubjectCard({ no, subject, records }: { no: number; subject: EipSubject; records: Record<string, McqRecord> | null }) {
+function SubjectCard({ no, subject, records, spec }: { no: number; subject: EipSubject; records: Record<string, McqRecord> | null; spec: ExamSpec }) {
   const answered = records ? subject.mcqIds.filter((id) => records[id]) : [];
   const correct = records ? answered.filter((id) => records[id].correct).length : 0;
   const rate = answered.length ? correct / answered.length : null;
   const judged = rate !== null && answered.length >= MIN_ANSWERED;
-  const atRisk = judged && rate < EIP_EXAM.subjectPassRatio;
+  // 판정은 정확한 비율로, 표시는 소수 첫째 자리 내림으로 한다(반올림하면 39.6% 가 40% 로 보이며 '과락 위험'과 함께 나온다).
+  const atRisk = judged && rate < spec.subjectPassRatio;
+  const shown = rate === null ? 0 : Math.floor(rate * 1000) / 10;
   const quiz = subject.mcqIds.length;
 
   return (
@@ -91,7 +110,7 @@ function SubjectCard({ no, subject, records }: { no: number; subject: EipSubject
           )}
         </div>
         <p className="text-xs text-slate-600">
-          시험 {EIP_EXAM.questionsPerSubject}문항 · 과락선 {subjectPassCount}문항 · 준비된 카드: 개념 {subject.concept} · 4지선다 {quiz}
+          시험 {spec.questionsPerSubject}문항 · 과락선 {subjectPassCount(spec)}문항 · 준비된 카드: 개념 {subject.concept} · 4지선다 {quiz}
         </p>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -99,7 +118,7 @@ function SubjectCard({ no, subject, records }: { no: number; subject: EipSubject
           <div className="mb-1 flex justify-between text-xs text-slate-700">
             <span>최근 정답률</span>
             <span data-testid="eip-subject-rate">
-              {rate === null ? "아직 푼 문항 없음" : `${Math.round(rate * 100)}% (${correct}/${answered.length}문항, 전체 ${quiz}문항 중)`}
+              {rate === null ? "아직 푼 문항 없음" : `${shown}% (${correct}/${answered.length}문항, 전체 ${quiz}문항 중)`}
             </span>
           </div>
           <div
@@ -108,12 +127,14 @@ function SubjectCard({ no, subject, records }: { no: number; subject: EipSubject
             aria-label={`${subject.name} 최근 정답률`}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={rate === null ? 0 : Math.round(rate * 100)}
+            aria-valuenow={shown}
           >
-            <div className={`h-full ${atRisk ? "bg-rose-500" : "bg-emerald-500"}`} style={{ width: `${Math.round((rate ?? 0) * 100)}%` }} />
-            <div className="absolute inset-y-0 w-0.5 bg-slate-900" style={{ left: `${EIP_EXAM.subjectPassRatio * 100}%` }} title="과락선 40%" />
+            <div className={`h-full ${atRisk ? "bg-rose-500" : "bg-emerald-500"}`} style={{ width: `${shown}%` }} />
+            <div className="absolute inset-y-0 w-0.5 bg-slate-900" style={{ left: `${spec.subjectPassRatio * 100}%` }} title={`과락선 ${Math.round(spec.subjectPassRatio * 100)}%`} />
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">검은 선 = 과락선 40%. {MIN_ANSWERED}문항 이상 풀면 판정합니다.</p>
+          <p className="mt-1 text-[11px] text-slate-500">
+            검은 선 = 과락선 {Math.round(spec.subjectPassRatio * 100)}%. {MIN_ANSWERED}문항 이상 풀면 판정합니다.
+          </p>
         </div>
         <ul className="space-y-1 text-xs">
           {subject.items.map((it) => (

@@ -21,7 +21,7 @@ import type {
   SlideStudyUnit,
   Topic,
 } from "./types";
-import { isQuizType } from "./types";
+import { isQuizType, ROLE_NAMES } from "./types";
 import type { McqKey } from "./grade";
 
 /**
@@ -34,13 +34,6 @@ const ROOT = process.cwd();
 const CONTENT = path.join(ROOT, "content");
 const MANIFEST = path.join(ROOT, "pipeline", "manifests", "videos.json");
 
-const ROLE_NAMES: Record<RoleId, string> = {
-  agent: "Agent Engineer",
-  mle: "ML Engineer",
-  rs: "Research Scientist",
-  ds: "Data Scientist",
-  eip: "정보처리기사 필기",
-};
 
 type Front = Record<string, unknown>;
 type Source = { id: string; url: string; license: string; reuse: Attribution["reuse"]; attribution: string };
@@ -327,14 +320,21 @@ export function listLectures(): LectureSummary[] {
 /** 사용자 상태(dueCount·숙련도)는 백엔드가 없어 0 이다. 나머지는 content/ 에서 계산한다. */
 export function getDashboard(role: RoleId): Dashboard {
   const { topics, cards, sources } = store();
+  // 말단 토픽만 보인다(면접 트리는 2단계, 시험 트리는 시험 → 과목 → 주요항목 3단계). 카드 수는 이미 하위 합계다.
+  const parents = new Set(topics.map((t) => t.parentId).filter(Boolean));
+  const parentOf = new Map(topics.map((t) => [t.id, t.parentId]));
+  const under = (id: string, root: string) => {
+    for (let t: string | undefined = id; t; t = parentOf.get(t)) if (t === root) return true;
+    return false;
+  };
   const leaf = topics
-    .filter((t) => t.parentId && t.roles[role] && t.cardCounts.concept + t.cardCounts.quiz > 0)
+    .filter((t) => t.parentId && !parents.has(t.id) && t.roles[role] && t.cardCounts.concept + t.cardCounts.quiz > 0)
     .sort((a, b) => (b.roles[role] ?? 0) - (a.roles[role] ?? 0) || a.name.localeCompare(b.name));
   return {
     role: { id: role, name: ROLE_NAMES[role] },
     dueCount: 0,
     topics: leaf.map((t) => {
-      const srcIds = [...new Set([...cards.values()].filter((c) => c.topicId === t.id).map((c) => c.sourceId))].sort();
+      const srcIds = [...new Set([...cards.values()].filter((c) => under(c.topicId, t.id)).map((c) => c.sourceId))].sort();
       return {
         id: t.id,
         name: t.name,

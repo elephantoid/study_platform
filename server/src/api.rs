@@ -14,7 +14,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::content::Store;
 use crate::content::model::{
-    Attribution, Card, CardType, Difficulty, EXAM_STANDARDS, FollowUp, ReviewTarget, RoleId, Status,
+    Attribution, Card, CardType, Difficulty, FollowUp, ReviewTarget, RoleId, Status,
 };
 use crate::error::ApiError;
 use crate::review::{Review, http as review_http};
@@ -26,7 +26,7 @@ pub const MAX_LIMIT: usize = 200;
 /// of echoing what was sent.
 const QUERY_HELP: &str = "invalid query. Allowed: type=concept|quiz|open|mcq, topic=<id>, \
 source=<id>, difficulty=basic|intermediate|advanced, role=mle|rs|agent|ds|eip, \
-status=draft|reviewed|published, standard=eip-w-2027, limit=1-200, offset>=0";
+status=draft|reviewed|published, standard=<examStandard>[,<examStandard>…], limit=1-200, offset>=0";
 
 /// Shared by every route. Content handlers take `State<Arc<Store>>` (via [`FromRef`]).
 #[derive(Clone)]
@@ -182,23 +182,30 @@ pub(crate) fn is_valid_id(s: &str) -> bool {
         })
 }
 
-/// `standard=<examStandard>`: one of `$defs/examStandard`.
-pub(crate) fn checked_standard(value: Option<&str>) -> Result<Option<&str>, ApiError> {
-    match value {
-        Some(v) if !EXAM_STANDARDS.contains(&v) => Err(ApiError::InvalidQuery(format!(
-            "standard must be one of: {}",
-            EXAM_STANDARDS.join(", ")
-        ))),
-        v => Ok(v),
+/// `standard=a,b`: comma-separated exam standards, each one the server has a manifest for
+/// (AG review of #22, owner decision 2026-12-02).
+pub(crate) fn checked_standards(
+    value: Option<&str>,
+    store: &Store,
+) -> Result<Option<Vec<String>>, ApiError> {
+    let Some(v) = value else {
+        return Ok(None);
+    };
+    let known = store.exam_standards();
+    let list: Vec<String> = v.split(',').map(|s| s.trim().to_owned()).collect();
+    if list.is_empty() || list.iter().any(|s| !known.contains(&s.as_str())) {
+        return Err(ApiError::InvalidQuery(format!(
+            "standard must be a comma-separated list of: {}",
+            known.join(", ")
+        )));
     }
+    Ok(Some(list))
 }
 
-/// A card passes a standard filter when it is tagged with it or carries no tag at all
-/// (interview cards are not tied to an exam syllabus). CONTRACT §3.2.
-pub(crate) fn in_standard(card: &Card, standard: Option<&str>) -> bool {
-    standard.is_none_or(|s| {
-        card.exam_standards.is_empty() || card.exam_standards.iter().any(|x| x == s)
-    })
+/// With a standard filter, only cards tagged with one of the listed standards pass; interview
+/// cards (no tag) do not. Without one, every card passes. CONTRACT §3.2.
+pub(crate) fn in_standards(card: &Card, standards: Option<&[String]>) -> bool {
+    standards.is_none_or(|list| card.exam_standards.iter().any(|x| list.contains(x)))
 }
 
 pub(crate) fn checked_id<'a>(
@@ -224,7 +231,7 @@ async fn list_cards(
     let Query(q) = query.map_err(|_| ApiError::InvalidQuery(QUERY_HELP.into()))?;
     let topic = checked_id("topic", q.topic.as_deref(), |v| store.has_topic(v))?;
     let source = checked_id("source", q.source.as_deref(), |v| store.has_source(v))?;
-    let standard = checked_standard(q.standard.as_deref())?;
+    let standards = checked_standards(q.standard.as_deref(), &store)?;
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
         return Err(ApiError::InvalidQuery(format!(
@@ -242,7 +249,7 @@ async fn list_cards(
         .filter(|c| q.difficulty.is_none_or(|d| c.difficulty == d))
         .filter(|c| q.role.is_none_or(|r| c.roles.contains(&r)))
         .filter(|c| q.status.is_none_or(|s| c.status == s))
-        .filter(|c| in_standard(c, standard))
+        .filter(|c| in_standards(c, standards.as_deref()))
         .collect();
     let page = CardPage {
         total: matching.len(),

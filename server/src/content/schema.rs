@@ -12,6 +12,7 @@ pub struct Schemas {
     pub note: Validator,
     pub topic: Validator,
     pub source: Validator,
+    pub exam_spec: Validator,
 }
 
 impl Schemas {
@@ -27,6 +28,7 @@ impl Schemas {
             note: build("studyNote")?,
             topic: build("topic")?,
             source: build("source")?,
+            exam_spec: build("examSpec")?,
         })
     }
 }

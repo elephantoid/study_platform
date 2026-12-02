@@ -16,9 +16,6 @@ pub enum RoleId {
     Eip,
 }
 
-/// `$defs/examStandard` in `content/schema.json` (a test keeps the two equal).
-pub const EXAM_STANDARDS: &[&str] = &["eip-w-2027"];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
@@ -71,6 +68,21 @@ pub struct Source {
     pub attribution: String,
 }
 
+/// `examSpec` of `pipeline/manifests/exams/<standard>.json` (CONTRACT §3.2): the exam's structure.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExamSpec {
+    pub track: RoleId,
+    pub root_topic: String,
+    pub name: String,
+    pub subjects: u32,
+    pub questions_per_subject: u32,
+    pub minutes: u32,
+    pub subject_pass_ratio: f64,
+    pub average_pass_ratio: f64,
+    pub choice_count: usize,
+}
+
 /// One entry of `content/topics.yaml`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,14 +117,19 @@ pub struct QuestionFront {
     pub choices: Option<Vec<String>>,
     pub answer_index: Option<usize>,
     pub rubric: Option<Rubric>,
+    /// Optional only for exam-track concept cards (schema enforces the rest).
+    #[serde(default)]
     pub review_target: ReviewTargetFront,
     pub status: Status,
     pub follow_ups: Option<Vec<FollowUp>>,
+    /// Exam track only (CONTRACT §3.2); interview cards have neither.
     #[serde(default)]
     pub exam_standards: Vec<String>,
+    #[serde(default)]
+    pub syllabus_refs: Vec<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewTargetFront {
     pub note_id: Option<String>,

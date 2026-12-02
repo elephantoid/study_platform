@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { EipDashboardView, type EipSubject } from "@/components/dashboard/eip-dashboard-view";
 import { RoleDashboardView } from "@/components/dashboard/role-dashboard-view";
-import { getDashboard, listCards, listTopics } from "@/lib/content/load";
-import { ROLE_IDS, type RoleId } from "@/lib/content/types";
+import { examSpecForTrack } from "@/lib/content/exam";
+import { getDashboard } from "@/lib/content/load";
+import { listCards, listTopics } from "@/lib/content/source";
+import { EXAM_TRACKS, ROLE_IDS, type ExamSpec, type RoleId } from "@/lib/content/types";
 import { DEMO_REVIEW_QUEUE } from "@/lib/demo/review-queue";
-import { EIP_EXAM } from "@/lib/eip/exam";
 
 // 없는 직무는 404. 다른 직무 대시보드로 대신 보여 주지 않는다.
 export const dynamicParams = false;
@@ -13,12 +15,12 @@ export function generateStaticParams() {
   return ROLE_IDS.map((roleId) => ({ roleId }));
 }
 
-/** 시험 트랙(eip): 과목(과락 단위) → 주요항목. 토픽 트리와 카드는 content/ 에서 만든다 (대시보드 API 는 아직 없다). */
-function eipSubjects(): EipSubject[] {
-  const topics = listTopics();
-  const cards = listCards().filter((c) => c.roles.includes("eip"));
+/** 시험 트랙: 과목(과락 단위) → 주요항목. 카드·토픽은 source.ts(파일 모드 content/, API 모드 Rust 서버)에서 읽는다. */
+async function examSubjects(track: RoleId, spec: ExamSpec): Promise<EipSubject[]> {
+  const [topics, all] = await Promise.all([listTopics(), listCards()]);
+  const cards = all.filter((c) => c.roles.includes(track));
   return topics
-    .filter((t) => t.parentId === EIP_EXAM.root)
+    .filter((t) => t.parentId === spec.rootTopic)
     .map((s) => {
       const items = topics.filter((t) => t.parentId === s.id);
       const ids = new Set([s.id, ...items.map((t) => t.id)]);
@@ -33,8 +35,15 @@ function eipSubjects(): EipSubject[] {
 }
 
 export default async function RolePage({ params }: { params: Promise<{ roleId: string }> }) {
+  // 요청 때 읽는다(카드 수가 API 모드에서는 서버 상태를 따른다).
+  await connection();
   const { roleId } = await params;
   if (!ROLE_IDS.includes(roleId as RoleId)) notFound();
-  if (roleId === "eip") return <EipDashboardView subjects={eipSubjects()} />;
-  return <RoleDashboardView dashboard={getDashboard(roleId as RoleId)} demoDueCount={DEMO_REVIEW_QUEUE.items.length} />;
+  const role = roleId as RoleId;
+  if (EXAM_TRACKS.includes(role)) {
+    const spec = examSpecForTrack(role);
+    if (!spec) notFound();
+    return <EipDashboardView track={role} spec={spec} subjects={await examSubjects(role, spec)} />;
+  }
+  return <RoleDashboardView dashboard={getDashboard(role)} demoDueCount={DEMO_REVIEW_QUEUE.items.length} />;
 }
