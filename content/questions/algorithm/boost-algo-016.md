@@ -33,7 +33,7 @@ followUps:
 - id: boost-algo-016-f2
   order: 2
   promptMd: $O(V^2)$ 배열 구현과 $O(E \log V)$ 힙 구현 중 무엇을 고르겠습니까? 간선 수에 따라 답하고, 위 코드처럼 힙에 같은 노드가 여러 번 들어가도 괜찮은 이유도 설명하세요.
-  hintKo: 희소 그래프와 밀집 그래프에서 $E$를 $V$로 나타내 보세요. heapq에는 우선순위를 낮추는(decrease-key) 연산이 없습니다.
+  hintKo: 희소 그래프와 밀집 그래프에서 E를 V로 나타내 보세요. heapq에는 우선순위를 낮추는(decrease-key) 연산이 없습니다.
   rubricKeywords:
   - 희소 그래프(E = O(V))는 힙 O(V log V)가 유리
   - 밀집 그래프(E ≈ V^2)는 힙 O(V^2 log V)보다 배열 O(V^2)
