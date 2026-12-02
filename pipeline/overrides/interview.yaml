@@ -631,6 +631,9 @@ boost-algo-016:
           else:
               print(distance[i])
       ```
+  # 2026-12-02: KaTeX 렌더 수정. 맨 log 는 l·o·g 이탤릭 곱으로 그려진다 → \log.
+  - old: $O(ElogV)$
+    new: $O(E\log V)$
 
 boost-algo-021:
   author: {model: claude-opus-5-5, at: 2026-11-25}
@@ -825,3 +828,8 @@ boost-algo-023:
 
       꺼낸 작업 수가 전체보다 적으면 사이클이 있습니다. 남은 노드에는 사이클 뒤에 매달린 작업도 섞여 있으므로, 남은 부분에서 DFS로 back edge를 찾아 실제 사이클 경로를 보여 주고 계획을 다시 세우게 합니다. 실패한 작업의 후속 작업은 취소하고, 부작용이 있는 호출은 재시도해도 안전하도록 만듭니다.
     maxScore: 10
+# 2026-12-02: KaTeX 렌더 수정만 (내용 변경 없음). 맨 log 는 l·o·g 이탤릭 곱으로 그려진다 → \log.
+boost-stat-023:
+  replace:
+  - old: $log(1+x)$
+    new: $\log(1+x)$

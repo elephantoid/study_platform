@@ -32,7 +32,7 @@ function llmPayload(card: CardView, topicName: string): string {
  * 문항 화면. 카드 타입 분기는 여기 한 곳에서만 한다:
  * concept → ConceptCardBody (채점 없음), open·mcq → QuizCardBody.
  */
-export function QuestionSolveView({ card, topicName }: { card: CardView; topicName: string }) {
+export function QuestionSolveView({ card, topicName, reviewLive }: { card: CardView; topicName: string; reviewLive: boolean }) {
   return (
     <div className="space-y-6">
       <Card>
@@ -54,7 +54,7 @@ export function QuestionSolveView({ card, topicName }: { card: CardView; topicNa
 
         <CardContent className="space-y-5">
           <AttributionBadge attribution={card.attribution} />
-          {isQuizType(card.type) ? <QuizCardBody card={card} /> : <ConceptCardBody card={card} />}
+          {isQuizType(card.type) ? <QuizCardBody card={card} /> : <ConceptCardBody card={card} reviewLive={reviewLive} />}
         </CardContent>
       </Card>
     </div>
