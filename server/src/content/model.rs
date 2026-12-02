@@ -103,6 +103,9 @@ pub struct QuestionFront {
     pub review_target: ReviewTargetFront,
     pub status: Status,
     pub follow_ups: Option<Vec<FollowUp>>,
+    /// `hidden: {reason, decidedBy, date}` (CONTRACT §3). Only its presence matters here: the
+    /// schema checks its shape and the loader leaves the card out of the store.
+    pub hidden: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

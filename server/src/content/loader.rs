@@ -112,6 +112,9 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             errs.push(format!("{}: duplicate id {}", doc.rel, q.id));
             continue;
         }
+        // Hidden cards are validated like any other but never reach the store, so every
+        // route (list, single card, review queue and stats, topic counts) leaves them out.
+        let hidden = q.hidden.is_some();
         let before = errs.len();
         check_common(
             &doc,
@@ -131,7 +134,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             &topic_paths,
             &mut errs,
         );
-        if errs.len() == before {
+        if errs.len() == before && !hidden {
             cards.extend(card);
         }
     }

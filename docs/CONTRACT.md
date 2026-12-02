@@ -48,6 +48,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - 라이선스는 닫힌 목록이다. `verbatim` 은 허용 목록(`verbatimLicense`)의 라이선스만 쓸 수 있다 (fail closed).
 - 검수 체크리스트: 사실 오류 / 강의에서 말하지 않은 일반 지식이 섞였는가 ("보충(강의 밖)" 표기도 허용하지 않는다, 주인 결정 2026-12-01 ③) / 슬라이드 번호가 실제 덱과 맞는가 / `reviewTarget`·`segmentId` 가 실재하는가 / 타임스탬프가 영상 길이 안에 있는가 / 자막 원문이 섞였는가 / 슬라이드 문장이 그대로 옮겨졌는가 / `link_only` 소스 원문이 섞였는가 / 기존 문항과 중복되는가.
 - `followUps`(꼬리질문)는 선택 항목이며, 넣을 때는 정확히 3개다. 생성은 CC 문항 생성기가 한다. 개념 카드(`concept`)에도 둘 수 있다 (근거: PR #3 이 concept 11개에 붙였고 PR #7 API 가 그대로 내보낸다). 개념 카드의 꼬리질문은 해설을 펼친 뒤 채점 없는 자가 점검으로만 연다. 퀴즈 카드의 꼬리질문은 본 문항을 제출한 뒤 연다. 어느 쪽이든 `rubricKeywords`·`modelAnswerKo` 는 그 꼬리질문 답을 확정하기 전에는 화면에 보이지 않는다.
+- **문항 숨김 `hidden`** (주인 결정 2026-12-02). `hidden: {reason, decidedBy: human, date}` 가 있는 문항은 학습자에게 보이지 않는다. 서버는 검증만 하고 메모리에 올리지 않으며(목록·단건 404·복습 큐·통계·토픽 `cardCounts` 모두에서 빠진다), `lib/content` 로더도 같이 뺀다(`tests/parity/` 가 대조). 파일은 지우지 않고 사유를 남긴다. 결정은 사람만 하며(스키마가 `decidedBy: human` 으로 강제), 추출 카드는 `pipeline/overrides/*.yaml` 의 `hidden` 으로 넣어 재추출에도 남게 한다. 되돌리려면 필드를 지운다. `status`(검수 단계)와는 별개다.
 - `syllabus`·`slideRange`·`slideUnits`는 선택 항목이다. 강의계획서·슬라이드가 없는 재생목록(IBM)은 생략한다.
 
 ## 3.1 ID·본문 규칙

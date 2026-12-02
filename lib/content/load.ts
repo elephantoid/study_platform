@@ -134,6 +134,8 @@ function store(): Store {
   const cards = new Map<string, CardView>();
   for (const f of walk(path.join(CONTENT, "questions"))) {
     const { front, body } = splitFront(fs.readFileSync(f, "utf8"));
+    // CONTRACT §3 hidden: 서버처럼 목록·단건·토픽 수·강의 문항 어디에도 내보내지 않는다. 형식 검사는 ingest check 가 한다.
+    if (front.hidden) continue;
     const source = sources.get(str(front.sourceId));
     if (!source) throw new Error(`${f}: unknown sourceId ${str(front.sourceId)}`);
     const { promptMd, explanationMd } = sections(body);

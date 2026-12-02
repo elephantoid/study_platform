@@ -6,6 +6,8 @@
  * 실행: STUDY_API_URL=http://127.0.0.1:8080 npm run test:parity
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { getCard, listCards, listTopics } from "../../lib/content/load";
 
@@ -51,4 +53,32 @@ test("카드마다 GET /api/cards/{id} 와 getCard 출력이 필드 단위로 �
 test("토픽 이름·상위·가중치·cardCounts 가 같다 (GET /api/topics)", { skip }, async () => {
   const api = await get<{ items: Record<string, unknown>[] }>("/api/topics");
   assert.deepEqual(json(listTopics()), api.items);
+});
+
+/** frontmatter 에 `hidden:` 이 있는 문항 id. 로더와 따로 파일을 읽어 두 구현을 함께 검사한다. */
+function hiddenIdsOnDisk(): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (p.endsWith(".md")) {
+        const front = fs.readFileSync(p, "utf8").split("\n---", 1)[0];
+        if (/^hidden:/m.test(front)) out.push(front.match(/^id: (.+)$/m)![1].trim());
+      }
+    }
+  };
+  walk(path.join(process.cwd(), "content", "questions"));
+  return out;
+}
+
+test("숨긴 카드(hidden)는 서버와 UI 로더 모두에서 빠진다 (CONTRACT §3)", { skip }, async () => {
+  const hidden = hiddenIdsOnDisk();
+  const listed = new Set(listCards().map((c) => c.id));
+  for (const id of hidden) {
+    assert.equal(getCard(id), null, `ui getCard(${id})`);
+    assert.ok(!listed.has(id), `ui listCards has ${id}`);
+    const res = await fetch(`${API}/api/cards/${id}`);
+    assert.equal(res.status, 404, `/api/cards/${id}`);
+  }
 });
