@@ -51,6 +51,12 @@ PINS = {
     "boost-algo-016": [
         "f48e7969ab944f37724ab5752dd461204c9116b216b58078896598fdd7264c9d",
     ],
+    "boost-algo-017": [
+        "f34e89c69f05a8716ea830215ea1092463ed258a74cbb2108b20ac721edcf17c",
+    ],
+    "boost-algo-018": [
+        "5f9ef87ac5d6ac8d3d8d240eab232052cecd890f55e6a620795056e027e0a0af",
+    ],
     "boost-algo-021": [
         "b409e57bb4e95518d57ae33ecf7dfc50da2f74080c0e64497381bbb4615fec57",
     ],
@@ -176,6 +182,67 @@ def test_dijkstra_card_runs_as_printed():
     stdin = "5 5\n1\n1 2 4\n1 3 1\n3 2 2\n2 4 5\n3 4 9\n"
     r = subprocess.run([sys.executable, "-c", blocks("boost-algo-016")[0]], input=stdin, capture_output=True, text=True)
     assert (r.returncode, r.stdout.split()) == (0, ["0", "3", "1", "8", "INFINITY"]), r.stderr
+
+
+INF = float("inf")
+
+
+def _all_pairs(n, edges):
+    """Reference all-pairs distances (1-based) by repeated relaxation, independent of the cards."""
+    d = [[0 if a == b else INF for b in range(n + 1)] for a in range(n + 1)]
+    for a, b, c in edges:
+        d[a][b] = min(d[a][b], c)
+    for _ in range(n):
+        for a in range(1, n + 1):
+            for b in range(1, n + 1):
+                for k in range(1, n + 1):
+                    d[a][b] = min(d[a][b], d[a][k] + d[k][b])
+    return d
+
+
+def _stdin(n, edges, header):
+    return header + "".join(f"{a} {b} {c}\n" for a, b, c in edges)
+
+
+def _random_graph(rng, negative):
+    n = rng.randint(1, 6)
+    edges = [(rng.randint(1, n), rng.randint(1, n), rng.randint(-3 if negative else 0, 9)) for _ in range(rng.randint(0, 10))]
+    return n, [e for e in edges if e[0] != e[1]]
+
+
+def test_floyd_warshall_card_runs_as_printed():
+    # 1→2→4→3: the order of the three loops matters here (see the card's follow-up).
+    stdin = "4\n3\n1 2 1\n2 4 1\n4 3 1\n"
+    r = subprocess.run([sys.executable, "-c", blocks("boost-algo-017")[0]], input=stdin, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.split() == "0 1 3 2 INFINITY 0 2 1 INFINITY INFINITY 0 INFINITY INFINITY INFINITY 1 0".split()
+    rng = random.Random(4)
+    for _ in range(200):
+        n, edges = _random_graph(rng, negative=False)
+        r = subprocess.run([sys.executable, "-c", blocks("boost-algo-017")[0]], input=_stdin(n, edges, f"{n}\n{len(edges)}\n"),
+                           capture_output=True, text=True)
+        d = _all_pairs(n, edges)
+        want = ["INFINITY" if d[a][b] == INF else str(d[a][b]) for a in range(1, n + 1) for b in range(1, n + 1)]
+        assert r.stdout.split() == want, (n, edges)
+
+
+def test_bellman_ford_card_runs_as_fixed():
+    rng = random.Random(5)
+    seen_cycle = seen_plain = 0
+    for _ in range(300):
+        n, edges = _random_graph(rng, negative=True)
+        r = subprocess.run([sys.executable, "-c", blocks("boost-algo-018")[0]], input=_stdin(n, edges, f"{n} {len(edges)}\n"),
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        d = _all_pairs(n, edges)
+        cycle = any(d[1][i] < INF and d[i][i] < 0 for i in range(1, n + 1))
+        if cycle:
+            seen_cycle += 1
+            assert r.stdout.split() == ["negative", "cycle"], (n, edges)
+        else:
+            seen_plain += 1
+            assert r.stdout.split() == ["INF" if d[1][i] == INF else str(d[1][i]) for i in range(2, n + 1)], (n, edges)
+    assert seen_cycle > 20 and seen_plain > 20
 
 
 def test_kruskal_and_union_find_cards():
