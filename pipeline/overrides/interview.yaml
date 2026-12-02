@@ -1554,3 +1554,31 @@ boost-stat-023:
   replace:
   - old: $log(1+x)$
     new: $\log(1+x)$
+
+# 2026-12-03: KaTeX 렌더 수정만 (내용 변경 없음). 수식 안의 맨 max·min·Pr 와 단어(mean, raining 등)는
+# 글자마다 이탤릭 변수의 곱으로 그려진다 → 함수는 \max·\min·\Pr, 이름은 \mathrm{}·\text{}.
+boost-dl-004:
+  replace:
+  - old: x= {{x - x_{min}} \over {x_{max} - x_{min}}}
+    new: x= {{x - x_{\min}} \over {x_{\max} - x_{\min}}}
+
+boost-dl-005:
+  replace:
+  - old: $f(x) = max(0, x)$
+    new: $f(x) = \max(0, x)$
+  - old: $f(x) = max(0.01x, x)$
+    new: $f(x) = \max(0.01x, x)$
+
+boost-ml-002:
+  replace:
+  - old: 최소값을 $min$, 최대값을 $max$로
+    new: 최소값을 $\mathrm{min}$, 최대값을 $\mathrm{max}$로
+  - old: $\frac{x - min}{max - min}$
+    new: $\frac{x - \mathrm{min}}{\mathrm{max} - \mathrm{min}}$
+  - old: $\frac{x - mean}{std}$
+    new: $\frac{x - \mathrm{mean}}{\mathrm{std}}$
+
+boost-stat-025:
+  replace:
+  - old: Pr(raining | Yes) =
+    new: \Pr(\text{raining} \mid \text{Yes}) =
