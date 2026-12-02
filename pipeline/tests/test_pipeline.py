@@ -385,12 +385,33 @@ def test_override_follow_ups_get_ids_and_record_their_author():
 @pytest.mark.parametrize("ov", [
     "{}", "{oops: 1}", "{drop: y, replace: []}", "{append: t}", "{followUps: []}",
     "{author: {model: m, at: 2026-11-25}}", "{append: t, author: {model: m}}",
+    "{prompt: q}", "{hidden: {reason: r}}", "{hidden: yes}", "{drop: y, hidden: {reason: r, decidedBy: human, date: 2026-12-02}}",
 ])
 def test_override_file_rejects_malformed_entries(tmp_path, ov):
     from study_pipeline import overrides
     (tmp_path / "o.yaml").write_text(f"x: {ov}\n")
     with pytest.raises(ValueError):
         overrides.load(tmp_path / "o.yaml")
+
+
+def test_override_prompt_rewords_the_question_and_keeps_the_original_title():
+    from study_pipeline.overrides import APPENDED, REWORDED, apply_body
+    card = "## 문제\n\nDijkstra\n\n## 해설\n\nbody"
+    ov = {"prompt": "다익스트라는 왜 음수 간선에서 틀리나요?\n", "append": "more", "author": AUTHOR}
+    out = apply_body("x", card, ov)
+    assert out == ("## 문제\n\n다익스트라는 왜 음수 간선에서 틀리나요?\n\n## 해설\n\nbody"
+                   + APPENDED + "more" + REWORDED.format("Dijkstra"))
+    with pytest.raises(ValueError, match="prompt"):
+        apply_body("x", "no sections", {"prompt": "q", "author": AUTHOR})
+
+
+def test_override_hidden_is_copied_to_the_front_without_touching_generation():
+    from study_pipeline.overrides import apply_front
+    front = {"id": "q1", "generation": {"by": "claude-code", "model": "rule@1", "at": "2026-11-15"}}
+    hidden = {"reason": "정의형 키워드", "decidedBy": "human", "date": "2026-12-02"}
+    out = apply_front("q1", front, {"hidden": hidden})
+    assert out["hidden"] == hidden and out["generation"] is front["generation"]
+    assert "hidden" not in front
 
 
 def _interview(monkeypatch, tmp_path, override_yaml):
