@@ -11,7 +11,7 @@ export function generateStaticParams() {
 
 export default async function LecturePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  // draft 면 getLecture 가 summaryKo·syllabus·slideUnits 를 뺀다. 클라이언트에는 뺀 결과만 간다.
+  // draft 면 getLecture 가 summaryKo·syllabus·slideUnits·readingParagraphs 를 뺀다. 클라이언트에는 뺀 결과만 간다.
   const lecture = getLecture(id);
   if (!lecture) notFound();
   return (

@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit",
     "build:e2e": "NEXT_PUBLIC_DEMO_AUTH=1 next build",
     "test:e2e": "playwright test",
+    "build:e2e-preview": "STUDY_SHOW_DRAFT=1 NEXT_DIST_DIR=.next-preview next build && (git checkout -q -- next-env.d.ts || true)",
+    "test:e2e-preview": "playwright test -c playwright.preview.config.ts",
     "test:parity": "tsx --conditions=react-server --test tests/parity/*.test.ts"
   },
   "dependencies": {

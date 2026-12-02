@@ -1,6 +1,6 @@
 import { test, expect, demoLogin } from "./fixtures";
 
-// CONTRACT §5: 375px·1440px 에서 가로 스크롤이 없어야 한다. html 의 overflow-x:hidden 에 가려지지 않게 scrollWidth 로 잰다.
+// CONTRACT §5: 375px·1440px 에서 가로 스크롤이 없어야 한다. overflow-x: clip 에 가려지지 않게 요소 경계와 scrollWidth 로 잰다.
 const PAGES = [
   "/roles/agent",
   "/questions",

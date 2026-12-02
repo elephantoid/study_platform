@@ -63,7 +63,7 @@ export function LectureReadingView({
             <a
               href={`#${seg.id}`}
               aria-current={current ? "location" : undefined}
-              className={`flex items-baseline gap-2 rounded-md px-2 py-1.5 hover:bg-slate-100 ${
+              className={`flex items-baseline gap-2 rounded-md px-2 py-1.5 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
                 current ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-600"
               }`}
             >
@@ -101,7 +101,7 @@ export function LectureReadingView({
             시각을 누르면 그 근거 구간으로 영상이 이동합니다.
           </p>
           <details className="rounded-md border border-slate-200 lg:hidden">
-            <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-700">목차 ({segments.length}절)</summary>
+            <summary className="cursor-pointer rounded-md px-3 py-2 text-sm font-medium text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500">목차 ({segments.length}절)</summary>
             <nav aria-label="강의 목차" className="px-1 pb-2">
               {toc}
             </nav>
@@ -126,9 +126,9 @@ export function LectureReadingView({
                   <button
                     type="button"
                     onClick={() => onJumpSegment(seg)}
-                    className="cursor-pointer font-medium text-slate-600 underline-offset-2 hover:text-indigo-700 hover:underline"
+                    className="cursor-pointer rounded font-medium text-slate-600 underline-offset-2 hover:text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
                   >
-                    ▶ 영상 {formatTimestamp(seg.startSec)}–{formatTimestamp(seg.endSec)}
+                    <span aria-hidden="true">▶</span> 영상 {formatTimestamp(seg.startSec)}–{formatTimestamp(seg.endSec)}
                   </button>
                 </p>
               </div>
@@ -155,7 +155,7 @@ export function LectureReadingView({
                           }}
                           data-testid={`evidence-${seg.id}-${pi + 1}-${si + 1}`}
                           aria-label={`근거 구간 ${formatTimestamp(from)}–${formatTimestamp(Math.ceil(x.toSec))}로 영상 이동`}
-                          className="mx-0.5 inline-block cursor-pointer rounded px-1 py-0.5 align-super text-[11px] font-medium leading-none tabular-nums text-slate-400 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:bg-indigo-50 focus-visible:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+                          className="mx-0.5 inline-block cursor-pointer rounded px-1 py-0.5 align-super text-[11px] font-medium leading-none tabular-nums text-slate-500 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:bg-indigo-50 focus-visible:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
                         >
                           {formatTimestamp(from)}
                         </button>{" "}

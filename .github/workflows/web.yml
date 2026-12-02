@@ -23,6 +23,11 @@ jobs:
       - run: npm run test:e2e
         env:
           CI: "1"
+      # draft 미리보기(STUDY_SHOW_DRAFT=1) 빌드로 파이프라인 강의의 읽기 화면을 검사한다. 빌드는 .next-preview 에 따로 한다.
+      - run: npm run build:e2e-preview
+      - run: npm run test:e2e-preview
+        env:
+          CI: "1"
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -30,6 +35,8 @@ jobs:
           path: |
             playwright-report/
             test-results/
+            playwright-report-preview/
+            test-results-preview/
           retention-days: 7
 
   # 재리뷰 N2: UI 로더(lib/content/load.ts)와 Rust API(server/)가 같은 카드·토픽을 내는지 비교하고,

@@ -14,7 +14,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 | `server/`, `docs/API.md` | CC | §4 의 API 구현 (Rust, PR #7). 예전 `app/api/` route handler 계획을 대체 |
 | `lib/content/`, `tests/parity/` | AG | UI 서버 전용 콘텐츠 로더. 모양은 `server/` 와 같고 패리티 테스트가 지킨다 (§4) |
 | `content/questions/`, `content/notes/` | CC | 면접 문항·개념 노트 생성 |
-| `content/lectures/` | AG + CC 파이프라인 | 뼈대(id·영상·구간 경계·`topicIds`·UI 메타·syllabus)는 AG. 생성 필드(`segments[].title`·`summaryKo`·`readingParagraphs`, `generation`)는 파이프라인 렌더(`ingest lecture-render`)만 쓴다 (주인 결정 2026-12-01 ⑥) |
+| `content/lectures/` | AG + CC 파이프라인 | 뼈대(id·영상·구간 경계·`topicIds`·UI 메타)는 AG. 파이프라인 강의(`generation.by: pipeline`)는 렌더(`ingest lecture-render`)가 `segments[].summaryKo`·`readingParagraphs`(생성 콘텐츠)와 `generation` 을 쓰고, `segments[].title` 을 `pipeline/manifests/videos.json` 의 YouTube 챕터 제목(원본 메타, 생성 콘텐츠 아님: draft 에도 보인다)으로 덮어쓴다 (주인 결정 2026-12-01 ⑥). `syllabus` 는 비파이프라인 강의에서만 AG 뼈대다. 파이프라인 강의는 출처 검증 규약이 생길 때까지 `syllabus`·`slideRange` 를 쓰지 않는다(렌더가 빼고 읽기 화면도 그리지 않는다, 주인 결정 2026-12-02) |
 | `pipeline/manifests/claims/` | CC | 강의 claims 원장. 렌더된 강의 파일의 근거이며 commit 한다 (자막 원문 없음) |
 | `app/`, `components/`, `lib/demo/` | AG | 화면, UI 컴포넌트, 데모 세션 데이터 |
 | `content/sources.yaml`, `content/topics.yaml` | 공용 | 계약 변경 PR 로만 고친다 |
@@ -36,7 +36,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 
 - 검수는 **생성한 쪽의 반대편**이 한다. CC 문항은 AG(Gemini)가, AG 강의 요약은 CC(Claude)가 본다.
 - **NotebookLM 산출물**(강의 `slideUnits` 해설 등)은 AG가 돌려서 `content/lectures/`에 넣되 `generation.by: notebooklm`으로 기록한다. 파일 안의 카드마다 `slideUnits[].generatedBy`도 적는다. NotebookLM은 Gemini 계열이므로, 파일이나 카드 중 하나라도 AG·NotebookLM이 쓴 것이면 검수는 CC 또는 사람만 한다(스키마가 강제). 자막 12단어 연속 복사 검사는 frontmatter 전체에 적용되고, 로컬 hook 에서는 참조한 강의의 자막이 없으면 오류다(CI 에는 자막이 없어 건너뛴다). 슬라이드 문장 원문 복사는 기계로 못 잡으므로 검수 체크리스트로 본다.
-- **강의 근거 검증 파이프라인 산출물** (`generation.by: pipeline`, `docs/LECTURE_PIPELINE.md`). 문장마다 자막 cue 를 인용하고, 결정적 검사와 초안기와 다른 계열 판정자 2명이 모두 `supported` 로 본 문장(`kept`)만 렌더한다. 파일의 생성 필드는 `generation.claimsRef` 원장을 다시 렌더한 결과와 정확히 같아야 하며 `ingest check` 가 CI 에서 대조한다(원장에 없는 문장 = 오류). 카드(`slideUnits`)가 아니라 교재식 읽기 본문(`segments[].readingParagraphs`: 문단 → 문장, 문장마다 근거 자막 구간 `fromSec`·`toSec`)으로 렌더한다(주인 2026-12-02: 1시간 강의 대신 10~15분 읽을거리). 출처 없는 메타(syllabus·`slideRange`)는 렌더하지 않는다. 생성 내용이 바뀌면 `status: draft` 로 돌아가고, 검수(`review`)는 사람만 한다(초안기·판정자가 이미 세 계열을 다 썼다. 스키마가 강제).
+- **강의 근거 검증 파이프라인 산출물** (`generation.by: pipeline`, `docs/LECTURE_PIPELINE.md`). 문장마다 자막 cue 를 인용하고, 결정적 검사와 초안기와 다른 계열 판정자 2명이 모두 `supported` 로 본 문장(`kept`)만 렌더한다. 파일의 생성 필드는 `generation.claimsRef` 원장을 다시 렌더한 결과와 정확히 같아야 하며 `ingest check` 가 CI 에서 대조한다(원장에 없는 문장 = 오류). 카드(`slideUnits`)가 아니라 교재식 읽기 본문(`segments[].readingParagraphs`: 문단 → 문장, 문장마다 근거 자막 구간 `fromSec`·`toSec`)으로 렌더한다(주인 2026-12-02: 1시간 강의 대신 10~15분 읽을거리). 출처 없는 메타(`syllabus`·`slideRange`)는 렌더하지 않는다(§1: 출처 검증 규약 전까지 파이프라인 강의는 `syllabus` 미사용). 생성 내용이 바뀌면 `status: draft` 로 돌아가고, 검수(`review`)는 사람만 한다(초안기·판정자가 이미 세 계열을 다 썼다. 스키마가 강제).
 - **NotebookLM 입력과 슬라이드 출처** (2026-11-16 검수에서 두 강의가 fail 한 뒤 추가). 노트북에 넣은 소스를 `generation.sources[]` 에 적고, 강의 영상(`youtube`) 또는 자막(`transcript`)이 반드시 들어가야 한다(스키마). AG 파일 안의 NotebookLM 카드도 같다(`ingest check`). 슬라이드 번호(`slideRange`·`slideNumberLabel`)는 `syllabus.slidesUrl`(실제 PDF)의 쪽수로만 매기고 `deckPageCount` 를 넘으면 오류다. 덱이 없으면 슬라이드 필드를 모두 뺀다. `notebookLmUrl` 은 `…/notebook/<id>` 공유 URL 만 허용한다. 카드 시각이 전부 구간 시작과 같으면 경고한다. 이 규칙들은 지어내기를 어렵게 만들 뿐이며, 마지막 방어선은 자막 대조 검수다.
 - 검수자는 frontmatter 의 `review` 만 쓴다. 본문은 고치지 않고 `reasons` 에 적는다. 수정은 소유자가 한다.
 - `fail` 이면 소유자가 고친 뒤 `review` 를 지우고 다시 요청한다.
@@ -183,7 +183,7 @@ type LectureSyllabus = {
   readingLinks: { title: string; url: string }[];
 };
 
-// 생성 콘텐츠(summaryKo, slideRange, slideUnits, syllabus)는 draft 면 응답에서 빠진다 (§5). 화면에서 가리는 것이 아니다
+// 생성 콘텐츠(summaryKo, slideRange, slideUnits, readingParagraphs, syllabus)는 draft 면 응답에서 빠진다 (§5). 화면에서 가리는 것이 아니다
 type LectureSegmentView = {
   id: string; startSec: number; endSec: number; title: string; // title = YouTube 챕터 제목
   summaryKo?: string;                       // 구간 학습 가이드
@@ -212,7 +212,7 @@ type LectureView = {
 
 - 외부 콘텐츠를 렌더링하는 모든 곳에 `Attribution` 배지(출처·라이선스·원본 링크)를 둔다. M4 DOM 검사 대상이다.
 - NotebookLM이 만든 해설에는 "NotebookLM 생성" 표기를 붙인다 (`generatedBy`).
-- `status: draft` 강의 파일의 생성 콘텐츠(`summaryKo`, `syllabus`, `slideUnits`)는 학습자 화면에 보이지 않는다. 영상과 YouTube 챕터 이동만 남긴다. 검수를 통과한 `reviewed` 이상만 노출한다 (사용자 결정 2026-11-16). 가리는 곳은 데이터 로더다: draft 면 필드 자체를 빼서 HTML·RSC payload·JS 번들에 싣지 않는다. 개발 미리보기는 서버 전용 플래그 `STUDY_SHOW_DRAFT=1` 로만 켠다.
+- `status: draft` 강의 파일의 생성 콘텐츠(`summaryKo`, `syllabus`, `slideUnits`, `readingParagraphs`)는 학습자 화면에 보이지 않는다. 영상과 YouTube 챕터 이동만 남긴다. 검수를 통과한 `reviewed` 이상만 노출한다 (사용자 결정 2026-11-16). 가리는 곳은 데이터 로더다: draft 면 필드 자체를 빼서 HTML·RSC payload·JS 번들에 싣지 않는다. 개발 미리보기는 서버 전용 플래그 `STUDY_SHOW_DRAFT=1` 로만 켠다.
 - 강의 영상은 YouTube 임베드만 쓴다. 세그먼트를 클릭하면 `startSec` 로 이동한다.
 - 375px·1440px 에서 가로 스크롤이 없어야 한다.
 - 로그인·계정이 없는 단일 사용자 앱이다 (주인 결정 2026-12-01). 복습은 API 모드(`STUDY_API_URL`)에서 로그인 없이 저장하고, 파일 모드에서는 저장하지 않는 데모라고 화면에 밝힌다. 문항 화면의 답안 제출은 채점 API 가 생길 때까지 데모 로그인 뒤에 둔다.

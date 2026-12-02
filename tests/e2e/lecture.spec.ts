@@ -29,6 +29,7 @@ test("draft 강의는 생성 콘텐츠 없이 영상과 챕터만 보인다", as
   await page.goto(LECTURE);
   await expect(page.getByTestId("draft-learner-notice")).toBeVisible();
   await expect(page.getByTestId("slide-by-slide-reader")).toHaveCount(0);
+  await expect(page.getByTestId("lecture-reading-view")).toHaveCount(0);
   await expect(page.getByTestId("syllabus-metadata-card")).toHaveCount(0);
   await expect(page.locator('[data-testid^="segment-summary-"]')).toHaveCount(0);
   await expect(page.locator('[data-testid^="segment-jump-"]').first()).toBeVisible();
