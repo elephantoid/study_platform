@@ -32,7 +32,7 @@ followUps:
 - id: boost-algo-010-f2
   order: 2
   promptMd: 분할 정복 알고리즘의 시간 복잡도를 점화식으로 세우고 마스터 정리로 풀어 보세요. 합병 정렬, 이진 탐색, 그리고 크기 $N/2$인 곱셈 3번으로 큰 수를 곱하는 카라추바 곱셈에 적용하세요.
-  hintKo: $T(N) = aT(N/b) + f(N)$에서 $N^{\log_b a}$와 $f(N)$의 차수를 비교합니다.
+  hintKo: T(N) = a·T(N/b) + f(N)에서 N^(log_b a)와 f(N)의 차수를 비교합니다.
   rubricKeywords:
   - T(N) = aT(N/b) + f(N), 기준은 N^(log_b a)
   - '합병 정렬: a=2, b=2, f=N → Θ(N log N)'
@@ -46,7 +46,7 @@ followUps:
 - id: boost-algo-010-f3
   order: 3
   promptMd: $a^n$을 $n$번 곱하는 대신 분할 정복으로 계산하는 방법과 곱셈 횟수를 설명하세요. 같은 방법을 피보나치 수에 쓰려면 어떻게 하나요?
-  hintKo: $n$이 짝수일 때와 홀수일 때 $a^n$을 $a^{\lfloor n/2 \rfloor}$로 나타내 보세요. 피보나치는 2×2 행렬의 거듭제곱으로 쓸 수 있습니다.
+  hintKo: n이 짝수일 때와 홀수일 때 aⁿ을 a^⌊n/2⌋로 나타내 보세요. 피보나치는 2×2 행렬의 거듭제곱으로 쓸 수 있습니다.
   rubricKeywords:
   - a^n = (a^(n/2))^2, 홀수면 a를 한 번 더 곱함
   - 곱셈 O(log n)번
