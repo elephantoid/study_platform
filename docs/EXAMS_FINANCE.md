@@ -372,7 +372,7 @@ answer: roe
 tolerance: 0.05                     # 선택. 값의 1% 이하
 ```
 
-식은 `ast` 로 파싱해 사칙·거듭제곱(지수 ≤1000)·이미 정의된 이름·숫자/리스트 리터럴·허용 함수(`abs min max round sum sqrt ln log10 exp npv irr annuity`)만 평가한다. import·속성 접근·임의 호출은 오류다(자동 보안 리뷰 지적 반영: 처음 안의 `python -I` 실행을 버렸다). 정답 선택지는 숫자가 정확히 하나여야 하고(`(1,200)`·`−3` 음수 지원, 천 단위 쉼표 검사), 그 표시 반올림 또는 `tolerance` 안이어야 하며, 다른 선택지는 그 범위 밖이어야 한다. `calc: true` 카드에 spec 이 없거나, spec 에 카드가 없거나, `calc/` 에 YAML 이 아닌 파일이 있으면 오류다. 비공개 루트가 없으면 0건 검사로 통과한다(CI). 테스트는 합성 카드만 쓴다(`pipeline/tests/test_calcverify.py`).
+식은 `ast` 로 파싱해 사칙·거듭제곱(지수 ≤1000)·이미 정의된 이름·숫자/리스트 리터럴·허용 함수(`abs min max round sum sqrt ln log10 exp npv irr annuity`)만 평가한다. import·속성 접근·임의 호출은 오류다(자동 보안 리뷰 지적 반영: 처음 안의 `python -I` 실행을 버렸다). 모든 선택지는 숫자가 정확히 하나여야 하고(`(1,200)`·`−3` 음수 지원, 천 단위 쉼표 검사), 중간값은 |x| ≤ 1e18, 식은 노드 200개 이하다. 정답 선택지는, 그 표시 반올림 또는 `tolerance` 안이어야 하며, 다른 선택지는 그 범위 밖이어야 한다. 비공개 루트의 모든 mcq 는 `calc: true|false` 를 명시해야 하고(빠뜨려 검사를 피하지 못하게), `calc: true` 카드에 spec 이 없거나, spec 에 카드가 없거나, `calc/` 에 YAML 이 아닌 파일이 있으면 오류다. 비공개 루트가 없으면 0건 검사로 통과한다(CI). 테스트는 합성 카드만 쓴다(`pipeline/tests/test_calcverify.py`).
 
 ## 9. 주차별 학습 계획 (세 시험 동시)
 

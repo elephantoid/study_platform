@@ -6,7 +6,7 @@ from study_pipeline import calcverify
 from study_pipeline.cli import main
 
 
-def card(choices: list[str], answer: int, type_: str = "mcq", extra: str = "") -> str:
+def card(choices: list[str], answer: int, type_: str = "mcq", extra: str = "calc: true\n") -> str:
     lines = "\n".join(f"- '{c}'" for c in choices)
     return f"---\nid: x\ntype: {type_}\n{extra}choices:\n{lines}\nanswerIndex: {answer}\n---\n\n## 문제\n\n계산\n\n## 해설\n\n풀이\n"
 
@@ -65,6 +65,7 @@ def test_finance_helpers():
 @pytest.mark.parametrize("expr", [
     "__import__('os').system('true')", "open('x')", "(1).__class__", "x", "lambda: 1",
     "[i for i in range(3)]", "2 ** 100000", "'a' * 3", "sum.__doc__",
+    "999 ** 999", "10 ** 9 * 10 ** 9 * 10 ** 9", "+".join(["1"] * 150),
 ])
 def test_anything_but_arithmetic_is_refused(expr):
     with pytest.raises(ValueError):
@@ -77,7 +78,7 @@ def test_anything_but_arithmetic_is_refused(expr):
     ("vars: {a: 1}\nsteps: {a: a + 1}\nanswer: a\n", "redefines"),
     ("vars: {a: 1}\nanswer: a\nextra: 1\n", "spec keys"),
     ("vars: {a: 1}\nanswer: a\ntolerance: .nan\n", "positive number"),
-    ("vars: {a: 1}\nanswer: exp(1000)\n", "OverflowError"),
+    ("vars: {a: 1}\nanswer: exp(1000)\n", "overflow"),
 ])
 def test_broken_spec_is_an_error(tmp_path, spec, needle):
     make(tmp_path, "c1", card(["1", "2"], 0), spec)
@@ -85,8 +86,20 @@ def test_broken_spec_is_an_error(tmp_path, spec, needle):
     assert len(errors) == 1 and needle in errors[0], errors
 
 
+def test_distractor_without_a_number_is_an_error(tmp_path):
+    make(tmp_path, "c1", card(["12.5%", "답 없음", "15%"], 0), ROE)
+    assert any("choice 1 '답 없음' must hold exactly one number" in e for e in calcverify.verify(tmp_path)[0])
+
+
+def test_mcq_must_declare_calc(tmp_path):
+    make(tmp_path, "c1", card(["1", "2"], 0, extra=""), None)
+    make(tmp_path, "c2", card(["1", "2"], 0, extra="calc: false\n"), None)
+    errors, _ = calcverify.verify(tmp_path)
+    assert errors == ["questions/t/c1.md: mcq card must say calc: true or calc: false"]
+
+
 def test_coverage_both_ways(tmp_path):
-    make(tmp_path, "c1", card(["1", "2"], 0, extra="calc: true\n"), None)  # flagged card, no spec
+    make(tmp_path, "c1", card(["1", "2"], 0), None)  # calc: true, no spec
     make(tmp_path, "orphan", None, "vars: {a: 1}\nanswer: a\n")                # spec, no card
     make(tmp_path, "c2", card(["1", "2"], 0, type_="concept"), "vars: {a: 1}\nanswer: a\n")
     (tmp_path / "calc" / "c3.py").write_text("print(1)\n")

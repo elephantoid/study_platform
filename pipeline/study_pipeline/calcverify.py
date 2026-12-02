@@ -11,9 +11,11 @@ Specs are data, not code: every expression is parsed with `ast` and only arithme
 defined, number/list literals and the functions in `FUNCS` are evaluated. Nothing is imported or
 executed. The answer is in the unit the choices print (12.5 for "12.5%", 1200 for "1,200억원").
 
-The correct choice must hold exactly one number, equal to the answer within its display rounding
-(half a unit of its last printed digit) or the spec's tolerance (at most 1% of the value), and no
-other choice may fall inside that band. A card whose frontmatter says `calc: true` must have a spec.
+Every choice must hold exactly one number. The correct one must equal the answer within its display
+rounding (half a unit of its last printed digit) or the spec's tolerance (at most 1% of the value),
+and no other choice may fall inside that band. Every mcq card under the root must say `calc: true`
+or `calc: false` (so the check cannot be skipped by leaving it out), and `calc: true` needs a spec.
+Intermediate values are bounded (|x| <= 1e18) and expressions to 200 nodes.
 """
 
 import ast
@@ -28,6 +30,8 @@ from .check import split_front
 
 MAX_TOLERANCE_RATIO = 0.01
 MAX_EXPONENT = 1000
+MAX_MAGNITUDE = 1e18   # every intermediate value; money in 원 fits with room to spare
+MAX_NODES = 200        # per expression
 _MINUS = str.maketrans({"−": "-", "‒": "-", "–": "-", "—": "-", "―": "-"})
 _NUM = re.compile(r"(\()?(-)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(\))?")
 
@@ -78,20 +82,34 @@ def evaluate(expr: str, env: dict[str, float]):
                 return env[name]
             case ast.BinOp(left=l, op=op, right=r) if type(op) in _BIN:
                 a, b = ev(l), ev(r)
-                if isinstance(op, ast.Pow) and abs(b) > MAX_EXPONENT:
-                    raise ValueError(f"exponent {b} too large")
-                return _BIN[type(op)](a, b)
+                if isinstance(op, ast.Pow):
+                    if abs(b) > MAX_EXPONENT:
+                        raise ValueError(f"exponent {b} too large")
+                    a, b = float(a), float(b)  # float pow overflows instead of building a huge int
+                return safe(_BIN[type(op)], a, b)
             case ast.UnaryOp(op=op, operand=x) if type(op) in _UNARY:
                 return _UNARY[type(op)](ev(x))
             case ast.List(elts=e) | ast.Tuple(elts=e):
                 return [ev(x) for x in e]
             case ast.Call(func=ast.Name(id=f), args=args, keywords=[]) if f in FUNCS:
-                return FUNCS[f](*[ev(a) for a in args])
+                return safe(FUNCS[f], *[ev(a) for a in args])
         raise ValueError(f"not allowed in a calc spec: {ast.unparse(n) if not isinstance(n, ast.Expression) else expr}")
+    def bounded(v):
+        for x in v if isinstance(v, list) else [v]:
+            if isinstance(x, (int, float)) and not (math.isfinite(x) and abs(x) <= MAX_MAGNITUDE):
+                raise ValueError(f"intermediate value out of range in {expr!r}")
+        return v
+    def safe(f, *a):
+        try:
+            return bounded(f(*a))
+        except OverflowError as e:
+            raise ValueError(f"overflow in {expr!r}") from e
     try:
         tree = ast.parse(str(expr), mode="eval")
     except SyntaxError as e:
         raise ValueError(f"syntax error in {expr!r}") from e
+    if sum(1 for _ in ast.walk(tree)) > MAX_NODES:
+        raise ValueError(f"expression longer than {MAX_NODES} nodes")
     return ev(tree)
 
 
@@ -140,8 +158,9 @@ def check_card(front: dict, value: float, tolerance: float | None = None) -> lis
     if not isinstance(ai, int) or not 0 <= ai < len(choices):
         return ["answerIndex is missing or out of range"]
     parsed = [parse_choice(c) for c in choices]
-    if parsed[ai] is None:
-        return [f"correct choice {choices[ai]!r} must hold exactly one number"]
+    if unparsed := [i for i, p in enumerate(parsed) if p is None]:
+        # A distractor without one clear number could hide a second correct answer.
+        return [f"choice {i} {choices[i]!r} must hold exactly one number" for i in unparsed]
     shown, rounding = parsed[ai]
     band = rounding
     if tolerance is not None:
@@ -172,6 +191,8 @@ def verify(root: Path) -> tuple[list[str], int]:
             if cid in specs:
                 errors.append(f"{path.relative_to(root)}: {e}")
             continue
+        if fronts[cid].get("type") == "mcq" and not isinstance(fronts[cid].get("calc"), bool):
+            errors.append(f"{path.relative_to(root)}: mcq card must say calc: true or calc: false")
         if fronts[cid].get("calc") is True and cid not in specs:
             errors.append(f"{path.relative_to(root)}: calc: true but no calc/{cid}.yaml")
     for cid, spec in sorted(specs.items()):
