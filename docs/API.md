@@ -78,7 +78,8 @@
 | `topic` | topic id | 카테고리. 상위 토픽을 주면 하위 토픽 카드까지 포함 (`cs-core` → `algorithm`, `network`, …) |
 | `source` | source id | `content/sources.yaml` 의 출처 (`boost-ai-tech-interview`, `cs329z-2026au`, …) |
 | `difficulty` | `basic` \| `intermediate` \| `advanced` | 난이도 |
-| `role` | `mle` \| `rs` \| `agent` \| `ds` | 직무 태그 |
+| `role` | `mle` \| `rs` \| `agent` \| `ds` \| `eip` | 직무 태그 (`eip` = 정보처리기사 필기 트랙) |
+| `standard` | `eip-w-2027` | 출제기준. 그 기준 태그(`examStandards`)가 있는 카드와 태그가 없는 카드(면접 카드)만 남긴다 (CONTRACT §3.2) |
 | `status` | `draft` \| `reviewed` \| `published` | 검수 상태. 지금 콘텐츠는 전부 `draft` |
 | `limit` | 1–200, 기본 50 | 페이지 크기. 범위 밖이면 400 |
 | `offset` | 0 이상, 기본 0 | 건너뛸 개수 |
@@ -187,6 +188,7 @@ PLAN M3 완료 기준: 카드 10개를 평가하면 `ReviewCard.due` 가 FSRS �
 | `newLimit` | 0–1000 | 이 요청의 새 카드 하루 한도. 없으면 `STUDY_NEW_CARDS_PER_DAY` |
 | `type` | `concept` \| `quiz` \| `open` \| `mcq` | 카드 종류 |
 | `topic` | topic id | 하위 토픽 포함 |
+| `standard` | `eip-w-2027` | `GET /api/cards` 와 같다 |
 
 ```json
 {
@@ -254,7 +256,30 @@ web 은 `STUDY_API_URL` 이 있을 때만 이 API 로 복습한다. 브라우저
 
 ## 5. 채점 (GRADER.md)
 
-`server/src/grader.rs` 에 **결정적 부분만** 순수 함수로 구현했다. HTTP 로는 아직 열지 않는다.
+### `POST /api/attempts` (mcq, 결정적)
+
+본문은 `{ "questionId": "<id>", "answer": <보기 인덱스 0..n-1> }` 이고 다른 필드는 거부한다. 1 KiB 제한이 있고 `application/json` 이어야 한다. 아무것도 저장하지 않는다. 토큰도 필요 없다(읽기 전용, §4.5). FSRS 평가는 따로 `POST /api/review/{id}` 로 한다.
+
+mcq 의 `answerIndex` 와 `## 해설` 은 **이 응답에서만** 나온다. `GET /api/cards`·`GET /api/cards/{id}`·복습 큐·복습 상태 응답에는 없다(CONTRACT §3.2, `server/tests/attempts.rs` 가 응답 원문으로 검사한다).
+
+```json
+{ "questionId": "eip-db-q001", "score": 0, "maxScore": 1, "verdict": "fail",
+  "criteria": [], "deductions": [], "feedbackKo": "오답입니다. 정답은 3번입니다.",
+  "correct": false, "chosenIndex": 0, "correctIndex": 2, "explanationMd": "…", "suggestedRating": 1 }
+```
+
+| 오류 | 상태 | 경우 |
+|---|---|---|
+| `INVALID_BODY` | 400 | `answer` 가 정수 보기 인덱스가 아니거나 범위 밖, 필드 누락이나 추가, `concept` 카드(채점하지 않음) |
+| `INVALID_ID` / `CARD_NOT_FOUND` | 400 / 404 | `questionId` 형식이 틀렸거나 그런 카드가 없음 |
+| `GRADER_UNAVAILABLE` | 503 | `open` 카드. 모델 채점은 아직 연결하지 않았다 |
+| `UNSUPPORTED_MEDIA_TYPE` / `PAYLOAD_TOO_LARGE` | 415 / 413 | §4 와 같다 |
+
+`suggestedRating` 은 오답이면 1(Again), 정답이면 3(Good)이다. UI 는 오답일 때 Again 을 고정한다. 오답인데 Good 을 받으면 FSRS 안정도가 거짓이 되기 때문이다.
+
+### 서술형 채점 (open)
+
+`server/src/grader.rs` 에 **결정적 부분만** 순수 함수로 구현했다. HTTP 로는 아직 열지 않는다(`GRADER_UNAVAILABLE`).
 
 | 구현함 (GRADER.md) | 함수 |
 |---|---|
@@ -268,9 +293,8 @@ web 은 `STUDY_API_URL` 이 있을 때만 이 API 로 복습한다. 브라우저
 
 TODO (GRADER.md §6 순서상 아직 아님):
 - 모델 호출 (Haiku → Sonnet 캐스케이드, 구조화 출력), 결과 캐시 `(questionId, rubricHash, answerHash)` (D6)
-- `POST /api/attempts` `{ questionId, answer }` → `GradeResult`. 답안 1~3000자·`open` 여부 검증, 실패 시 `GRADER_UNAVAILABLE`
+- `open` 의 `POST /api/attempts` → `GradeResult`. 답안 1~3000자 검증
 - 꼬리질문 채점: GRADER.md 는 "같은 엔진에 `rubricKeywords`·`maxScore`" 라고만 한다. 항목 구조가 달라 결정 규칙이 아직 정의되지 않았다
-- `mcq` 채점 (`answerIndex` 비교). 지금 `mcq` 카드가 0개다
 
 ## 6. 범위 밖 (CONTRACT §4 에 있지만 아직 구현하지 않음)
 
@@ -278,6 +302,6 @@ TODO (GRADER.md §6 순서상 아직 아님):
 |---|---|
 | `GET /api/roles/:roleId/dashboard` | 강의 데이터가 서버에 없다. `dueCount` 는 이제 `GET /api/review/stats` 로 얻을 수 있다 |
 | `GET /api/lectures/:id` | `content/lectures/` 가 아직 없다 (AG 담당) |
-| `POST /api/attempts` | §5 |
+| `POST /api/attempts` (open) | §5. mcq 는 구현됨 |
 
 CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards/:id` 다. 응답은 `QuestionView` 의 상위 집합이라 UI 는 경로만 바꾸면 된다. 경로를 하나로 맞추는 일은 공용 파일인 CONTRACT 변경 PR 로 한다.

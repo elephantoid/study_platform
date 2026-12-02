@@ -589,7 +589,9 @@ fn build_card(
         prompt_md,
         explanation_md,
         choices: q.choices,
+        answer_index: q.answer_index,
         rubric: q.rubric,
+        exam_standards: q.exam_standards,
         follow_ups,
     })
 }

@@ -9,7 +9,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{Day, LogRow, Rating, Review, State as CardStateKind, is_due, is_later_today};
-use crate::api::{AppState, TypeFilter, checked_id, is_valid_id};
+use crate::api::{AppState, TypeFilter, checked_id, checked_standard, in_standard, is_valid_id};
 use crate::config::MAX_NEW_CARDS_PER_DAY;
 use crate::content::Store;
 use crate::content::model::{Card, CardType, Status};
@@ -22,7 +22,7 @@ pub const MAX_BODY_BYTES: usize = 1024;
 const LOG_LIMIT: u32 = 50;
 
 const QUEUE_HELP: &str = "invalid query. Allowed: limit=1-200, newLimit=0-1000, \
-type=concept|quiz|open|mcq, topic=<id>";
+type=concept|quiz|open|mcq, topic=<id>, standard=eip-w-2027";
 const BODY_HELP: &str = "body must be JSON {\"rating\": 1|2|3|4} with no other fields";
 
 fn iso(t: DateTime<Utc>) -> String {
@@ -85,6 +85,7 @@ pub struct QueueQuery {
     #[serde(rename = "type")]
     card_type: Option<TypeFilter>,
     topic: Option<String>,
+    standard: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -117,6 +118,7 @@ pub async fn queue(
     let Query(q) = query.map_err(|_| ApiError::InvalidQuery(QUEUE_HELP.into()))?;
     let store = app.store.clone();
     let topic = checked_id("topic", q.topic.as_deref(), |v| store.has_topic(v))?.map(str::to_owned);
+    let standard = checked_standard(q.standard.as_deref())?.map(str::to_owned);
     let limit = q.limit.unwrap_or(DEFAULT_QUEUE_LIMIT);
     if !(1..=MAX_QUEUE_LIMIT).contains(&limit) {
         return Err(ApiError::InvalidQuery(format!(
@@ -149,7 +151,8 @@ pub async fn queue(
                 topic
                     .as_deref()
                     .is_none_or(|t| c.topic_path.iter().any(|p| p == t))
-            });
+            })
+            .filter(|c| in_standard(c, standard.as_deref()));
         let plan = super::plan_queue(cards, &states, now, &day, new_left);
         Ok(QueueResponse {
             items: plan
