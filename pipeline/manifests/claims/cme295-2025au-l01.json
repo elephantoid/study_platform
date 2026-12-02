@@ -4944,6 +4944,1086 @@
    "segmentId": "cme295-2025au-l01-s09",
    "status": "kept",
    "textKo": "크로스 어텐션은 인코더 출력을 키와 값으로, 셀프 어텐션 출력을 쿼리로 사용하고, 그 뒤에 FFN이 표현을 더 풍부하게 만든다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0008",
+     "to": "c0021"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 24.72,
+     "toSec": 67.53
+    }
+   ],
+   "field": "segments/s01/summaryKo/0",
+   "id": "cme295-2025au-l01-s01-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cv9vo-4461e1",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "쌍둥이 강사의 출신 학교와 세 직장 경력 및 대규모 언어 모델 업무가 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dah7x-3b2cd8",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "쌍둥이 형제라는 점과 프랑스에서 다닌 학교, 세 회사의 근무 경력, 대규모 언어 모델 업무를 모두 소개한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 0,
+   "repairOf": "cme295-2025au-l01-s01-k001",
+   "segmentId": "cme295-2025au-l01-s01",
+   "status": "kept",
+   "textKo": "두 강사는 쌍둥이 형제로 프랑스 Centrale Paris를 나왔고, 이후 Uber, Google, Netflix에서 일하며 대규모 언어 모델을 다뤄 왔다고 소개한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0127",
+     "to": "c0133"
+    },
+    {
+     "from": "c0152",
+     "to": "c0156"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 449.54,
+     "toSec": 468.9
+    },
+    {
+     "fromSec": 520.44,
+     "toSec": 532.73
+    }
+   ],
+   "field": "segments/s02/summaryKo/1",
+   "id": "cme295-2025au-l01-s02-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cv9vo-4461e1",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "중간·기말 각 50% 비중, 숙제 및 코딩 문제 없음, 수업 개념 집중이 모두 명시됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dah7x-3b2cd8",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "중간·기말이 각각 50%이고 숙제와 코딩 문제가 없으며 수업에서 다룬 개념만 출제한다고 한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 7,
+   "repairOf": "cme295-2025au-l01-s02-k002",
+   "segmentId": "cme295-2025au-l01-s02",
+   "status": "kept",
+   "textKo": "성적은 중간고사 50%와 기말고사 50%로 매기며 숙제는 없고, 시험에 코딩 문제는 없고 수업에서 다룬 개념에 집중한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0196",
+     "to": "c0205"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 656.08,
+     "toSec": 694.52
+    }
+   ],
+   "field": "segments/s03/summaryKo/0",
+   "id": "cme295-2025au-l01-s03-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cv9vo-4461e1",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "자연어 처리 약자 정의, 텍스트 처리 분야 설명, 세 범주 구분과 첫 범주 분류가 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dah7x-3b2cd8",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "NLP가 자연어 처리의 약자라고 설명하고, 텍스트를 다루는 과제를 세 범주로 나누며 분류를 첫째로 든다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 14,
+   "repairOf": "cme295-2025au-l01-s03-k001",
+   "segmentId": "cme295-2025au-l01-s03",
+   "status": "kept",
+   "textKo": "NLP는 자연어 처리의 약자로 텍스트를 다루는 분야이며, 과제를 크게 세 가지 범주로 나눌 수 있고 첫 번째 범주는 분류이다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0369",
+     "to": "c0376"
+    },
+    {
+     "from": "c0388",
+     "to": "c0398"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1243.5,
+     "toSec": 1267.88
+    },
+    {
+     "fromSec": 1316.96,
+     "toSec": 1358.23
+    }
+   ],
+   "field": "segments/s03/summaryKo/1",
+   "id": "cme295-2025au-l01-s03-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cv9vo-4461e1",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "각 평가 지표의 우열 기준과 2017년 논문 기반 계산량·데이터 확장 배경이 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dah7x-3b2cd8",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "세 지표에서 어느 방향이 좋은지 밝히고, 2017년 논문을 토대로 연산과 데이터를 늘려 LLM이 등장했다고 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 15,
+   "repairOf": "cme295-2025au-l01-s03-k002",
+   "segmentId": "cme295-2025au-l01-s03",
+   "status": "kept",
+   "textKo": "BLEU와 ROUGE는 높을수록, 펄플렉시티는 낮을수록 좋으며, 대규모 언어 모델은 2017년 트랜스포머 논문을 토대로 계산량과 데이터를 키워 등장했다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0237",
+     "to": "c0255"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 793.51,
+     "toSec": 848.42
+    }
+   ],
+   "field": "segments/s03/notes/6",
+   "id": "cme295-2025au-l01-s03-k5009",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cv9vo-4461e1",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "생성 범주의 입출력 형태, 가변 출력 길이, 번역·질의응답·요약·코드·시 생성이 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dah7x-3b2cd8",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "생성을 마지막 범주로 두고 텍스트 입출력, 미리 알 수 없는 출력 길이, 제시된 예시를 모두 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 22,
+   "repairOf": "cme295-2025au-l01-s03-k009",
+   "segmentId": "cme295-2025au-l01-s03",
+   "status": "kept",
+   "textKo": "마지막 범주인 생성은 텍스트를 입력받아 텍스트를 출력하며, 출력 길이를 미리 알 수 없고 기계 번역, 질의응답, 요약, 코드나 시 생성이 포함된다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0329",
+     "to": "c0336"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1095.18,
+     "toSec": 1120.76
+    }
+   ],
+   "field": "segments/s03/notes/10",
+   "id": "cme295-2025au-l01-s03-k5013",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cv9vo-4461e1",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "텍스트 쌍 필요에 따른 데이터 확보 어려움과 다국어 쌍 시퀀스 데이터셋 설명이 일치함."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dah7x-3b2cd8",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "텍스트 쌍이 필요해 자료를 구하기 어렵다고 하고, 여러 언어의 시퀀스 쌍을 담은 WMT를 예로 든다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 26,
+   "repairOf": "cme295-2025au-l01-s03-k013",
+   "segmentId": "cme295-2025au-l01-s03",
+   "status": "kept",
+   "textKo": "기계 번역은 텍스트 쌍이 필요해서 데이터셋을 구하기 어렵고, WMT는 여러 언어로 짝지어진 시퀀스를 담은 대표적인 데이터셋이다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0405",
+     "to": "c0426"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1376.83,
+     "toSec": 1456.13
+    }
+   ],
+   "field": "segments/s04/summaryKo/0",
+   "id": "cme295-2025au-l01-s04-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cv9vo-4461e1",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "모델이 텍스트 대신 숫자를 이해해 임의 단위로 자르는 토큰화와 토큰 명칭이 모두 명시됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dah7x-3b2cd8",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "모델이 숫자를 이해한다고 설명하고, 텍스트를 임의의 단위로 나누는 과정을 토큰화, 그 단위를 토큰이라 부른다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 30,
+   "repairOf": "cme295-2025au-l01-s04-k001",
+   "segmentId": "cme295-2025au-l01-s04",
+   "status": "kept",
+   "textKo": "모델은 텍스트가 아니라 숫자를 이해하므로 텍스트를 임의의 단위로 자르는 토큰화가 필요하고, 그 단위를 토큰이라 부른다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0432",
+     "to": "c0444"
+    },
+    {
+     "from": "c0496",
+     "to": "c0505"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1480.16,
+     "toSec": 1527.42
+    },
+    {
+     "fromSec": 1721.54,
+     "toSec": 1761.35
+    }
+   ],
+   "field": "segments/s04/summaryKo/1",
+   "id": "cme295-2025au-l01-s04-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cv9vo-4461e1",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "단어 단위 토큰화에서 단복수 유사어가 별개 토큰이 되고 미등장 단어가 미등록어가 됨이 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dah7x-3b2cd8",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "단어 단위에서는 단수형과 복수형이 별개 토큰이 되고 학습 때 보지 못한 단어는 OOV로 처리된다고 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 31,
+   "repairOf": "cme295-2025au-l01-s04-k002",
+   "segmentId": "cme295-2025au-l01-s04",
+   "status": "kept",
+   "textKo": "단어 단위 토큰화는 bear와 bears처럼 비슷한 단어가 서로 다른 토큰이 되고, 학습 때 못 본 단어는 OOV가 되는 한계가 있다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0559",
+     "to": "c0567"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1948.64,
+     "toSec": 1983.85
+    }
+   ],
+   "field": "segments/s05/summaryKo/0",
+   "id": "cme295-2025au-l01-s05-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cz7er-3a5bfd",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "원-핫 표현 시 모든 벡터가 직교하는 문제와 유사한 의미의 토큰이 높은 유사도를 갖기를 원한다는 점이 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5datp4-d9a3a1",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "원-핫 벡터는 서로 직교하며, 의미가 비슷한 토큰은 유사도가 높아야 한다고 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 40,
+   "repairOf": "cme295-2025au-l01-s05-k001",
+   "segmentId": "cme295-2025au-l01-s05",
+   "status": "kept",
+   "textKo": "원-핫 인코딩으로 표현하면 모든 벡터가 서로 직교하게 되는 것이 문제이며, 의미가 비슷한 토큰은 유사도가 높기를 원한다."
+  },
+  {
+   "checks": [
+    {
+     "check": "D1",
+     "code": "range-too-long",
+     "detail": "c0644–c0670 107s > 90s",
+     "level": "drop"
+    }
+   ],
+   "cites": [
+    {
+     "from": "c0644",
+     "to": "c0670"
+    }
+   ],
+   "dropReasons": [
+    "range-too-long"
+   ],
+   "field": "segments/s05/summaryKo/1",
+   "id": "cme295-2025au-l01-s05-k5002",
+   "kind": "lecture",
+   "order": 41,
+   "repairOf": "cme295-2025au-l01-s05-k002",
+   "segmentId": "cme295-2025au-l01-s05",
+   "status": "dropped",
+   "textKo": "Word2vec은 텍스트에서 문맥을 바탕으로 텍스트의 일부를 예측하는 대리 과제를 통해 임베딩을 데이터로부터 학습한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0530",
+     "to": "c0533"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1845.63,
+     "toSec": 1863.25
+    }
+   ],
+   "field": "segments/s05/notes/0",
+   "id": "cme295-2025au-l01-s05-k5003",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cz7er-3a5bfd",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "각 토큰을 표현하는 단순하고 순진한 방법으로 토큰마다 원-핫 벡터를 할당하는 방식이 직접 설명됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5datp4-d9a3a1",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "토큰마다 원-핫 벡터를 하나씩 할당하는 방법을 단순한 접근으로 소개한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 42,
+   "repairOf": "cme295-2025au-l01-s05-k003",
+   "segmentId": "cme295-2025au-l01-s05",
+   "status": "kept",
+   "textKo": "토큰을 표현하는 단순하고 순진한 방법은 각 토큰에 원-핫 벡터를 하나씩 할당하는 것이다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0710",
+     "to": "c0721"
+    },
+    {
+     "from": "c0729",
+     "to": "c0739"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 2549.26,
+     "toSec": 2597.64
+    },
+    {
+     "fromSec": 2629.57,
+     "toSec": 2676.69
+    }
+   ],
+   "field": "segments/s05/notes/12",
+   "id": "cme295-2025au-l01-s05-k5015",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cz7er-3a5bfd",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "원-핫 입력의 신경망 통과, 소프트맥스 확률 산출, 교차 엔트로피 손실 계산 및 가중치 갱신 과정이 모두 설명됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5datp4-d9a3a1",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "원-핫 입력에서 소프트맥스 확률을 얻고, 교차 엔트로피로 오차를 구해 가중치를 갱신한다고 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 54,
+   "repairOf": "cme295-2025au-l01-s05-k015",
+   "segmentId": "cme295-2025au-l01-s05",
+   "status": "kept",
+   "textKo": "원-핫 입력을 네트워크에 통과시켜 소프트맥스 후 확률을 얻고, 교차 엔트로피 손실로 정답과의 차이를 계산해 가중치를 갱신해 예측을 정답에 가깝게 만든다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0757",
+     "to": "c0763"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 2734.79,
+     "toSec": 2765.73
+    }
+   ],
+   "field": "segments/s05/notes/13",
+   "id": "cme295-2025au-l01-s05-k5016",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cz7er-3a5bfd",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "단어의 원-핫 표현에 학습된 가중치를 곱해 얻는 초록색 표현이 곧 단어 표현이 된다고 설명됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5datp4-d9a3a1",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "원-핫 벡터에 학습된 가중치를 곱해 얻은 초록색 벡터가 단어 표현이라고 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 55,
+   "repairOf": "cme295-2025au-l01-s05-k016",
+   "segmentId": "cme295-2025au-l01-s05",
+   "status": "kept",
+   "textKo": "단어를 원-핫 인코딩으로 표현해 학습된 가중치와 곱하면 초록색 표현이 얻어지고, 이것이 그 단어의 표현이 된다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0890",
+     "to": "c0910"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 3221.12,
+     "toSec": 3305.29
+    }
+   ],
+   "field": "segments/s06/summaryKo/0",
+   "id": "cme295-2025au-l01-s06-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cz7er-3a5bfd",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "단어 표현 평균은 순서를 잃으므로 RNN이 은닉 표현을 유지하고 토큰을 하나씩 보며 순서를 고려한다고 설명됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5datp4-d9a3a1",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "평균은 순서를 잃고, RNN은 은닉 표현을 유지하며 토큰을 하나씩 처리해 순서를 반영한다고 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 57,
+   "repairOf": "cme295-2025au-l01-s06-k001",
+   "segmentId": "cme295-2025au-l01-s06",
+   "status": "kept",
+   "textKo": "단어 표현의 평균은 순서를 잃기 때문에, RNN은 문장의 은닉 표현을 유지하며 토큰을 하나씩 처리해 단어의 순서를 고려한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0978",
+     "to": "c0983"
+    },
+    {
+     "from": "c1055",
+     "to": "c1069"
+    }
+   ],
+   "dropReasons": [
+    "judge-partial"
+   ],
+   "field": "segments/s06/summaryKo/1",
+   "id": "cme295-2025au-l01-s06-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cz7er-3a5bfd",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "partial",
+     "via": "review",
+     "why": "느린 계산도 언급되나, 화자가 말을 정정하여 어텐션의 등장 배경은 과거 기억의 어려움 때문이라고만 설명함."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5datp4-d9a3a1",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "partial",
+     "via": "plan",
+     "why": "느린 계산도 언급하지만, 어텐션의 직접 연결은 과거를 기억하기 어려운 문제와 연결해 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 58,
+   "repairOf": "cme295-2025au-l01-s06-k002",
+   "segmentId": "cme295-2025au-l01-s06",
+   "status": "dropped",
+   "textKo": "RNN은 장기 의존성 문제로 과거를 기억하기 어렵고 계산이 매우 느려서, 과거와 직접 연결을 두는 어텐션 아이디어가 나왔다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1093",
+     "to": "c1108"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 4011.82,
+     "toSec": 4072.32
+    }
+   ],
+   "field": "segments/s07/summaryKo/0",
+   "id": "cme295-2025au-l01-s07-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cz7er-3a5bfd",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "트랜스포머가 어텐션에 의존하며 셀프 어텐션은 순차 처리 대신 텍스트 모든 부분과 한 번에 직접 연결됨이 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5datp4-d9a3a1",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "트랜스포머는 어텐션에 의존하며, 셀프 어텐션은 텍스트의 모든 부분에 한꺼번에 직접 연결한다고 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 72,
+   "repairOf": "cme295-2025au-l01-s07-k001",
+   "segmentId": "cme295-2025au-l01-s07",
+   "status": "kept",
+   "textKo": "트랜스포머는 어텐션 메커니즘에 의존하며, 셀프 어텐션은 순차 처리 대신 모델이 텍스트의 모든 부분과 한꺼번에 직접 연결되게 하는 방식이다."
+  },
+  {
+   "checks": [
+    {
+     "check": "D1",
+     "code": "range-too-long",
+     "detail": "c1133–c1154 90s > 90s",
+     "level": "drop"
+    }
+   ],
+   "cites": [
+    {
+     "from": "c1133",
+     "to": "c1154"
+    }
+   ],
+   "dropReasons": [
+    "range-too-long"
+   ],
+   "field": "segments/s07/summaryKo/1",
+   "id": "cme295-2025au-l01-s07-k5002",
+   "kind": "lecture",
+   "order": 73,
+   "repairOf": "cme295-2025au-l01-s07-k002",
+   "segmentId": "cme295-2025au-l01-s07",
+   "status": "dropped",
+   "textKo": "쿼리를 모든 키와 비교해 유사도를 따지고, 더 유사한 것에 가중치를 두어 그에 대응하는 밸류를 가져온다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1209",
+     "to": "c1214"
+    },
+    {
+     "from": "c1302",
+     "to": "c1310"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 4441.79,
+     "toSec": 4466.34
+    },
+    {
+     "fromSec": 4768.83,
+     "toSec": 4805.43
+    }
+   ],
+   "field": "segments/s08/summaryKo/0",
+   "id": "cme295-2025au-l01-s08-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5cz7er-3a5bfd",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "인코더와 디코더 두 부분 구성 및 인코더 어텐션, 마스크드 셀프 어텐션, 크로스 어텐션의 역할이 모두 설명됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5datp4-d9a3a1",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "인코더와 디코더를 소개하고, 각 어텐션이 입력, 디코딩된 내용, 입력을 각각 참조한다고 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 82,
+   "repairOf": "cme295-2025au-l01-s08-k001",
+   "segmentId": "cme295-2025au-l01-s08",
+   "status": "kept",
+   "textKo": "셀프 어텐션을 위한 아키텍처는 인코더와 디코더 두 부분으로 이루어지며, 인코더의 어텐션은 입력을, 디코더의 마스크드 셀프 어텐션은 지금까지 디코딩된 것을, 크로스 어텐션은 입력에서 본 것을 바탕으로 표현한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1373",
+     "to": "c1379"
+    },
+    {
+     "from": "c1405",
+     "to": "c1407"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 5016.48,
+     "toSec": 5043.24
+    },
+    {
+     "fromSec": 5139.41,
+     "toSec": 5149.95
+    }
+   ],
+   "field": "segments/s08/summaryKo/1",
+   "id": "cme295-2025au-l01-s08-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5d6jv0-85509a",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "헤드의 정의, 다중 헤드를 통한 서로 다른 투영 학습, 저자들의 레이블 스무딩 기법 사용이 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5db6ri-649601",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "헤드의 정의, 여러 헤드의 서로 다른 투영 학습, 저자들의 레이블 스무딩 사용을 모두 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 83,
+   "repairOf": "cme295-2025au-l01-s08-k002",
+   "segmentId": "cme295-2025au-l01-s08",
+   "status": "kept",
+   "textKo": "헤드는 쿼리, 키, 밸류를 얻는 투영 행렬을 가리키며 여러 헤드를 두면 모델이 서로 다른 투영을 학습하고, 레이블 스무딩은 트랜스포머 저자들이 쓴 또 다른 기법이다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1211",
+     "to": "c1219"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 4452.3,
+     "toSec": 4483.86
+    }
+   ],
+   "field": "segments/s08/notes/0",
+   "id": "cme295-2025au-l01-s08-k5003",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5d6jv0-85509a",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "좌우 인코더·디코더 구성과 번역 시 인코더에 원문, 디코더에 예측할 목표 언어가 들어간다는 점이 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5db6ri-649601",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "왼쪽 인코더에는 원문이, 오른쪽 디코더에는 예측할 목표 언어가 들어간다고 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 84,
+   "repairOf": "cme295-2025au-l01-s08-k003",
+   "segmentId": "cme295-2025au-l01-s08",
+   "status": "kept",
+   "textKo": "아키텍처는 왼쪽의 인코더와 오른쪽의 디코더로 이루어지며, 번역에서는 인코더에 원문이, 디코더에 예측할 목표 언어가 들어간다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1325",
+     "to": "c1343"
+    },
+    {
+     "from": "c1349",
+     "to": "c1361"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 4851.48,
+     "toSec": 4918.54
+    },
+    {
+     "fromSec": 4929.92,
+     "toSec": 4976.09
+    }
+   ],
+   "field": "segments/s08/notes/8",
+   "id": "cme295-2025au-l01-s08-k5011",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5d6jv0-85509a",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "토큰화, 임베딩 학습, 위치 인코딩, 인코더, 시작 토큰, 두 어텐션, 소프트맥스 단어 추정이 모두 설명됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5db6ri-649601",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "토큰화부터 임베딩 학습과 위치 인코딩 추가를 거쳐 소프트맥스로 다음 단어를 추정하기까지 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 92,
+   "repairOf": "cme295-2025au-l01-s08-k011",
+   "segmentId": "cme295-2025au-l01-s08",
+   "status": "kept",
+   "textKo": "토큰화, 임베딩 학습, 위치 인코딩 추가, 인코더를 거친 뒤 BOS 토큰으로 번역을 시작해 마스크드 어텐션과 크로스 어텐션을 거치고 소프트맥스로 다음 단어를 추정한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1476",
+     "to": "c1498"
+    },
+    {
+     "from": "c1508",
+     "to": "c1516"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 5397.29,
+     "toSec": 5467.83
+    },
+    {
+     "fromSec": 5496.2,
+     "toSec": 5534.74
+    }
+   ],
+   "field": "segments/s09/summaryKo/0",
+   "id": "cme295-2025au-l01-s09-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5d6jv0-85509a",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "토큰화 후 시작·종료 토큰 추가, 학습된 임베딩과 위치 임베딩 합산, 인코더의 세 행렬 투영이 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5db6ri-649601",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "BOS·EOS 추가, 학습된 임베딩에 위치 임베딩을 더하는 과정, 인코더의 세 투영을 모두 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 98,
+   "repairOf": "cme295-2025au-l01-s09-k001",
+   "segmentId": "cme295-2025au-l01-s09",
+   "status": "kept",
+   "textKo": "토큰화 후 BOS와 EOS 토큰을 붙이고 학습된 임베딩에 위치 임베딩을 더한 뒤, 인코더에서 입력을 Wq, Wk, Wv로 투영해 쿼리, 키, 밸류를 얻는다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1633",
+     "to": "c1653"
+    },
+    {
+     "from": "c1661",
+     "to": "c1664"
+    },
+    {
+     "from": "c1673",
+     "to": "c1675"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 5941.52,
+     "toSec": 6012.33
+    },
+    {
+     "fromSec": 6032.27,
+     "toSec": 6046.37
+    },
+    {
+     "fromSec": 6070.47,
+     "toSec": 6078.73
+    }
+   ],
+   "field": "segments/s09/summaryKo/1",
+   "id": "cme295-2025au-l01-s09-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5d6jv0-85509a",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "시작 토큰 입력, 셀프·크로스 어텐션의 키·밸류 구성, 소프트맥스 단어 예측, 종료 토큰 정지가 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5db6ri-649601",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "BOS로 시작해 두 어텐션을 거치며, 인코더 출력을 키·밸류로 쓰고 소프트맥스로 예측해 EOS에서 멈춘다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 99,
+   "repairOf": "cme295-2025au-l01-s09-k002",
+   "segmentId": "cme295-2025au-l01-s09",
+   "status": "kept",
+   "textKo": "디코더는 BOS 토큰에서 시작해 셀프 어텐션과 인코딩된 임베딩을 키와 밸류로 쓰는 크로스 어텐션을 거치고, 소프트맥스로 다음 단어를 예측하며 EOS 토큰이 나오면 멈춘다."
   }
  ],
  "draft": {

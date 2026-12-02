@@ -324,18 +324,21 @@ def judgeable(claim: dict, segments: set[str] | None = None) -> bool:
 
 def plan(ledger: dict, pack: dict, judges=None, segments: set[str] | None = None,
          max_batch: int = MAX_BATCH, root: Path | None = None) -> list[tuple[Judge, list[dict]]]:
-    """Batches still to call: per judge, uncached claims grouped by segment, at most max_batch per call."""
+    """Batches still to call: per judge, uncached claims in segment order, at most max_batch per call.
+
+    A batch may span segments: every claim carries its own cited excerpt (±30 s), so packing a few
+    claims of several short segments into one call saves calls without changing what each claim sees.
+    """
     todo = []
     for j in judges or judges_for(ledger):
-        by_seg: dict = {}
+        need = []
         for c in ledger["claims"]:
             hit = cache_get(cache_key(j, c, pack), root) if judgeable(c, segments) else None
             # A cached answer from the wrong family (role fallback) is no answer: ask again.
             if judgeable(c, segments) and (hit is None or hit.get("family") != j.family):
-                by_seg.setdefault(c["segmentId"] or "", []).append(c)
-        for seg in sorted(by_seg):
-            cs = by_seg[seg]
-            todo += [(j, cs[i:i + max_batch]) for i in range(0, len(cs), max_batch)]
+                need.append(c)
+        need.sort(key=lambda c: (c["segmentId"] or "", c["order"]))
+        todo += [(j, need[i:i + max_batch]) for i in range(0, len(need), max_batch)]
     return todo
 
 

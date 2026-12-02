@@ -39,6 +39,14 @@ if "--model" in args:
     model = m
 if mode == "samefamily":
     backend, model = "antigravity", "gemini-4-carbon"
+if "You fix Korean study-note sentences" in prompt:  # repair
+    out = []
+    for sid, text in re.findall(r"^- id (\S+): (.*)$", prompt, re.M):
+        block = prompt.split(f"- id {sid}:", 1)[1].split("\n- id ", 1)[0]
+        cue = re.search(r"\[(c\d{4,}) ", block).group(1)
+        out.append({"id": sid, "textKo": None if "NULL" in text else "고친 문장이다.", "cites": [{"from": cue, "to": cue}]})
+    print(json.dumps({"text": json.dumps(out, ensure_ascii=False), "status": "SUCCESS", "backend": backend, "model": model, "callId": f"fake-{n}"}))
+    sys.exit(0)
 if "auditing Korean study-note" in prompt:  # labeler / verifier
     out = []
     for sid, text in re.findall(r"^- id (\S+): (.*)$", prompt, re.M):

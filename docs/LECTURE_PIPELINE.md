@@ -35,7 +35,7 @@ RAW_DIR/yt/<lid>.json ──P1 lecture-pack──▶ work/<lid>/pack/evidence.{j
                                              │  kept / dropped / judge-failed
    lecture-run = P2 → P3 → P4 를 한 번에, 단계별 JSON 은 work/<lid>/run/<key>/       [PR 3]
    lecture-sample → work/labels/<name>/sheet.md·csv (사람 라벨, 결정 5)                 [PR 3]
-                       P4b 재지정(J2)    ──▶ 판정 탈락 문장의 근거 구간 재탐색     [다음 PR]
+                       P4b lecture-repair (J2) ─▶ 버린 문장을 근거만큼 줄여 다시 판정 → run/<key>/repaired.json  [PR 4]
                        P5 xreview       ──▶ 파일 단위 교차 검수                     [모델, 다음 PR]
                        P6 lecture-render ─▶ content/lectures/… (kept 만) + manifests/claims/<lid>.json  [PR 4]
 ```
@@ -158,6 +158,32 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
 - 견적: 캐시에 없는 챕터는 초안 1회 + 판정 상한(2 × ⌈(요약 2 + 요점 상한)/8⌉)으로 잡는다. 초안이 캐시된 챕터는 실제로 남은 판정 배치 수를 센다. 견적이 `--max-calls` 를 넘으면 시작하지 않는다.
 - `report.json` 에는 문장 수, 상태 분포, 검사 drop 사유, 판정 drop 사유, 판정 쌍 분포, 경보, 호출 수(초안·판정, 성공·실패·캐시)를 남긴다.
 
+## 버린 문장 되살리기: `lecture-repair` (J2, `study_pipeline/lecture/repair.py`)
+
+- **이유:** 모델 보조 라벨에서 판정자가 버린 문장의 약 58% 가 사실상 근거가 있다고 추정됐다. 판정자 둘 다 `partial` 이었거나 의견이 갈린 경우다. 유지 규칙을 느슨하게 하지 않고, 문장을 근거만큼 줄여서 다시 판정받게 한다.
+- **대상:**
+  - 판정 drop: `judge-partial`, `judge-contradicted`, `judges-disagree`
+  - 검사 drop 중 `range-too-long`: 문장은 맞을 수 있고 인용 범위만 넓었다.
+  - 인용 없음·구간 밖·슬라이드 번호·복사·보충은 고치지 않는다.
+- **방법:**
+  - 초안기와 **같은 계열**(Sonnet, agy → claude 순)이 고친다. 계열이 같아야 판정자 쌍이 바뀌지 않는다.
+  - 고정 프롬프트 `lecture-repair@1` 에 원문, 판정자 이유, 인용 줄 ±30초를 넣는다.
+  - 자막에 없는 부분만 지우거나 좁히고, 인용은 90초 이내로 다시 단다. 사실·예시·숫자 추가는 금지다. 남는 게 없으면 `null` 로 답하게 한다.
+  - 고친 문장은 새 claim(`repairOf` = 원래 문장, ID `-k5NNN`)이다. 원래 문장은 dropped 로 남는다.
+  - 고친 문장은 결정적 검사와 판정자 2명을 처음부터 다시 통과해야 kept 가 된다. **정밀도 기준은 그대로다.**
+- **배치:** 문장마다 자기 인용 줄을 들고 가므로 챕터를 넘어 8개씩 묶는다. 판정자 배치도 같은 이유로 챕터를 넘어 묶는다(답은 문장 단위로 캐시하므로 기존 답이 유지된다).
+- **실행:**
+  ```sh
+  uv run ingest lecture-repair --only <lid> --judged <run>/judged.json --estimate
+  uv run ingest lecture-repair --only <lid> --judged <run>/judged.json --max-calls 9   # -> <run>/repaired.json
+  uv run ingest lecture-render --only <lid> --judged <run>/repaired.json
+  ```
+- **실측 (2026-12-02, L01 두 강의, 호출 18회 성공·0 실패):**
+  - CME295: 대상 23 → 고친 23, kept 20 · dropped 3 (range-too-long 2, judge-partial 1). kept 90 → 110.
+  - CS329Z: 대상 20 → 고친 20, kept 16 · dropped 4 (judge-partial·judges-disagree). kept 87 → 103.
+  - 렌더 분량: CME295 7,317자(약 15분), CS329Z 7,751자(약 16분).
+  - 관찰: 버린 문장의 다수가 "이 챕터는 …를 다룬다" 같은 메타 요약이었고, 고친 문장은 좁아지기보다 자막의 구체 내용(예: 성적 비율, 크레딧 금액)으로 바뀌었다. 판정자 2명을 다시 통과했지만 **고친 문장 36건은 라벨 표본에 없어 정밀도가 따로 측정되지 않았다.** 다음 라벨 표본에 `repairOf` 층을 넣어야 한다.
+
 ## 판정자 (`study_pipeline/lecture/judge.py`)
 
 - **대상:** 결정적 검사를 통과한 `pending`(또는 지난번 `judge-failed`) lecture 문장 중 cue 인용이 있는 것만 판정한다. 결정적 검사에서 떨어진 문장은 모델에 보내지 않는다.
@@ -171,7 +197,7 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
   - `ai` 는 빈 작업 디렉터리(`RAW_DIR/work/judge-sandbox/`)에서 실행한다. 에이전트형 CLI 가 저장소나 자막 파일을 읽어 사전 지식처럼 쓰지 못하게 하려는 것이다.
 - **배치:** 같은 구간의 문장을 최대 8개씩 한 번에 판정한다. 호출 수 = 판정자 2 × 구간별 ⌈문장/8⌉ 이다. 문장마다 따로 부르면 쿼터가 8배 든다.
 - **결정:** 둘 다 `supported` 면 `kept` 다. 그 밖의 조합은 `dropped` 이고 사유를 남긴다. 사유는 `judge-partial`, `judge-unsupported`, `judge-contradicted` 이고, 한쪽만 `supported` 이면 `judges-disagree` 를 덧붙인다.
-- **판정자 불일치:** 불일치(한쪽 `supported`)는 정밀도를 위해 버린다(결정 2). 불일치 문장은 사람 라벨(결정 5)에서 전수로 보고, 다음 PR 의 재지정(J2)이 인용 범위를 다시 찾아 한 번 더 묻는다.
+- **판정자 불일치:** 불일치(한쪽 `supported`)는 정밀도를 위해 버린다(결정 2). 불일치 문장은 사람 라벨(결정 5)에서 전수로 보고, `lecture-repair`(J2)가 근거만큼 줄인 문장으로 한 번 더 판정한다.
 - **캐시:** 답은 문장 단위로 `RAW_DIR/work/judge-cache/` 에 둔다.
   - 키는 `(promptId, role, 기대 backend/model, 문장, 인용 범위, transcriptSha256, 발췌 텍스트 해시)` 다.
   - 같은 입력으로 다시 돌리면 호출 0회로 같은 원장이 나온다.
@@ -330,7 +356,7 @@ ai-harness 5시간 쿼터 창을 따라 09:43Z~22:50Z 에 나눠 돌렸고, 캐�
     - 합격선 하한 0.97 을 넘는다. 단 tiebreak 10건 중 Opus 판정은 Sonnet 초안과 같은 계열이다.
   - 과잉 drop 18/31 = 0.58 (0.41~0.74)
     - 판정자 둘 다 partial 이라 버린 문장을 라벨 모델들은 대부분 O 로 봤다. 판정자가 라벨러보다 엄격하다는 뜻이고, 정밀도를 범위(누락)와 바꾸고 있다는 뜻이다.
-    - 합격선 0.20 을 넘으므로 J2(재지정)·판정 기준 조정이 다음 과제다. 라벨 모델이 관대할 가능성은 사람 감사로만 배제된다.
+    - 합격선 0.20 을 넘어 J2(`lecture-repair`)를 넣었다(위 §버린 문장 되살리기: 43건 중 36건 회수). 라벨 모델이 관대할 가능성은 사람 감사로만 배제된다.
   - 판정 불일치 문장 중 O: 10/12 = 0.83 (0.55~0.95)
   - 근거 없음 검출 재현율: 1.0 이다. kept 에서 X 가 0건이라 생기는 값이고, 표본 크기상 "kept 중 근거 없음 ≤ 약 2.5%" 이상을 말하지 못한다.
 - **계열 겹침:** 라벨러(openai)는 판정자 Codex 와, 검증자(anthropic)는 초안기 Sonnet 과 계열이 같다. kept 의 agreed 24건은 Sonnet 이 Sonnet 초안을 O 로 본 것이므로 증거가 약하다.

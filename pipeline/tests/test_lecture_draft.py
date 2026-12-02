@@ -131,7 +131,7 @@ def test_run_chains_stages_and_is_cached(raw_dir, capsys):
     assert raw_dir() == []
     assert cli.main(["lecture-run", "--only", LID, "--max-calls", "6"]) == 0
     calls = raw_dir()
-    assert calls.count("review") == 4 and calls.count("plan") == 2  # draft 2 (sonnet) + judge 2 (gemini) + 2 (codex)
+    assert calls.count("review") == 3 and calls.count("plan") == 1  # draft 2 (sonnet) + one batch each for gemini and codex
     [d] = (config.RAW_DIR / "work" / LID / "run").iterdir()
     assert {p.name for p in d.iterdir()} == {"draft.json", "checked.json", "judged.json", "report.json"}
     rep = json.loads((d / "report.json").read_text())
@@ -140,7 +140,7 @@ def test_run_chains_stages_and_is_cached(raw_dir, capsys):
     stages = ("draft.json", "checked.json", "judged.json")
     before = {n: (d / n).read_bytes() for n in stages}
     assert cli.main(["lecture-run", "--only", LID, "--max-calls", "0"]) == 0  # all cached: no budget needed
-    assert len(raw_dir()) == 6 and {n: (d / n).read_bytes() for n in stages} == before
+    assert len(raw_dir()) == 4 and {n: (d / n).read_bytes() for n in stages} == before
     assert json.loads((d / "report.json").read_text())["calls"]["judgeCachedAnswers"] == 8
 
 
@@ -149,7 +149,7 @@ def test_run_from_paste(raw_dir, tmp_path):
     f.write_text(PASTE)
     rep = run_mod.run(LID, judge.AiRunner(), max_calls=4, paste_file=f)
     assert rep["drafter"]["via"] == "paste" and rep["judges"] == ["plan:openai", "review:anthropic"]
-    assert rep["calls"]["draftOk"] == 0 and rep["calls"]["judgeOk"] == 4
+    assert rep["calls"]["draftOk"] == 0 and rep["calls"]["judgeOk"] == 2  # batches span segments
 
 
 # ---------------------------------------------------------------- label sheet

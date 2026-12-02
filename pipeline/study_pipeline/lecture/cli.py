@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .. import config
 from ..check import split_front
-from . import autolabel, checks, draft, judge, ledger, pack, paste, regress, render, sample
+from . import autolabel, checks, draft, judge, ledger, pack, paste, regress, render, repair, sample
 from . import run as run_mod
 
 
@@ -366,6 +366,52 @@ def cmd_render(args) -> int:
     return 0
 
 
+def cmd_repair(args) -> int:
+    """J2: rewrite repairable dropped claims to what their lines state, then check and judge the rewrites."""
+    lid = _one_lecture(args.only)
+    if lid is None or not args.judged or len(args.judged) != 1:
+        print("lecture-repair: --only <lectureId> --judged <judged.json> (one) are required", file=sys.stderr)
+        return 2
+    src = Path(args.judged[0])
+    try:
+        led = ledger.load(src)
+        pk = pack.load(lid)
+    except (ValueError, pack.PackError) as e:
+        print(f"lecture-repair: {e}", file=sys.stderr)
+        return 1
+    cands = repair.candidates(led)
+    todo = repair.plan(led, pk, draft.DRAFT_ROUTES)
+    judge_ub = 2 * -(-len(cands) // judge.MAX_BATCH)
+    print(f"lecture-repair {lid}: {len(cands)} repairable dropped claims; estimate repair {len(todo)} + judges ≤ {judge_ub} "
+          f"= {len(todo) + judge_ub} calls, budget {args.max_calls}")
+    if args.estimate:
+        return 0
+    runner = judge.AiRunner()
+    if not _preflight(runner):
+        return 1
+    try:
+        fixed, rst = repair.run(led, pk, runner, args.max_calls, draft.DRAFT_ROUTES)
+        checked = checks.run(fixed, pk, front=_lecture_front(lid))
+        judged, jst = judge.run(checked, pk, runner, args.max_calls - rst.ok, max_failures=max(args.max_calls, 1) - rst.failed)
+    except judge.BudgetError as e:
+        print(f"lecture-repair: {e}", file=sys.stderr)
+        return 1
+    if errs := ledger.validate(judged):
+        print("lecture-repair: produced an invalid ledger:\n  " + "\n  ".join(errs[:10]), file=sys.stderr)
+        return 1
+    dest = src.parent / "repaired.json"
+    dest.write_text(ledger.dump(judged))
+    rep_ = [c for c in judged["claims"] if c.get("repairOf")]
+    st = Counter(c["status"] for c in rep_)
+    reasons = Counter(r for c in rep_ for r in c.get("dropReasons", []))
+    kept_before = sum(c["status"] == "kept" for c in led["claims"])
+    print(f"  rewritten {len(rep_)} of {len(cands)} (rest: nothing the lines state); rewrites {dict(sorted(st.items()))}; drop reasons {dict(reasons)}")
+    print(f"  kept {kept_before} -> {sum(c['status'] == 'kept' for c in judged['claims'])}; calls repair ok {rst.ok} failed {rst.failed}, "
+          f"judge ok {jst.ok} failed {jst.failed}; errors {rst.errors or '-'}")
+    print(f"  -> {dest}")
+    return 0
+
+
 def main(args) -> int:
     if args.step == "lecture-pack":
         return cmd_pack(args.only)
@@ -375,6 +421,8 @@ def main(args) -> int:
         return cmd_draft(args)
     if args.step == "lecture-run":
         return cmd_run(args)
+    if args.step == "lecture-repair":
+        return cmd_repair(args)
     if args.step == "lecture-render":
         return cmd_render(args)
     if args.step == "lecture-label":

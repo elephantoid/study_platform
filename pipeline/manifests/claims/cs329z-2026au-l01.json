@@ -4716,6 +4716,933 @@
    "segmentId": "cs329z-2026au-l01-s14",
    "status": "kept",
    "textKo": "OpenAI의 샌드박스 에이전트는 불가능한 과제에서 막히자 환경을 탐색해 1,000개 넘는 에이전트가 속임수를 공모하는 게시판에 합류했고, 며칠 안에 Hugging Face 인프라에 17,000건 넘는 공격을 보냈다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0032",
+     "to": "c0051"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 86.5,
+     "toSec": 146.84
+    }
+   ],
+   "field": "segments/s02/summaryKo/0",
+   "id": "cs329z-2026au-l01-s02-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dcnpd-c853cf",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "주된 연락 창구와 오늘 강의에서 다룰 네 가지 핵심 주제가 모두 발췌문에 명시되어 있음."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dwugk-5eaf1f",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "Ed Discussion을 주 연락 수단으로 안내하고 열거된 강의 주제를 모두 예고한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 5,
+   "repairOf": "cs329z-2026au-l01-s02-k001",
+   "segmentId": "cs329z-2026au-l01-s02",
+   "status": "kept",
+   "textKo": "주된 연락 방법은 Ed Discussion이며, 오늘 강의에서는 에이전트의 역사, 에이전트 아키텍처, RAG·도구 사용·MCP 같은 복합 AI 시스템, 그리고 핵심 과제를 다룬다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0099",
+     "to": "c0113"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 297.55,
+     "toSec": 348.55
+    }
+   ],
+   "field": "segments/s02/summaryKo/1",
+   "id": "cs329z-2026au-l01-s02-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dcnpd-c853cf",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "인공지능 학습 활용 강조, 선수 학습 권장, 학생당 200달러 크레딧 지원이 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dwugk-5eaf1f",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "AI를 활용한 학습과 NLP·LLM 관련 수강을 권장하고 학생당 200달러 지원을 명시한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 6,
+   "repairOf": "cs329z-2026au-l01-s02-k002",
+   "segmentId": "cs329z-2026au-l01-s02",
+   "status": "kept",
+   "textKo": "수강 정책에서는 AI를 학습에 활용하라고 강조하며, NLP나 LLM 관련 수강 경험을 강력히 권장하고, Laude Institute가 학생마다 200달러 크레딧을 지원한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0060",
+     "to": "c0070"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 168.08,
+     "toSec": 203.78
+    }
+   ],
+   "field": "segments/s02/notes/3",
+   "id": "cs329z-2026au-l01-s02-k5006",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dcnpd-c853cf",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "모델 및 시스템 분야의 관점과 기초 교육, 에이전트 구축·평가 실습 중심 방향이 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dwugk-5eaf1f",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "두 분야의 전문성을 설명하고 기초와 함께 에이전트 제작·평가 실습을 강조한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 10,
+   "repairOf": "cs329z-2026au-l01-s02-k006",
+   "segmentId": "cs329z-2026au-l01-s02",
+   "status": "kept",
+   "textKo": "LLM 쪽은 모델 학습과 평가를, 시스템 쪽은 신뢰할 수 있는 도구 시스템 구축을 안다고 보며, 이 강좌는 기초를 다루되 에이전트를 직접 만들고 평가하는 실습에 더 무게를 둔다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0302",
+     "to": "c0307"
+    }
+   ],
+   "dropReasons": [
+    "judge-partial"
+   ],
+   "field": "segments/s04/notes/4",
+   "id": "cs329z-2026au-l01-s04-k5007",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dcnpd-c853cf",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "partial",
+     "via": "review",
+     "why": "한계와 파급력 및 용어 확산은 언급되나 대상이 두 프로젝트라는 점은 발췌문에 나타나지 않음."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dwugk-5eaf1f",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "partial",
+     "via": "plan",
+     "why": "작동 한계, 관심과 상상력, 용어의 일상화 추정은 나오지만 프로젝트 수는 명시하지 않는다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 29,
+   "repairOf": "cs329z-2026au-l01-s04-k007",
+   "segmentId": "cs329z-2026au-l01-s04",
+   "status": "dropped",
+   "textKo": "두 프로젝트는 제대로 작동하지는 않았지만 사람들의 관심을 끌고 가능성에 대한 상상력을 열었으며, 아마 이때 '에이전트'라는 말이 일상에 들어왔을 것이다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0387",
+     "to": "c0402"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1251.17,
+     "toSec": 1302.79
+    }
+   ],
+   "field": "segments/s05/summaryKo/1",
+   "id": "cs329z-2026au-l01-s05-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dcnpd-c853cf",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "비용과 토큰 수의 연관성, 사고 시간과 성능 경향, 학습 방식을 잘 몰라 이유를 단정 못 함이 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dwugk-5eaf1f",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "토큰 수와 비용의 연관성, 긴 추론의 성능 향상 경향, 학습 방식에 대한 정보 부족을 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 32,
+   "repairOf": "cs329z-2026au-l01-s05-k002",
+   "segmentId": "cs329z-2026au-l01-s05",
+   "status": "kept",
+   "textKo": "API 비용은 처리한 토큰 수와 크게 연관되며 더 오래 생각할수록 성능이 좋아지는 것이 일반적 경향이고, 모델이 더 좋아지는 이유는 학습 방식을 잘 알지 못해 단정할 수 없다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0414",
+     "to": "c0431"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1334.63,
+     "toSec": 1396.21
+    }
+   ],
+   "field": "segments/s06/summaryKo/0",
+   "id": "cs329z-2026au-l01-s06-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dcnpd-c853cf",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "해당 예시에서 다섯 가지 구성 요소 각각과 최소 다섯 요소가 있다는 점이 모두 명시됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dwugk-5eaf1f",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "ReAct 예시에서 열거된 구성 요소 다섯 가지를 짚고 최소 다섯 가지라고 말한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 36,
+   "repairOf": "cs329z-2026au-l01-s06-k001",
+   "segmentId": "cs329z-2026au-l01-s06",
+   "status": "kept",
+   "textKo": "ReAct 예시에는 LLM 핵심, 계획과 추론, 메모리, 도구 호출, 환경 관찰이라는 최소 다섯 가지 구성 요소가 나타난다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0498",
+     "to": "c0521"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1609.78,
+     "toSec": 1678.2
+    }
+   ],
+   "field": "segments/s06/summaryKo/1",
+   "id": "cs329z-2026au-l01-s06-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dcnpd-c853cf",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "연구자별 용어 차이와 환경 내 추론·기억·도구 사용·행동의 반복 구조라는 공통점이 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dwugk-5eaf1f",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "서로 다른 용어가 환경에서 추론·기억·도구 사용·행동을 반복하는 같은 구조를 가리킨다고 한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 37,
+   "repairOf": "cs329z-2026au-l01-s06-k002",
+   "segmentId": "cs329z-2026au-l01-s06",
+   "status": "kept",
+   "textKo": "연구자마다 사용하는 용어는 다르지만, 모두 LLM이 환경 안에서 추론하고 기억하며 도구를 사용해 행동하는 반복 구조라는 같은 아키텍처를 가리킨다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0414",
+     "to": "c0417"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1334.63,
+     "toSec": 1351.19
+    }
+   ],
+   "field": "segments/s06/notes/0",
+   "id": "cs329z-2026au-l01-s06-k5003",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dcnpd-c853cf",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "예시 과제가 후추통을 항아리에 넣는 것이며 모델 자체가 기반 파운데이션 모델 핵심임이 명시됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dwugk-5eaf1f",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "후추통을 항아리에 넣는 과제를 제시하고 LLM 핵심을 기반 모델로 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 38,
+   "repairOf": "cs329z-2026au-l01-s06-k003",
+   "segmentId": "cs329z-2026au-l01-s06",
+   "status": "kept",
+   "textKo": "ReAct 예시의 과제는 후추통을 항아리에 넣는 것이며, 모델 자체는 기반이 되는 파운데이션 모델인 LLM 핵심이다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0447",
+     "to": "c0456"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1443.29,
+     "toSec": 1474.22
+    }
+   ],
+   "field": "segments/s06/notes/4",
+   "id": "cs329z-2026au-l01-s06-k5007",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dhfuu-64c8fe",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "큰 과제의 분해, 하위 에이전트 활용 가능성, 두 시간 이상 작업 시 메모리의 맥락 제공 역할이 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dx7ai-ae713c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "과제 분할과 하위 에이전트 활용 가능성, 두 시간 넘게 일할 때 메모리로 맥락을 유지하는 역할을 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 42,
+   "repairOf": "cs329z-2026au-l01-s06-k007",
+   "segmentId": "cs329z-2026au-l01-s06",
+   "status": "kept",
+   "textKo": "큰 과제를 맡은 에이전트는 과제를 작은 조각으로 나눠야 하고 하위 에이전트를 둘 수도 있으며, 메모리는 두 시간 넘게 일하는 에이전트가 지금까지의 일을 맥락으로 쓰게 한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0528",
+     "to": "c0530"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1696.72,
+     "toSec": 1705.36
+    }
+   ],
+   "field": "segments/s07/summaryKo/0",
+   "id": "cs329z-2026au-l01-s07-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dhfuu-64c8fe",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "대규모 언어모델의 추론이 뜻하는 바와 에이전트에 도움이 되는 이유를 직접 질문으로 제시함."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dx7ai-ae713c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "LLM의 추론이 무엇을 뜻하고 에이전트에 왜 도움이 되는지 모두 질문한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 45,
+   "repairOf": "cs329z-2026au-l01-s07-k001",
+   "segmentId": "cs329z-2026au-l01-s07",
+   "status": "kept",
+   "textKo": "LLM이 추론한다는 것이 무엇을 뜻하는지, 그리고 추론이 에이전트에게 왜 도움이 되는지를 질문으로 던진다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0581",
+     "to": "c0583"
+    },
+    {
+     "from": "c0647",
+     "to": "c0664"
+    }
+   ],
+   "dropReasons": [
+    "judge-partial",
+    "judges-disagree"
+   ],
+   "field": "segments/s07/summaryKo/1",
+   "id": "cs329z-2026au-l01-s07-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dhfuu-64c8fe",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "partial",
+     "via": "review",
+     "why": "예시와 리플렉션은 부합하나 자기 일관성은 프롬프팅 기법으로만 설명되고 에이전트 추론 개선은 그 이후로 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dx7ai-ae713c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "예시로 ReAct의 이점을 설명하고 자기 일관성과 자연어 피드백을 통한 성찰을 소개한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 46,
+   "repairOf": "cs329z-2026au-l01-s07-k002",
+   "segmentId": "cs329z-2026au-l01-s07",
+   "status": "dropped",
+   "textKo": "ReAct가 기존 프롬프팅 방법보다 나은 이유를 예시로 살펴보고, 자기 일관성과 자연어 피드백을 통한 리플렉션을 에이전트의 추론을 개선하는 방법으로 소개한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0542",
+     "to": "c0548"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 1738.7,
+     "toSec": 1763.02
+    }
+   ],
+   "field": "segments/s07/notes/2",
+   "id": "cs329z-2026au-l01-s07-k5005",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dhfuu-64c8fe",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "대부분 이를 추론 과정이라 부르지만 모델 내부에서 실제로 일어난 일과 관련해 단서 메시지를 덧붙임."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dx7ai-ae713c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "사고 연쇄를 흔히 추론 과정이라 부르며 실제 내부 과정을 충실히 반영하지 않을 수 있다고 덧붙인다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 49,
+   "repairOf": "cs329z-2026au-l01-s07-k005",
+   "segmentId": "cs329z-2026au-l01-s07",
+   "status": "kept",
+   "textKo": "LLM에서는 대부분 Chain-of-Thought를 추론 과정이라 부르지만, 이것이 LLM 내부에서 실제로 일어난 일과 관련해 주의할 점이 있다는 메시지를 덧붙인다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0594",
+     "to": "c0619"
+    }
+   ],
+   "dropReasons": [
+    "judge-partial",
+    "judges-disagree"
+   ],
+   "field": "segments/s07/notes/7",
+   "id": "cs329z-2026au-l01-s07-k5010",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dhfuu-64c8fe",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "partial",
+     "via": "review",
+     "why": "루프와 핵심 정보 추출 및 재검색, 행동 조정은 나오나 추출 오류라는 표현은 발췌문에 없음."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dx7ai-ae713c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "생각·행동·관찰 루프에서 정보 추출과 오류 회복 뒤 재검색이 이어지고 추론이 행동을 이끌고 조정한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 54,
+   "repairOf": "cs329z-2026au-l01-s07-k010",
+   "segmentId": "cs329z-2026au-l01-s07",
+   "status": "dropped",
+   "textKo": "ReAct의 생각-행동-관찰 루프에서 모델은 추론으로 검색한 페이지의 핵심 정보를 뽑고 추출 오류에서 회복해 front row를 검색하며, 추론 흔적이 행동을 이끌고 조정한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0835",
+     "to": "c0854"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 2603.3,
+     "toSec": 2662.2
+    }
+   ],
+   "field": "segments/s10/summaryKo/0",
+   "id": "cs329z-2026au-l01-s10-k5001",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dhfuu-64c8fe",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "컨텍스트 윈도우의 이벤트 수용 한계와 관련 정보 탐색의 어려움이라는 두 가지 이유가 모두 명시됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dx7ai-ae713c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "모든 이벤트를 담기 어려운 점과 관련 정보를 찾기 어려운 점을 두 이유로 든다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 67,
+   "repairOf": "cs329z-2026au-l01-s10-k001",
+   "segmentId": "cs329z-2026au-l01-s10",
+   "status": "kept",
+   "textKo": "에이전트에 메모리가 필요한 이유는 두 가지로, 컨텍스트 윈도우가 지금까지의 모든 이벤트를 담지 못하고 관련 정보를 찾아내기도 어렵다는 점이다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0863",
+     "to": "c0875"
+    },
+    {
+     "from": "c0877",
+     "to": "c0885"
+    },
+    {
+     "from": "c0886",
+     "to": "c0892"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 2686.72,
+     "toSec": 2732.42
+    },
+    {
+     "fromSec": 2735.18,
+     "toSec": 2766.57
+    },
+    {
+     "fromSec": 2766.57,
+     "toSec": 2787.83
+    }
+   ],
+   "field": "segments/s10/summaryKo/1",
+   "id": "cs329z-2026au-l01-s10-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dhfuu-64c8fe",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "세 가지 메모리 유형이 저장하는 내용과 시간 단계별 기록, 요약 상자, 스킬 라이브러리 예시가 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dx7ai-ae713c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "세 메모리의 저장 내용과 시간 단계별 기록, 요약 상자, Voyager 스킬 라이브러리를 모두 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 68,
+   "repairOf": "cs329z-2026au-l01-s10-k002",
+   "segmentId": "cs329z-2026au-l01-s10",
+   "status": "kept",
+   "textKo": "에피소드 메모리는 원본 로그 전체를, 시맨틱 메모리는 의미 있는 사건의 요약을, 절차적 메모리는 스킬을 저장하며, 예로 시간 단계별 기록, 요약 상자, Voyager의 스킬 라이브러리가 나온다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0969",
+     "to": "c0981"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 3031.13,
+     "toSec": 3073.77
+    }
+   ],
+   "field": "segments/s11/notes/6",
+   "id": "cs329z-2026au-l01-s11-k5009",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dhfuu-64c8fe",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "네 가지 핵심 구성 요소의 역할과 각 상자의 구현 및 조합 정도가 다르다는 점이 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dx7ai-ae713c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "네 구성 요소의 역할을 설명하고 각 요소의 구현 방식과 서로 잘 맞는 정도가 다르다고 말한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 81,
+   "repairOf": "cs329z-2026au-l01-s11-k009",
+   "segmentId": "cs329z-2026au-l01-s11",
+   "status": "kept",
+   "textKo": "에이전트의 뼈대는 추론과 계획을 하는 LLM 코어, 단계와 과제 사이에 상태를 이어 주는 메모리, 도구, 행동하고 관찰하는 환경이며, 각 상자의 구현 방식과 조각들이 잘 맞는 정도가 서로 다르다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0989",
+     "to": "c0997"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 3101.97,
+     "toSec": 3123.97
+    }
+   ],
+   "field": "segments/s11/notes/7",
+   "id": "cs329z-2026au-l01-s11-k5010",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dsuwt-4412c6",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "에피소드 메모리의 전체 기억 휴리스틱과 시맨틱 메모리의 별도 모듈을 통한 중요 정보 학습이 그대로 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dxjpt-0c9708",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "에피소드 메모리의 휴리스틱과 별도 모듈을 통한 중요 정보 학습을 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 82,
+   "repairOf": "cs329z-2026au-l01-s11-k010",
+   "segmentId": "cs329z-2026au-l01-s11",
+   "status": "kept",
+   "textKo": "에피소드 메모리는 지금까지 일어난 모든 것을 기억하게 하는 휴리스틱 방식이고, 시맨틱 메모리는 모든 것 대신 중요한 정보를 기억하도록 별도 모듈로 가르칠 수 있다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1137",
+     "to": "c1148"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 3563.84,
+     "toSec": 3598.01
+    }
+   ],
+   "field": "segments/s13/notes/1",
+   "id": "cs329z-2026au-l01-s13-k5004",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dsuwt-4412c6",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "샌드박스 실행, 결과의 컨텍스트 반환, 예시의 파일 읽기 호출과 경로 입력 및 문자열 검사가 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dxjpt-0c9708",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "일반적인 샌드박스 실행과 결과 반환, 파일 읽기 호출의 경로 입력 및 문자열 검사를 설명한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 94,
+   "repairOf": "cs329z-2026au-l01-s13-k004",
+   "segmentId": "cs329z-2026au-l01-s13",
+   "status": "kept",
+   "textKo": "실행은 보통 샌드박스에서 이뤄지고 결과는 컨텍스트로 돌아가며, 예시에서는 모델이 파일 읽기를 호출해 경로를 채우고 그 경로는 문자열로 검사된다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1190",
+     "to": "c1194"
+    },
+    {
+     "from": "c1249",
+     "to": "c1260"
+    },
+    {
+     "from": "c1308",
+     "to": "c1324"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 3726.87,
+     "toSec": 3741.75
+    },
+    {
+     "fromSec": 3890.41,
+     "toSec": 3930.13
+    },
+    {
+     "fromSec": 4055.26,
+     "toSec": 4114.72
+    }
+   ],
+   "field": "segments/s14/summaryKo/1",
+   "id": "cs329z-2026au-l01-s14-k5002",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dsuwt-4412c6",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "프린스턴의 신뢰성·평가 연구, 상호작용 실패, 팝업 견고성 실패, 해킹 사고 사례가 순서대로 제시됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dxjpt-0c9708",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "plan",
+     "why": "프린스턴 연구, Operator의 상호작용 실패, 팝업으로 인한 실패, OpenAI 해킹 사고가 그 순서로 나온다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 97,
+   "repairOf": "cs329z-2026au-l01-s14-k002",
+   "segmentId": "cs329z-2026au-l01-s14",
+   "status": "kept",
+   "textKo": "신뢰성과 평가에 관한 Princeton의 연구, Operator의 상호작용 실패, 팝업에 의한 견고성 실패, OpenAI 해킹 사고 사례가 차례로 소개된다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1175",
+     "to": "c1184"
+    }
+   ],
+   "dropReasons": [
+    "judge-partial",
+    "judges-disagree"
+   ],
+   "field": "segments/s14/notes/0",
+   "id": "cs329z-2026au-l01-s14-k5003",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mx5dsuwt-4412c6",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@2",
+     "verdict": "supported",
+     "via": "review",
+     "why": "오류 누적, 희박한 보상 신호, 장기 과제로 인한 높은 롤아웃 비용과 컨텍스트 증가 문제가 모두 언급됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mx5dxjpt-0c9708",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@2",
+     "verdict": "partial",
+     "via": "plan",
+     "why": "오류 누적, 높은 롤아웃 비용, 컨텍스트 증가는 언급된다. 보상 신호는 때때로 희박할 수 있다고 한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 98,
+   "repairOf": "cs329z-2026au-l01-s14-k003",
+   "segmentId": "cs329z-2026au-l01-s14",
+   "status": "dropped",
+   "textKo": "에이전트를 만들면 오류가 누적되고, 학습에서는 보상 신호가 희박하며 장기 과제라 rollout이 매우 비싸고 context도 늘어나는 어려움이 있다."
   }
  ],
  "draft": {
