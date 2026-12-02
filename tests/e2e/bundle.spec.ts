@@ -29,7 +29,7 @@ function draftSnippets(): string[] {
           if (u.slideTitle) out.push(String(u.slideTitle));
           for (const b of u.slideVisualBullets ?? []) out.push(String(b).slice(0, 30));
         }
-        for (const p of s.readingParagraphs ?? []) for (const x of p.sentences ?? []) out.push(String(x.textKo).slice(0, 30));
+        for (const p of s.readingParagraphs ?? []) for (const x of p.sentences ?? []) if (x.textKo) out.push(String(x.textKo).slice(0, 30));
       }
       if (fm.syllabus?.instructor) out.push(`강사: ${fm.syllabus.instructor}`);
     }

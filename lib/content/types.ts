@@ -136,7 +136,7 @@ export type LectureSegmentView = {
   questions: { id: string; type: CardType }[]; // content/questions 의 reviewTarget.segmentId 에서 역으로 만든다
 };
 
-/** GET /api/lectures/:id. draft 면 생성 콘텐츠(summaryKo, syllabus, slideUnits)가 빠진 채로 온다. */
+/** GET /api/lectures/:id. draft 면 생성 콘텐츠(summaryKo, syllabus, slideUnits, readingParagraphs)가 빠진 채로 온다. */
 export type LectureView = {
   id: string;
   sourceId: string;

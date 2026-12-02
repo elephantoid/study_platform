@@ -247,7 +247,7 @@ function canShowGenerated(status: ContentStatus): boolean {
 }
 
 /**
- * CONTRACT §5: draft 강의는 생성 콘텐츠(summaryKo, syllabus, slideUnits)를 학습자 화면에 보이지 않는다.
+ * CONTRACT §5: draft 강의는 생성 콘텐츠(summaryKo, syllabus, slideUnits, readingParagraphs)를 학습자 화면에 보이지 않는다.
  * 렌더링 단계가 아니라 여기서 필드 자체를 빼므로 HTML·RSC payload·JS 번들 어디에도 실리지 않는다.
  */
 export function getLecture(id: string): LectureView | null {
