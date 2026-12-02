@@ -92,5 +92,30 @@ test.describe("복습 큐 (파일 모드 데모)", () => {
     await expect(page.getByTestId("mcq-result")).toHaveAttribute("data-correct", "false");
     await expect(page.getByTestId("fsrs-rate-1")).toBeEnabled();
     await expect(page.getByTestId("fsrs-rate-3")).toBeDisabled();
+
+    // AG 리뷰 #24 HIGH: 다른 카드에 갔다 돌아와도 채점 결과가 남고 다시 제출할 수 없다
+    await page.getByRole("button", { name: /카드 #1/ }).click();
+    await page.getByRole("button", { name: /카드 #4/ }).click();
+    await expect(page.getByTestId("mcq-result")).toHaveAttribute("data-correct", "false");
+    await expect(page.getByTestId("mcq-submit-btn")).toHaveCount(0);
+    await expect(page.getByTestId("mcq-choice-2")).toHaveAttribute("data-state", "answer");
+    await expect(page.getByTestId("fsrs-rate-3")).toBeDisabled();
+    await expect(page.getByTestId("fsrs-rate-1")).toBeEnabled();
   });
+});
+
+test("대시보드에서 다른 직무·트랙으로 이동할 수 있다", async ({ page }) => {
+  await page.goto("/roles/eip");
+  const nav = page.getByTestId("track-nav");
+  await expect(nav.getByRole("link", { name: "정보처리기사 필기" })).toHaveAttribute("aria-current", "page");
+  await nav.getByRole("link", { name: "ML Engineer" }).click();
+  await expect(page).toHaveURL(/\/roles\/mle$/);
+});
+
+test("루트 토픽으로 들어오면 토픽 선택에 표시되고 해제할 수 있다", async ({ page }) => {
+  await page.goto("/questions?topic=eip-written&type=quiz");
+  const select = page.locator("main select");
+  await expect(select).toHaveValue("eip-written");
+  await select.selectOption("");
+  await expect(page).not.toHaveURL(/topic=/);
 });

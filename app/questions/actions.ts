@@ -2,7 +2,7 @@
 
 import { contentApiUrl } from "@/lib/content/source";
 import { mcqKey } from "@/lib/content/load";
-import { gradeMcq, type McqGradeResult } from "@/lib/content/grade";
+import { gradeMcq, isMcqGradeResult, type McqGradeResult } from "@/lib/content/grade";
 import { isValidCardId } from "@/lib/review/api";
 
 export type SubmitMcqResult =
@@ -61,7 +61,8 @@ export async function submitMcq(
         ok: false,
         message: "채점하지 못했습니다. 잠시 후 다시 시도하세요.",
       };
-    const r = (await res.json()) as McqGradeResult;
+    const r: unknown = await res.json();
+    if (!isMcqGradeResult(r) || r.questionId !== questionId) return { ok: false, message: "채점 응답 형식이 올바르지 않습니다." };
     return { ok: true, result: r };
   } catch (e) {
     console.error(e);

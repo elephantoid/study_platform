@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { CardView } from "@/lib/content/types";
-import { isQuizType } from "@/lib/content/types";
+import { EXAM_TRACKS, isQuizType, ROLE_NAMES } from "@/lib/content/types";
 import { AttributionBadge } from "@/components/common/attribution-badge";
 import { CopyButton } from "@/components/common/copy-button";
 import { Markdown } from "@/components/common/markdown";
@@ -26,8 +26,9 @@ const DIFFICULTY_VARIANTS = {
 
 function llmPayload(card: CardView, topicName: string): string {
   const fus = card.followUps ?? [];
-  const exam = card.roles.includes("eip");
-  const lines = [exam ? `[정보처리기사 필기 문항 학습 요청]` : `[기술 면접 문항 학습 요청]`, `토픽: ${topicName}`, `질문: ${card.promptMd}`];
+  const track = card.roles.find((r) => EXAM_TRACKS.includes(r));
+  const exam = Boolean(track);
+  const lines = [track ? `[${ROLE_NAMES[track]} 문항 학습 요청]` : `[기술 면접 문항 학습 요청]`, `토픽: ${topicName}`, `질문: ${card.promptMd}`];
   if (card.choices?.length) lines.push(...card.choices.map((c, i) => `${i + 1}. ${c}`));
   if (fus.length) lines.push("", "[꼬리질문]", ...fus.map((f) => `${f.order}. ${f.promptMd}`));
   lines.push(`출처: ${card.attribution.url}`, "");
@@ -45,7 +46,7 @@ function llmPayload(card: CardView, topicName: string): string {
  * 문항 화면. 카드 타입 분기는 여기 한 곳에서만 한다:
  * concept → ConceptCardBody (채점 없음), open·mcq → QuizCardBody.
  */
-export function QuestionSolveView({ card, topicName, reviewSaving = false }: { card: CardView; topicName: string; reviewSaving?: boolean }) {
+export function QuestionSolveView({ card, topicName, reviewLive }: { card: CardView; topicName: string; reviewLive: boolean }) {
   return (
     <div className="space-y-6">
       <Card>
@@ -68,7 +69,7 @@ export function QuestionSolveView({ card, topicName, reviewSaving = false }: { c
         <CardContent className="space-y-5">
           <AttributionBadge attribution={card.attribution} />
           {card.type === "mcq" ? (
-            <McqCardBody card={card} reviewSaving={reviewSaving} />
+            <McqCardBody card={card} reviewLive={reviewLive} />
           ) : isQuizType(card.type) ? (
             <QuizCardBody card={card} />
           ) : (

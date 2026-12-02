@@ -12,11 +12,11 @@ import { SelfRating } from "./self-rating";
  * 지어낼 점수가 없다(CONTRACT §3.2). 평가는 복습 API 가 연결되어 있으면 저장한다(API 모드).
  * 오답이면 평점을 Again(1)으로 고정한다: 틀린 문항을 Good 으로 매기면 FSRS 안정도가 거짓이 된다.
  */
-export function McqCardBody({ card, reviewSaving }: { card: CardView; reviewSaving: boolean }) {
-  return <McqSolve card={card} after={(r) => <McqRating key={r.questionId} card={card} result={r} reviewSaving={reviewSaving} />} />;
+export function McqCardBody({ card, reviewLive }: { card: CardView; reviewLive: boolean }) {
+  return <McqSolve card={card} after={(r) => <McqRating key={r.questionId} card={card} result={r} reviewLive={reviewLive} />} />;
 }
 
-export function McqRating({ card, result, reviewSaving }: { card: CardView; result: McqGradeResult; reviewSaving: boolean }) {
+export function McqRating({ card, result, reviewLive }: { card: CardView; result: McqGradeResult; reviewLive: boolean }) {
   const [rating, setRating] = React.useState<FsrsRating | null>(null);
   const [saved, setSaved] = React.useState<ReviewResult | null>(null);
   const [pending, setPending] = React.useState(false);
@@ -24,7 +24,7 @@ export function McqRating({ card, result, reviewSaving }: { card: CardView; resu
 
   const rate = async (r: FsrsRating) => {
     if (pending || saved) return;
-    if (!reviewSaving) return setRating(r);
+    if (!reviewLive) return setRating(r);
     setPending(true);
     setError(null);
     try {

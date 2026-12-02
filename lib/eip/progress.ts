@@ -3,13 +3,22 @@
  * 진도의 정본은 FSRS 복습 상태(서버 SQLite)이고, 이 기록은 화면 편의용이다. 저장소가 막혀 있으면 조용히 건너뛴다.
  */
 
-const KEY = "eip.mcq.v1";
+/** 시험 트랙 공통 키(카드 id 가 전역에서 유일하다). 예전 키 eip.mcq.v1 의 기록도 함께 읽는다. */
+const KEY = "study.mcq.v1";
+const LEGACY_KEYS = ["eip.mcq.v1"];
 
 export type McqRecord = { correct: boolean; at: string };
 
 /** 저장된 원문 문자열(없으면 ""). useSyncExternalStore 의 스냅샷이라 값이 같으면 같은 문자열을 돌려준다. */
 export function rawMcqRecords(): string {
   try {
+    const legacy = LEGACY_KEYS.map((k) => window.localStorage.getItem(k)).filter(Boolean) as string[];
+    const cur = window.localStorage.getItem(KEY);
+    if (!legacy.length) return cur ?? "";
+    // 예전 기록을 합쳐 새 키로 옮긴다(같은 문자열을 돌려줘야 하므로 옮긴 뒤 새 키만 읽는다).
+    const merged = Object.assign({}, ...legacy.map((r) => parseMcqRecords(r)), parseMcqRecords(cur ?? ""));
+    window.localStorage.setItem(KEY, JSON.stringify(merged));
+    LEGACY_KEYS.forEach((k) => window.localStorage.removeItem(k));
     return window.localStorage.getItem(KEY) ?? "";
   } catch {
     return "";

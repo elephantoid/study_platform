@@ -7,6 +7,22 @@
 /** 면접 직무 4개 + 시험 트랙 eip(정보처리기사 필기, 주인 결정 2026-12-02). */
 export type RoleId = "mle" | "rs" | "agent" | "ds" | "eip";
 export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds", "eip"];
+/** 시험 트랙인 roleId (schema `$defs/examTrack`). 구조는 manifest examSpec 이 정한다. */
+export const EXAM_TRACKS: RoleId[] = ["eip"];
+
+/** pipeline/manifests/exams/<standard>.json 의 examSpec (schema `$defs/examSpec`). */
+export type ExamSpec = {
+  track: RoleId;
+  rootTopic: string;
+  name: string;
+  subjects: number;
+  questionsPerSubject: number;
+  minutes: number;
+  subjectPassRatio: number;
+  averagePassRatio: number;
+  choiceCount: number;
+};
+
 /** 화면 표시 이름. 서버 로더(load.ts)와 대시보드 컴포넌트가 함께 쓴다. */
 export const ROLE_NAMES: Record<RoleId, string> = {
   agent: "Agent Engineer",

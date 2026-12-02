@@ -11,5 +11,5 @@ export default async function QuestionPage({ params }: { params: Promise<{ id: s
   const card = await getCard(id);
   // 없는 id 는 404 (API.md `404 CARD_NOT_FOUND`). 다른 문항으로 대신 보여 주지 않는다.
   if (!card) notFound();
-  return <QuestionSolveView key={card.id} card={card} topicName={await topicName(card.topicId)} reviewSaving={Boolean(reviewApiUrl())} />;
+  return <QuestionSolveView key={card.id} card={card} topicName={await topicName(card.topicId)} reviewLive={Boolean(reviewApiUrl())} />;
 }

@@ -15,6 +15,8 @@ export type McqGradeResult = {
   score: 0 | 1;
   maxScore: 1;
   verdict: "pass" | "fail";
+  criteria: [];
+  deductions: [];
   correct: boolean;
   chosenIndex: number;
   correctIndex: number;
@@ -41,6 +43,8 @@ export function gradeMcq(
     score: correct ? 1 : 0,
     maxScore: 1,
     verdict: correct ? "pass" : "fail",
+    criteria: [],
+    deductions: [],
     correct,
     chosenIndex: chosen,
     correctIndex: key.answerIndex,
@@ -50,4 +54,18 @@ export function gradeMcq(
       : `오답입니다. 정답은 ${key.answerIndex + 1}번입니다.`,
     suggestedRating: correct ? 3 : 1,
   };
+}
+
+/** API 응답이 4지선다 채점 결과 모양인지 확인한다(모양이 다르면 화면에 쓰지 않는다). */
+export function isMcqGradeResult(v: unknown): v is McqGradeResult {
+  const r = v as Partial<McqGradeResult> | null;
+  return (
+    !!r &&
+    typeof r.questionId === "string" &&
+    typeof r.correct === "boolean" &&
+    Number.isInteger(r.correctIndex) &&
+    Number.isInteger(r.chosenIndex) &&
+    typeof r.explanationMd === "string" &&
+    (r.suggestedRating === 1 || r.suggestedRating === 3)
+  );
 }

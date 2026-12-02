@@ -95,7 +95,8 @@ export function ReviewQueueView({ demoItems }: { demoItems: ReviewItem[] }) {
             total={items.length}
             answerShown={answerShown}
             onToggleAnswer={() => setAnswerShown((v) => !v)}
-            onMcqGraded={(r) => setGraded((p) => ({ ...p, [r.questionId]: r }))}
+            onMcqGraded={(r) => setGraded((p) => (p[r.questionId] ? p : { ...p, [r.questionId]: r }))}
+            mcqGraded={graded[items[pos].card.id]}
           >
             <SelfRating
               disabled={items[pos].card.type === "mcq" ? !g : !answerShown}
@@ -199,7 +200,8 @@ export function LiveReviewView({ items, stats }: { items: ReviewItem[]; stats: R
             total={items.length}
             answerShown={answerShown}
             onToggleAnswer={() => setAnswerShown((v) => !v)}
-            onMcqGraded={(r) => setGraded((p) => ({ ...p, [r.questionId]: r }))}
+            onMcqGraded={(r) => setGraded((p) => (p[r.questionId] ? p : { ...p, [r.questionId]: r }))}
+            mcqGraded={g}
           >
             <SelfRating
               disabled={(current.card.type === "mcq" ? !g : !answerShown) || pendingId !== null || Boolean(result)}
@@ -283,6 +285,8 @@ function ReviewCard(props: {
   answerShown: boolean;
   onToggleAnswer: () => void;
   onMcqGraded: (r: McqGradeResult) => void;
+  /** 이 카드의 첫 채점 결과. 상위에 보존해 다시 열어도 재제출되지 않는다 (AG 리뷰 #24 HIGH). */
+  mcqGraded?: McqGradeResult;
   children: React.ReactNode;
 }) {
   const { card } = props.item;
@@ -310,7 +314,7 @@ function ReviewCard(props: {
       <CardContent className="space-y-5">
         <AttributionBadge attribution={card.attribution} />
         {card.type === "mcq" ? (
-          <McqSolve key={card.id} card={card} onGraded={props.onMcqGraded} />
+          <McqSolve key={card.id} card={card} onGraded={props.onMcqGraded} graded={props.mcqGraded} />
         ) : (
           <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <Button type="button" variant="outline" size="sm" onClick={props.onToggleAnswer} data-testid="toggle-answer-btn" aria-expanded={props.answerShown}>
