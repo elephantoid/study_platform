@@ -307,6 +307,8 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
   - 모델 라벨·검증 결과는 보이지 않는다. `O`/`X` 를 적는다.
   - `lecture-label --sheet <dir> --audit-labels <채운 sheet>` 가 계산하는 것: `agreed` 모델 라벨의 오류율(Wilson 95% 구간), `disputed` 에서 주인이 1차 쪽이었는지 검증자 쪽이었는지.
   - 이 오류율이 모델 보조 수치를 믿을 수 있는지 판단하는 근거다.
+  - **부분 시트도 받는다** (주인 결정 2026-12-02: 사람 감사는 모델 의견이 갈린 17장만). 같은 카드 ID(`A001`…)를 쓰는 `audit/disputed17.md` 처럼 일부만 채운 시트를 넣으면, 라벨 없는 카드는 건너뛰고 `notAudited` 로 센다. `key.json` 에 없는 카드 ID 는 오류다.
+  - `ownerCorrected`: `auto/combined.json` 의 모델 라벨에서 감사한 카드만 주인 라벨로 바꿔 kept 정밀도·과잉 drop 을 다시 계산한다. `agreed` 를 감사하지 않았으면 `agreedErrorRate` 는 `null` 이다(모델 라벨 오류율은 그만큼 미검증으로 남는다).
 - **예산:** 단계마다 견적을 먼저 출력하고, `--max-calls`(성공 호출)를 넘으면 실행하지 않는다. 재시도는 1회, 실패 상한이 있다. 답은 `work/label-cache/` 에 캐시해서, 5시간 창마다 나눠 이어서 돌릴 수 있다.
 
 ## 실측: CME295 L01·CS329Z L01 (2026-12-01, 초안 `lecture-draft@1` Sonnet, 판정 `lecture-judge@2` Gemini + Codex)
@@ -362,6 +364,28 @@ ai-harness 5시간 쿼터 창을 따라 09:43Z~22:50Z 에 나눠 돌렸고, 캐�
 - **계열 겹침:** 라벨러(openai)는 판정자 Codex 와, 검증자(anthropic)는 초안기 Sonnet 과 계열이 같다. kept 의 agreed 24건은 Sonnet 이 Sonnet 초안을 O 로 본 것이므로 증거가 약하다.
 - **사람 감사 시트:** `RAW_DIR/work/labels/l01-both/audit/sheet.md`·`sheet.csv` 다.
   - disputed 17 + agreed 40 = 57건, 15~20분 분량이다. 모델 라벨은 보이지 않는다.
+
+### 사람 감사: 모델 의견이 갈린 17장 (2026-12-02, 주인)
+
+주인 결정으로 disputed 17장만 감사했다(`audit/disputed17.md`, 카드 ID 는 `sheet.md` 와 같다). **아래 수치는 갈린 17건에 한정되며, 전체 모델 라벨 오류율이 아니다.** agreed 40건은 감사하지 않아 그 오류율(`agreedErrorRate`)은 측정되지 않았다.
+
+- 주인 판정: O 13, X 4
+- 사람과 일치한 비율:
+
+  | 판정 주체 | 일치 |
+  |---|---|
+  | 1차 Luna | 8/17 (47%) |
+  | 2차 Sonnet | 9/17 (53%) |
+  | tiebreak 후 최종 모델 라벨 | 15/17 (88%) |
+  | 파이프라인(kept=O, dropped=X) | 14/17 (82%) |
+
+- 파이프라인 세부:
+  - kept 10건은 모두 O 였다. 갈린 건에서 날조가 통과한 사례는 없다.
+  - dropped 7건 중 X 4건은 맞게 버렸고, O 3건은 과잉 drop 이었다.
+- 최종 모델 라벨이 틀린 2건은 둘 다 "주인 O, 모델 X"였다. 모델 라벨은 사람보다 엄격한 쪽으로 틀렸다.
+- 주인 라벨로 이 2건만 바꿔 다시 계산한 지표(`ownerCorrected`):
+  - kept 정밀도: 150/150 그대로 (0.975~1.0)
+  - 과잉 drop: 18/31 → 20/31 = 0.65 (0.47~0.79)
   - 2026-12-02 기준 주인은 "레이아웃이 나오면 본다" 고 했다. 감사 전까지 위 수치는 추정이다.
 
 ## 렌더 (`study_pipeline/lecture/render.py`, `ingest lecture-render`, PR 4)
