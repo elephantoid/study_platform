@@ -240,10 +240,20 @@ async fn standard_filter_keeps_only_tagged_cards_and_accepts_a_list() {
     let (_, text) = get(store(), "/api/cards?standard=eip-w-2027,eip-w-2027").await;
     let v: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(v["total"], 3, "a list is accepted: {text}");
-    let (_, text) = get(real_store(), "/api/cards?standard=eip-w-2027&limit=1").await;
+    let tagged = real_store()
+        .cards()
+        .iter()
+        .filter(|c| c.exam_standards.iter().any(|s| s == "eip-w-2027"))
+        .count();
+    let (_, text) = get(real_store(), "/api/cards?standard=eip-w-2027&limit=200").await;
     let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(
-        v["total"], 0,
+    assert_eq!(v["total"], tagged, "only tagged cards pass: {text}");
+    assert!(
+        v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["roles"] == json!(["eip"])),
         "no interview card passes a standard filter: {text}"
     );
 
