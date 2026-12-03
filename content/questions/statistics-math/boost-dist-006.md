@@ -80,7 +80,7 @@ f(y) = \frac{\Gamma\left(\frac{n+1}{2}\right)}{\Gamma\left(\frac{n}{2}\right)\cd
 $$
 
 $$
-E[Y] = 0 \ (n > 1) \quad Var[Y] = \frac{n}{n-2} \ (n > 2)
+E[Y] = 0 \ (n > 1) \quad \operatorname{Var}[Y] = \frac{n}{n-2} \ (n > 2)
 $$
 
 > 감마 함수

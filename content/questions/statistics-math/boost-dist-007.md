@@ -26,7 +26,7 @@ generation:
 서로 독립인 표준 정규 확률변수들의 제곱합은 $\chi^2$ 분포를 따른다.
 
 $$
-Z \sim N(0, 1) \quad \Rightarrow \quad Z^2 \sim \chi^2(df=1) \quad \Rightarrow \quad \sum_{i=1}^{n}Z^2_i \sim \chi^2(df=n)
+Z \sim N(0, 1) \quad \Rightarrow \quad Z^2 \sim \chi^2(\mathrm{df}=1) \quad \Rightarrow \quad \sum_{i=1}^{n}Z^2_i \sim \chi^2(\mathrm{df}=n)
 $$
 
 **References**
@@ -45,7 +45,7 @@ _아래는 검수에서 덧붙인 내용이며 원문에 없다._
 
 - **자유도**: 더한 독립 표준 정규 변수의 개수다. $\chi^2(n)$의 기댓값은 $n$, 분산은 $2n$이다.
 - **표본 분산**: 정규 모집단에서 $(n-1)S^2/\sigma^2 \sim \chi^2(n-1)$이다. 표본 평균을 쓰느라 편차의 합이 0이라는 제약이 하나 생겨 자유도가 하나 준다.
-- **쓰임**: 정규 모집단의 분산에 대한 신뢰구간과 검정, 그리고 근사적으로 범주형 자료의 적합도·독립성 검정에 쓴다. 감마 분포의 특수한 경우다($\chi^2(n) = Gamma(k = n/2, \theta = 2)$).
+- **쓰임**: 정규 모집단의 분산에 대한 신뢰구간과 검정, 그리고 근사적으로 범주형 자료의 적합도·독립성 검정에 쓴다. 감마 분포의 특수한 경우다($\chi^2(n) = \operatorname{Gamma}(k = n/2, \theta = 2)$).
 
 ---
 

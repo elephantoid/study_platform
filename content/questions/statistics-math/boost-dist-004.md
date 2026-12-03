@@ -64,7 +64,7 @@ _검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있�
 _아래는 검수에서 덧붙인 내용이며 원문에 없다._
 
 - 위 예의 확률은 $\frac{10!}{1!\,2!\,1!\,2!\,3!\,1!} \left(\frac{1}{6}\right)^{10} = \frac{151200}{6^{10}} \approx 0.0025$이다.
-- 각 성분은 따로 보면 이항 분포를 따른다: $X_k \sim Bin(N, \mu_k)$, $E[X_k] = N\mu_k$, $Var[X_k] = N\mu_k(1 - \mu_k)$. 성분의 합이 $N$으로 고정되어 있어 서로 다른 성분은 음의 상관을 가진다: $Cov(X_i, X_j) = -N\mu_i\mu_j$.
+- 각 성분은 따로 보면 이항 분포를 따른다: $X_k \sim \operatorname{Bin}(N, \mu_k)$, $E[X_k] = N\mu_k$, $\operatorname{Var}[X_k] = N\mu_k(1 - \mu_k)$. 성분의 합이 $N$으로 고정되어 있어 서로 다른 성분은 음의 상관을 가진다: $\operatorname{Cov}(X_i, X_j) = -N\mu_i\mu_j$.
 
 ---
 
