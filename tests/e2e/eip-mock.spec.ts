@@ -46,9 +46,12 @@ test("제출하면 채점·과목별 점수·과락 표시와 문항별 정답·
 
   const result = page.getByTestId("mock-result");
   await expect(result).toBeVisible();
-  await expect(result).toHaveAttribute("data-passed", "false"); // 거의 다 비웠으므로 불합격
+  // 미응답이 있으면 합격/불합격을 내지 않고 미완료로 표시한다(과목별 점수·과락 표시는 참고로 남긴다)
+  await expect(result).toHaveAttribute("data-status", "incomplete");
+  await expect(result).toContainText("미완료");
+  await expect(result).not.toContainText("불합격");
   await expect(page.locator('[data-testid^="mock-score-eip-w-"]').first()).toHaveAttribute("data-failed", "true");
-  await expect(page.getByTestId("mock-reason")).toContainText("과락");
+  await expect(page.getByTestId("mock-reason")).toContainText(`답하지 않은 문항이 ${n - 1}개입니다`);
   await expect(qs.nth(1)).toHaveAttribute("data-correct", "false"); // 미응답은 오답
   await expect(qs.nth(1).locator("details")).toContainText("미응답");
   await expect(qs.nth(1).locator("details")).toContainText("정답:");

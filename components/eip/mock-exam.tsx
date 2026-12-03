@@ -52,7 +52,8 @@ export function MockExam({ seed, spec, subjects, questions }: { seed: number; sp
       const items = new Map(res.items.map((i) => [i.id, i]));
       const correct = new Set(res.items.filter((i) => i.result?.correct).map((i) => i.id));
       for (const i of res.items) if (i.choice !== null && i.result) recordMcqResult(i.id, i.result.correct);
-      setGraded({ items, verdict: scoreMock(spec, subjects, correct) });
+      const answeredIds = new Set(res.items.filter((i) => i.choice !== null).map((i) => i.id));
+      setGraded({ items, verdict: scoreMock(spec, subjects, correct, answeredIds) });
       setPhase("done");
       window.scrollTo({ top: 0 });
     } catch (e) {
@@ -187,16 +188,21 @@ export function MockExam({ seed, spec, subjects, questions }: { seed: number; sp
   );
 }
 
+const VERDICT = {
+  pass: { label: "합격", color: "text-emerald-800" },
+  fail: { label: "불합격", color: "text-rose-800" },
+  incomplete: { label: "미완료 (판정 없음)", color: "text-slate-800" },
+} as const;
+
 function Result({ verdict, seed }: { verdict: MockVerdict; seed: number }) {
   return (
-    <Card data-testid="mock-result" data-passed={verdict.passed ? "true" : "false"}>
+    <Card data-testid="mock-result" data-status={verdict.status}>
       <CardHeader className="space-y-1">
-        <CardTitle className={`text-lg ${verdict.passed ? "text-emerald-800" : "text-rose-800"}`}>
-          {verdict.passed ? "합격" : "불합격"} · 평균 {verdict.average}점
+        <CardTitle className={`text-lg ${VERDICT[verdict.status].color}`}>
+          {VERDICT[verdict.status].label} · 평균 {verdict.average}점
         </CardTitle>
         <p className="text-xs text-slate-600" data-testid="mock-reason">
           {verdict.reason}
-          {!verdict.official && " (실제 시험과 문항 구성이 달라 참고용 판정)"}
         </p>
       </CardHeader>
       <CardContent>

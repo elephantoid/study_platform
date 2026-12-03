@@ -7,7 +7,9 @@ const SPEC: ExamSpec = {
   track: "eip", rootTopic: "eip-written", name: "정보처리기사 필기", subjects: 4, questionsPerSubject: 20,
   minutes: 120, subjectPassRatio: 0.4, averagePassRatio: 0.6, choiceCount: 4,
 };
-const scoreMock = (subjects: MockSubject[], correct: Set<string>) => score(SPEC, subjects, correct);
+const allIds = (subjects: MockSubject[]) => new Set(subjects.flatMap((s) => s.questionIds));
+/** 기본은 모든 문항에 답한 시험지 */
+const scoreMock = (subjects: MockSubject[], correct: Set<string>, answered = allIds(subjects)) => score(SPEC, subjects, correct, answered);
 
 const ids = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${p}-${String(i).padStart(3, "0")}`);
 const POOL: MockSubject[] = [
@@ -40,6 +42,7 @@ test("합격: 모든 과목 8문항(40점) 이상, 평균 60점 이상", () => {
   const v = scoreMock(paper, correctFirst([12, 12, 12, 12]));
   assert.equal(v.official, true);
   assert.equal(v.average, 60);
+  assert.equal(v.status, "pass");
   assert.equal(v.passed, true);
 });
 
@@ -64,10 +67,32 @@ test("평균 미달: 과락이 없어도 평균 60점 미만이면 불합격", (
   assert.match(v.reason, /평균 55점/);
 });
 
-test("일부 과목만 출제되면 공식 판정이 아니다", () => {
+test("일부 과목만 출제되면 점수가 높아도 합격이라 하지 않는다(미완료)", () => {
   const v = scoreMock([{ id: "s2", name: "2과목", questionIds: ids("b", 20) }], new Set(ids("b", 15)));
   assert.equal(v.official, false);
   assert.equal(v.subjects[0].score, 75);
+  assert.equal(v.status, "incomplete");
+  assert.equal(v.passed, false);
+  assert.match(v.reason, /판정하지 않습니다: 출제 문항이 실제 시험\(4과목 × 20문항\)보다 적습니다/);
+});
+
+test("공식 시험지라도 미응답이 있으면 합격/불합격을 내지 않는다", () => {
+  const answered = allIds(paper);
+  answered.delete(paper[3].questionIds[19]); // 맞힌 것과 무관한 1문항을 비운다
+  const pass = scoreMock(paper, correctFirst([20, 20, 20, 19]), answered);
+  assert.equal(pass.official, true);
+  assert.equal(pass.unanswered, 1);
+  assert.equal(pass.status, "incomplete");
+  assert.equal(pass.passed, false);
+  assert.match(pass.reason, /답하지 않은 문항이 1개입니다/);
+  // 과락 점수여도 마찬가지: 판정 대신 참고 점수만 준다
+  const low = scoreMock(paper, correctFirst([0, 0, 0, 0]), answered);
+  assert.equal(low.status, "incomplete");
+  assert.match(low.reason, /참고로 지금 점수는 과락/);
+});
+
+test("모두 답하고 기준 미달이면 불합격", () => {
+  assert.equal(scoreMock(paper, correctFirst([20, 20, 20, 7])).status, "fail");
 });
 
 test("남은 시간 표시", () => {

@@ -47,11 +47,18 @@ export type MockVerdict = {
   average: number;
   /** 4과목 모두 20문항이 출제되어 실제 시험과 같은 조건인가 */
   official: boolean;
+  /** 답하지 않은 문항 수 */
+  unanswered: number;
+  /**
+   * 시험지가 공식 구성(과목 수 × 과목당 문항 수)이고 모든 문항에 답했을 때만 pass/fail 을 낸다.
+   * 그 밖에는 incomplete: 점수·과목별 과락 표시는 보여 주되 합격/불합격이라고 말하지 않는다.
+   */
+  status: "pass" | "fail" | "incomplete";
   passed: boolean;
   reason: string;
 };
 
-export function scoreMock(spec: ExamSpec, subjects: MockSubject[], correctIds: Set<string>): MockVerdict {
+export function scoreMock(spec: ExamSpec, subjects: MockSubject[], correctIds: Set<string>, answeredIds: Set<string>): MockVerdict {
   const rows: SubjectScore[] = subjects.map((s) => {
     const total = s.questionIds.length;
     const correct = s.questionIds.filter((id) => correctIds.has(id)).length;
@@ -62,13 +69,20 @@ export function scoreMock(spec: ExamSpec, subjects: MockSubject[], correctIds: S
   const average = taken.length ? Math.round((taken.reduce((a, r) => a + r.score, 0) / taken.length) * 10) / 10 : 0;
   const official = rows.length === spec.subjects && rows.every((r) => r.total === spec.questionsPerSubject);
   const failedSubjects = taken.filter((r) => r.failed);
-  const passed = taken.length > 0 && failedSubjects.length === 0 && average >= spec.averagePassRatio * 100;
-  const reason = failedSubjects.length
+  const unanswered = subjects.reduce((n, s) => n + s.questionIds.filter((id) => !answeredIds.has(id)).length, 0);
+  const meets = taken.length > 0 && failedSubjects.length === 0 && average >= spec.averagePassRatio * 100;
+  const status = !official || unanswered > 0 ? "incomplete" : meets ? "pass" : "fail";
+  const missing = [
+    !official && `출제 문항이 실제 시험(${spec.subjects}과목 × ${spec.questionsPerSubject}문항)보다 적습니다`,
+    unanswered > 0 && `답하지 않은 문항이 ${unanswered}개입니다`,
+  ].filter(Boolean);
+  const scored = failedSubjects.length
     ? `과락: ${failedSubjects.map((r) => r.name).join(", ")} (${Math.round(spec.subjectPassRatio * 100)}점 미만)`
     : average < spec.averagePassRatio * 100
       ? `평균 ${average}점으로 ${Math.round(spec.averagePassRatio * 100)}점에 못 미칩니다`
       : `모든 과목 ${Math.round(spec.subjectPassRatio * 100)}점 이상, 평균 ${average}점`;
-  return { subjects: rows, average, official, passed, reason };
+  const reason = status === "incomplete" ? `판정하지 않습니다: ${missing.join(", ")}. 참고로 지금 점수는 ${scored}.` : scored;
+  return { subjects: rows, average, official, unanswered, status, passed: status === "pass", reason };
 }
 
 /** 남은 시간 표시 (mm:ss, 1시간 이상이면 h:mm:ss) */
