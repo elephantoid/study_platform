@@ -61,6 +61,7 @@ services:
     volumes:
       - ./content:/app/content:ro
       - ./pipeline/manifests/videos.json:/app/pipeline/manifests/videos.json:ro
+      - ./pipeline/manifests/exams:/app/pipeline/manifests/exams:ro
       # 복습 기록 DB. 기본은 이름 있는 볼륨이라 `down`·재빌드에도 호스트(Docker 데이터 영역)에 남는다.
       # `down -v` 만 지운다. 호스트 디렉터리로 두려면 .env 에 STUDY_DATA=./data (백업: SELF_HOSTING.md).
       - ${STUDY_DATA:-study-data}:/data

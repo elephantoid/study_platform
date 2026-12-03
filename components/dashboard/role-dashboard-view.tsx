@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import type { Dashboard } from "@/lib/content/types";
-import { ROLE_IDS } from "@/lib/content/types";
+import { ROLE_IDS, ROLE_NAMES } from "@/lib/content/types";
 import { formatTimestamp } from "@/lib/format";
 import { AttributionBadge } from "@/components/common/attribution-badge";
 import { AuthGateBanner } from "@/components/common/auth-gate-banner";
@@ -13,7 +13,6 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-const ROLE_LABELS = { agent: "Agent Engineer", mle: "ML Engineer", rs: "Research Scientist", ds: "Data Scientist" } as const;
 const WEIGHT_LABEL: Record<number, string> = { 3: "핵심", 2: "중요", 1: "참고" };
 
 /** reviewLive(API 모드): 복습이 로그인 없이 저장되므로 열람 전용 배너 대신 저장 안내를 보여 준다. */
@@ -39,7 +38,7 @@ export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { das
           </div>
         </div>
 
-        <nav aria-label="직무 선택" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <nav aria-label="직무 선택" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {ROLE_IDS.map((id) => {
             const active = id === dashboard.role.id;
             return (
@@ -51,7 +50,7 @@ export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { das
                   active ? "border-indigo-600 bg-indigo-50/70 text-indigo-950" : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
                 }`}
               >
-                {ROLE_LABELS[id]}
+                {ROLE_NAMES[id]}
               </Link>
             );
           })}

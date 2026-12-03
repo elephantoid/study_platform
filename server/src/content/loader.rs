@@ -19,8 +19,8 @@ use serde_json::Value;
 
 use super::Store;
 use super::model::{
-    Attribution, Card, CardType, NoteFront, QuestionFront, Reuse, ReviewTarget, SegmentRef, Source,
-    Topic, TopicFront, TypeCounts,
+    Attribution, Card, CardType, ExamSpec, NoteFront, QuestionFront, Reuse, ReviewTarget,
+    SegmentRef, Source, Topic, TopicFront, TypeCounts,
 };
 use super::schema::{Schemas, violations};
 
@@ -76,6 +76,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
     let topics = load_topics(&content_dir.join("topics.yaml"), &schemas, &mut errs)?;
     let topic_paths = topic_paths(&topics, &mut errs);
     let segments = load_manifest(manifest, &mut errs)?;
+    let exams = load_exams(manifest, &schemas, &topics, &mut errs)?;
 
     let known = Known {
         sources: &sources,
@@ -128,6 +129,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             &known,
             &mut errs,
         );
+        check_exam(&doc.rel, &q, &topic_paths, &exams, &mut errs);
         let card = build_card(
             &doc,
             q,
@@ -141,6 +143,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             validated.extend(card.map(|c| (c, hidden)));
         }
     }
+    check_card_targets(&cards, &mut errs);
 
     if !errs.is_empty() {
         return Err(LoadError::Invalid(errs));
@@ -275,6 +278,163 @@ struct ManifestVideo {
 struct ManifestSegment {
     id: String,
     start_sec: u64,
+}
+
+/// An exam standard: its spec and the 세세항목 refs (`s.i.d.x` → 주요항목 topic id).
+pub(crate) struct Exam {
+    pub spec: ExamSpec,
+    pub refs: HashMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct ExamManifest {
+    standard: String,
+    #[serde(rename = "examSpec")]
+    exam_spec: Value,
+    subjects: Vec<ExamSubject>,
+}
+
+#[derive(Deserialize)]
+struct ExamSubject {
+    no: u32,
+    items: Vec<ExamItem>,
+}
+
+#[derive(Deserialize)]
+struct ExamItem {
+    no: u32,
+    #[serde(rename = "topicId")]
+    topic_id: String,
+    details: Vec<ExamDetail>,
+}
+
+#[derive(Deserialize)]
+struct ExamDetail {
+    no: u32,
+    subs: Vec<ExamSub>,
+}
+
+#[derive(Deserialize)]
+struct ExamSub {
+    no: u32,
+}
+
+/// `exams/*.json` next to the lecture manifest (`pipeline/manifests/exams/`). Same rules as
+/// `ingest check`: the examSpec must match the schema and its root topic must exist. A
+/// missing directory means no exam tracks; any exam card then fails (fail closed).
+fn load_exams(
+    manifest: &Path,
+    schemas: &Schemas,
+    topics: &[TopicFront],
+    errs: &mut Vec<String>,
+) -> Result<HashMap<String, Exam>, LoadError> {
+    let mut out = HashMap::new();
+    let Some(dir) = manifest.parent().map(|p| p.join("exams")) else {
+        return Ok(out);
+    };
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Ok(out);
+    };
+    let mut paths: Vec<_> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    paths.sort();
+    for path in paths {
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let m: ExamManifest = match serde_json::from_str(&read(&path)?) {
+            Ok(m) => m,
+            Err(e) => {
+                errs.push(format!("exams/{name}: {e}"));
+                continue;
+            }
+        };
+        let Some(spec) = typed::<ExamSpec>(
+            m.exam_spec,
+            &schemas.exam_spec,
+            &format!("exams/{name} examSpec"),
+            errs,
+        ) else {
+            continue;
+        };
+        if !topics.iter().any(|t| t.id == spec.root_topic) {
+            errs.push(format!(
+                "exams/{name}: examSpec.rootTopic {} is not a topic",
+                spec.root_topic
+            ));
+        }
+        let mut refs = HashMap::new();
+        for s in &m.subjects {
+            for i in &s.items {
+                for d in &i.details {
+                    for x in &d.subs {
+                        refs.insert(
+                            format!("{}.{}.{}.{}", s.no, i.no, d.no, x.no),
+                            i.topic_id.clone(),
+                        );
+                    }
+                }
+            }
+        }
+        out.insert(m.standard, Exam { spec, refs });
+    }
+    Ok(out)
+}
+
+/// Exam-track rules the schema cannot express (CONTRACT §3.2, same as `ingest check`).
+fn check_exam(
+    rel: &str,
+    q: &QuestionFront,
+    topic_paths: &HashMap<String, Vec<String>>,
+    exams: &HashMap<String, Exam>,
+    errs: &mut Vec<String>,
+) {
+    let path = topic_paths.get(&q.topic_id);
+    let mut seen = HashSet::new();
+    for e in exams.values() {
+        let track = e.spec.track;
+        if !seen.insert(track) {
+            continue;
+        }
+        let in_tree = path.is_some_and(|p| p.contains(&e.spec.root_topic));
+        if q.roles.contains(&track) != in_tree {
+            errs.push(format!(
+                "{rel}: role {} and a topic under {} go together",
+                serde_json::to_value(track)
+                    .unwrap_or_default()
+                    .as_str()
+                    .unwrap_or("?"),
+                e.spec.root_topic
+            ));
+        }
+    }
+    for std in &q.exam_standards {
+        let Some(e) = exams.get(std) else {
+            errs.push(format!("{rel}: no exam manifest for {std}"));
+            continue;
+        };
+        if !q.roles.contains(&e.spec.track) {
+            errs.push(format!(
+                "{rel}: examStandard {std} belongs to another track"
+            ));
+        }
+        if q.card_type == CardType::Mcq
+            && q.choices.as_ref().map_or(0, Vec::len) != e.spec.choice_count
+        {
+            errs.push(format!(
+                "{rel}: {std} mcq needs exactly {} choices",
+                e.spec.choice_count
+            ));
+        }
+        for r in &q.syllabus_refs {
+            if !e.refs.contains_key(r) {
+                errs.push(format!("{rel}: syllabusRef {r} not in {std}"));
+            }
+        }
+    }
 }
 
 /// Segment id → lecture/video/start. The manifest is the source of truth for ids
@@ -438,6 +598,31 @@ struct Known<'a> {
     topics: &'a [TopicFront],
 }
 
+/// `reviewTarget.cardId` must name another concept card (same rule as `ingest check`).
+fn check_card_targets(cards: &[Card], errs: &mut Vec<String>) {
+    let concept: HashMap<&str, bool> = cards
+        .iter()
+        .map(|c| (c.id.as_str(), c.card_type == CardType::Concept))
+        .collect();
+    for c in cards {
+        let Some(t) = c.review_target.card_id.as_deref() else {
+            continue;
+        };
+        match concept.get(t) {
+            None => errs.push(format!("{}: reviewTarget.cardId {t} not found", c.id)),
+            Some(false) => errs.push(format!(
+                "{}: reviewTarget.cardId {t} must be another concept card",
+                c.id
+            )),
+            Some(true) if t == c.id => errs.push(format!(
+                "{}: reviewTarget.cardId {t} must be another concept card",
+                c.id
+            )),
+            Some(true) => {}
+        }
+    }
+}
+
 fn check_common(
     doc: &Doc,
     id: &str,
@@ -491,6 +676,11 @@ fn build_card(
         .ok()?;
     if q.card_type == CardType::Concept && explanation_md.is_none() {
         errs.push(format!("{rel}: concept question needs a '## 해설' section"));
+    }
+    if q.card_type == CardType::Mcq && explanation_md.is_none() {
+        errs.push(format!(
+            "{rel}: mcq question needs a '## 해설' section (shown only after the answer)"
+        ));
     }
 
     let note = q.review_target.note_id.as_ref().and_then(|n| {
@@ -558,6 +748,7 @@ fn build_card(
         review_target: ReviewTarget {
             note_id: q.review_target.note_id,
             segment,
+            card_id: q.review_target.card_id,
         },
         id: q.id,
         topic_id: q.topic_id,

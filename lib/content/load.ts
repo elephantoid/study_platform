@@ -21,7 +21,7 @@ import type {
   SlideStudyUnit,
   Topic,
 } from "./types";
-import { isQuizType } from "./types";
+import { isQuizType, ROLE_NAMES } from "./types";
 
 /**
  * content/ 를 서버에서만 읽어 API.md 모양으로 만든다. 클라이언트 번들에는 들어가지 않는다 ("server-only").
@@ -33,12 +33,6 @@ const ROOT = process.cwd();
 const CONTENT = path.join(ROOT, "content");
 const MANIFEST = path.join(ROOT, "pipeline", "manifests", "videos.json");
 
-const ROLE_NAMES: Record<RoleId, string> = {
-  agent: "Agent Engineer",
-  mle: "ML Engineer",
-  rs: "Research Scientist",
-  ds: "Data Scientist",
-};
 
 type Front = Record<string, unknown>;
 type Source = { id: string; url: string; license: string; reuse: Attribution["reuse"]; attribution: string };
@@ -138,7 +132,7 @@ function store(): Store {
     const source = sources.get(str(front.sourceId));
     if (!source) throw new Error(`${f}: unknown sourceId ${str(front.sourceId)}`);
     const { promptMd, explanationMd } = sections(body);
-    const rt = (front.reviewTarget ?? {}) as { noteId?: string; segmentId?: string };
+    const rt = (front.reviewTarget ?? {}) as { noteId?: string; segmentId?: string; cardId?: string };
     const note = rt.noteId ? notes.get(rt.noteId) : undefined;
     const segment = rt.segmentId ? segments.get(rt.segmentId) : undefined;
     const url = note
@@ -161,7 +155,11 @@ function store(): Store {
       ...(type === "concept" && explanationMd !== undefined ? { explanationMd } : {}),
       ...(type === "mcq" && Array.isArray(front.choices) ? { choices: front.choices as string[] } : {}),
       ...(type === "open" && rubric?.modelAnswerKo ? { modelAnswerKo: rubric.modelAnswerKo } : {}),
-      reviewTarget: { ...(rt.noteId ? { noteId: rt.noteId } : {}), ...(segment ? { segment } : {}) },
+      reviewTarget: {
+        ...(rt.noteId ? { noteId: rt.noteId } : {}),
+        ...(segment ? { segment } : {}),
+        ...(rt.cardId ? { cardId: rt.cardId } : {}),
+      },
       attribution: {
         sourceId: source.id,
         license: source.license,
@@ -316,14 +314,21 @@ export function listLectures(): LectureSummary[] {
 /** 사용자 상태(dueCount·숙련도)는 백엔드가 없어 0 이다. 나머지는 content/ 에서 계산한다. */
 export function getDashboard(role: RoleId): Dashboard {
   const { topics, cards, sources } = store();
+  // 말단 토픽만 보인다(면접 트리는 2단계, 시험 트리는 시험 → 과목 → 주요항목 3단계). 카드 수는 이미 하위 합계다.
+  const parents = new Set(topics.map((t) => t.parentId).filter(Boolean));
+  const parentOf = new Map(topics.map((t) => [t.id, t.parentId]));
+  const under = (id: string, root: string) => {
+    for (let t: string | undefined = id; t; t = parentOf.get(t)) if (t === root) return true;
+    return false;
+  };
   const leaf = topics
-    .filter((t) => t.parentId && t.roles[role] && t.cardCounts.concept + t.cardCounts.quiz > 0)
+    .filter((t) => t.parentId && !parents.has(t.id) && t.roles[role] && t.cardCounts.concept + t.cardCounts.quiz > 0)
     .sort((a, b) => (b.roles[role] ?? 0) - (a.roles[role] ?? 0) || a.name.localeCompare(b.name));
   return {
     role: { id: role, name: ROLE_NAMES[role] },
     dueCount: 0,
     topics: leaf.map((t) => {
-      const srcIds = [...new Set([...cards.values()].filter((c) => c.topicId === t.id).map((c) => c.sourceId))].sort();
+      const srcIds = [...new Set([...cards.values()].filter((c) => under(c.topicId, t.id)).map((c) => c.sourceId))].sort();
       return {
         id: t.id,
         name: t.name,

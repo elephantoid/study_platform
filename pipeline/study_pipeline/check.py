@@ -72,6 +72,50 @@ def manifest_segments() -> set[str]:
     return {s["id"] for e in json.loads(p.read_text()).values() for v in e["videos"].values() for s in v.get("segments") or []}
 
 
+@lru_cache(maxsize=None)
+def exam_manifests() -> dict[str, dict]:
+    """{examStandard: manifest} for every `pipeline/manifests/exams/*.json` that declares an `examSpec`."""
+    out = {}
+    for p in sorted((MANIFEST_DIR / "exams").glob("*.json")):
+        try:
+            t = json.loads(p.read_text())
+        except ValueError:
+            continue
+        if isinstance(t, dict) and "examSpec" in t and "standard" in t:
+            out[t["standard"]] = t
+    return out
+
+
+def exam_tracks() -> dict[str, str]:
+    """{track roleId: root topic id} from the examSpecs (docs/CONTRACT.md §3.2)."""
+    return {t["examSpec"]["track"]: t["examSpec"]["rootTopic"] for t in exam_manifests().values()}
+
+
+@lru_cache(maxsize=None)
+def syllabus(standard: str) -> dict[str, str] | None:
+    """`pipeline/manifests/exams/<standard>.json` as {세세항목 ref "s.i.d.x": 주요항목 topicId}; None if missing."""
+    t = exam_manifests().get(standard)
+    if t is None:
+        return None
+    return {
+        f"{s['no']}.{i['no']}.{d['no']}.{x['no']}": i["topicId"]
+        for s in t["subjects"]
+        for i in s["items"]
+        for d in i["details"]
+        for x in d["subs"]
+    }
+
+
+def under(topics: dict[str, dict], tid: str | None, root: str) -> bool:
+    seen = set()
+    while tid and tid not in seen:
+        if tid == root:
+            return True
+        seen.add(tid)
+        tid = (topics.get(tid) or {}).get("parentId")
+    return False
+
+
 def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[list[str], list[str]]:
     schema = json.loads(SCHEMA.read_text())
     v = {k: jsonschema.Draft202012Validator({**schema, "$ref": f"#/$defs/{d}"}) for k, d in KINDS.items()}
@@ -84,6 +128,11 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
         if t.get("parentId") and t["parentId"] not in topics:
             errors.append(f"topics.yaml {t['id']}: unknown parentId {t['parentId']}")
     sources = {s.id: s for s in load_sources()}
+    v_spec = jsonschema.Draft202012Validator({**schema, "$ref": "#/$defs/examSpec"})
+    for std, t in exam_manifests().items():
+        errors += [f"manifest {std} examSpec: {e.message}" for e in v_spec.iter_errors(t["examSpec"])]
+        if t["examSpec"]["rootTopic"] not in topics:
+            errors.append(f"manifest {std}: examSpec.rootTopic {t['examSpec']['rootTopic']} is not a topic")
 
     docs: dict[str, dict[str, tuple[Path, dict, str]]] = {k: {} for k in KINDS}
     for kind in KINDS:
@@ -136,7 +185,33 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
                     errors.append(f"{rel}: body must start with '## 문제'")
                 if f.get("type") == "concept" and "\n## 해설" not in body:
                     errors.append(f"{rel}: concept question needs a '## 해설' section")
+                if f.get("type") == "mcq" and "\n## 해설" not in body:
+                    errors.append(f"{rel}: mcq question needs a '## 해설' section (shown only after the answer)")
                 rt = f.get("reviewTarget") or {}
+                if cid := rt.get("cardId"):
+                    target = docs["questions"].get(cid)
+                    if target is None:
+                        errors.append(f"{rel}: reviewTarget.cardId {cid} not found")
+                    elif cid == fid or target[1].get("type") != "concept":
+                        errors.append(f"{rel}: reviewTarget.cardId {cid} must be another concept card")
+                for track, root in exam_tracks().items():
+                    if (track in (f.get("roles") or [])) != under(topics, f.get("topicId"), root):
+                        errors.append(f"{rel}: role {track} and a topic under {root} go together")
+                for std in f.get("examStandards") or []:
+                    refs = syllabus(std)
+                    if refs is None:
+                        errors.append(f"{rel}: no syllabus manifest for {std}")
+                        continue
+                    spec = exam_manifests()[std]["examSpec"]
+                    if spec["track"] not in (f.get("roles") or []):
+                        errors.append(f"{rel}: examStandard {std} belongs to track {spec['track']}")
+                    if f.get("type") == "mcq" and len(f.get("choices") or []) != spec["choiceCount"]:
+                        errors.append(f"{rel}: {std} mcq needs exactly {spec['choiceCount']} choices")
+                    for ref in f.get("syllabusRefs") or []:
+                        if ref not in refs:
+                            errors.append(f"{rel}: syllabusRef {ref} not in {std}")
+                        elif refs[ref] != f.get("topicId"):
+                            warnings.append(f"{rel}: syllabusRef {ref} belongs to {refs[ref]}, card topic is {f.get('topicId')}")
                 if rt.get("noteId") and rt["noteId"] not in docs["notes"]:
                     errors.append(f"{rel}: reviewTarget.noteId {rt['noteId']} not found")
                 if sid := rt.get("segmentId"):
