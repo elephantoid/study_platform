@@ -39,7 +39,7 @@ $$
 로지스틱 회귀의 가설함수는 다음과 같다.
 
 $$
-H(X) = \frac{1}{1 + e^{-(Wx+b)}} = sigmoid(Wx+b) = \sigma (Wx+b)
+H(X) = \frac{1}{1 + e^{-(Wx+b)}} = \operatorname{sigmoid}(Wx+b) = \sigma (Wx+b)
 $$
 
 x값이 아무리 +, -로 작아지거나 커져도 항상 0과 1 사이의 값을 반환한다. 확률은 **0에서 1사이의 범위 내에 들어와야하므로** 이러한 형태가 적합하다.
@@ -65,3 +65,7 @@ x값이 아무리 +, -로 작아지거나 커져도 항상 0과 1 사이의 값�
 - [4.2 Logistic Regression - TooTouch](https://tootouch.github.io/IML/logistic_regression/)
 - [5)로지스틱회귀 - 딥러닝을 이용한 자연어 처리 입문](https://wikidocs.net/22881)
 - [모두를 위한 딥러닝(sung kim)lec5-Logistic Classification - cdjs의 코딩 공부방](https://cding.tistory.com/55)
+
+---
+
+_검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있다._

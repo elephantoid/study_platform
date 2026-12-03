@@ -601,7 +601,7 @@ boost-algo-012:
     modelAnswerKo: |-
       필요조건은 아닙니다. 큰 단위가 모두 작은 단위의 배수이면 그리디가 최적이지만, 1, 5, 10, 25는 25가 10의 배수가 아닌데도 모든 금액에서 그리디가 최적입니다. 반대로 1, 7, 10은 14원에서 그리디가 10 + 1×4로 5개를 쓰지만 7×2의 2개가 최적입니다.
 
-      그리디를 믿을 수 없으면 동적 프로그래밍으로 풉니다. $dp[0] = 0$으로 두고 금액 $x$마다 $dp[x] = \min_c (dp[x - c] + 1)$을 채우면 금액 $X$, 단위 $K$개에 대해 $O(XK)$ 시간입니다. 같은 표를 써서 어떤 단위 체계가 그리디로 풀리는지 작은 금액 범위에서 직접 확인할 수도 있습니다.
+      그리디를 믿을 수 없으면 동적 프로그래밍으로 풉니다. $\mathit{dp}[0] = 0$으로 두고 금액 $x$마다 $\mathit{dp}[x] = \min_c (\mathit{dp}[x - c] + 1)$을 채우면 금액 $X$, 단위 $K$개에 대해 $O(XK)$ 시간입니다. 같은 표를 써서 어떤 단위 체계가 그리디로 풀리는지 작은 금액 범위에서 직접 확인할 수도 있습니다.
     maxScore: 10
   - promptMd: >-
       그리디와 동적 프로그래밍은 모두 최적 부분 구조가 필요합니다. 물건을 쪼갤 수 있는 배낭 문제와 쪼갤 수 없는 0/1 배낭 문제에서 "무게당 가치가 큰 것부터 담는" 그리디가 각각 통하는지 설명하세요.
@@ -804,7 +804,7 @@ boost-algo-011:
 
       최장 **단순** 경로에서는 부분 문제가 독립적이지 않습니다. 예를 들어 정점 4개의 순환 $q - r - t - s - q$에서 $q$에서 $t$로 가는 최장 단순 경로 중 하나는 $q \to r \to t$입니다. 그런데 $q$에서 $r$로 가는 최장 단순 경로는 $q \to s \to t \to r$로, 최종 정점 $t$를 이미 지나므로 이어 붙일 수 없습니다. 이 문제는 NP-hard입니다.
 
-      DAG에서는 정점을 다시 방문할 수 없으므로 위상 순서로 $dp[v] = \max_{(u,v)}(dp[u] + w)$를 계산해 $O(V+E)$에 풉니다(시작점 $s$가 정해져 있으면 $dp[s]=0$, 나머지는 $-\infty$로 시작). 작업 그래프의 임계 경로가 그 예입니다. 정점 수가 작으면 방문 집합을 상태에 넣는 비트마스크 DP로 지수 시간에 풀 수도 있습니다.
+      DAG에서는 정점을 다시 방문할 수 없으므로 위상 순서로 $\mathit{dp}[v] = \max_{(u,v)}(\mathit{dp}[u] + w)$를 계산해 $O(V+E)$에 풉니다(시작점 $s$가 정해져 있으면 $\mathit{dp}[s]=0$, 나머지는 $-\infty$로 시작). 작업 그래프의 임계 경로가 그 예입니다. 정점 수가 작으면 방문 집합을 상태에 넣는 비트마스크 DP로 지수 시간에 풀 수도 있습니다.
     maxScore: 10
   - promptMd: >-
       0/1 배낭 문제의 $O(NW)$ DP는 다항 시간 알고리즘인가요? 1차원 배열로 공간을 줄일 때 무게를 큰 쪽부터 순회해야 하는 이유도 설명하세요.
@@ -813,14 +813,14 @@ boost-algo-011:
     modelAnswerKo: |-
       아닙니다. $W$는 $\log_2 W$비트로 주어지므로 $O(NW)$는 입력 길이에 대해 지수적입니다. 이런 알고리즘을 의사 다항 시간(pseudo-polynomial)이라 하며, 0/1 배낭은 NP-hard입니다. $W$가 작을 때만 실용적이고, 크면 가치 기준 DP나 근사(FPTAS), 분기 한정을 검토합니다.
 
-      1차원 배열은 $dp[w] = \max(dp[w], dp[w - w_i] + v_i)$로 갱신합니다. 오른쪽의 $dp[w - w_i]$는 물건 $i$를 고려하기 **전**의 값이어야 합니다. 작은 쪽부터 돌면 이미 물건 $i$를 넣은 값을 읽어 같은 물건을 여러 번 쓰게 됩니다(이것은 무한 배낭의 풀이입니다). 큰 쪽부터 돌면 읽는 칸이 아직 갱신되지 않아 각 물건을 한 번만 씁니다. 공간은 $O(W)$가 됩니다.
+      1차원 배열은 $\mathit{dp}[w] = \max(\mathit{dp}[w], \mathit{dp}[w - w_i] + v_i)$로 갱신합니다. 오른쪽의 $\mathit{dp}[w - w_i]$는 물건 $i$를 고려하기 **전**의 값이어야 합니다. 작은 쪽부터 돌면 이미 물건 $i$를 넣은 값을 읽어 같은 물건을 여러 번 쓰게 됩니다(이것은 무한 배낭의 풀이입니다). 큰 쪽부터 돌면 읽는 칸이 아직 갱신되지 않아 각 물건을 한 번만 씁니다. 공간은 $O(W)$가 됩니다.
     maxScore: 10
   - promptMd: >-
       HMM이나 CRF의 디코딩에 쓰는 Viterbi 알고리즘을 DP로 설명하세요. 상태 정의, 점화식, 복잡도를 말하고, LLM의 텍스트 생성에는 왜 Viterbi 대신 beam search를 쓰는지 설명하세요.
     hintKo: Markov 가정이 있으면 과거를 무엇 하나로 요약할 수 있나요?
     rubricKeywords: ["dp[t][s] = 시각 t에 상태 s로 끝나는 최대 점수", "O(T S^2)", "Markov 가정으로 과거를 직전 상태로 요약", "LLM은 전체 이력에 의존해 상태가 지수적"]
     modelAnswerKo: |-
-      $dp[t][s]$를 시각 $t$에 상태 $s$로 끝나는 경로의 최대 로그 확률로 둡니다. 점화식은 HMM 기준으로 $dp[t][s] = \max_{s'}(dp[t-1][s'] + \log P(s \mid s')) + \log P(x_t \mid s)$이고(선형 사슬 CRF에서는 로그 확률 대신 정규화하지 않은 전이·자질 점수를 더합니다), 최댓값을 준 $s'$를 저장해 두었다가 끝에서 거꾸로 따라가며 경로를 복원합니다. 시간은 $O(TS^2)$, 공간은 $O(TS)$입니다. 확률의 곱은 언더플로가 나므로 로그로 더합니다.
+      $\mathit{dp}[t][s]$를 시각 $t$에 상태 $s$로 끝나는 경로의 최대 로그 확률로 둡니다. 점화식은 HMM 기준으로 $\mathit{dp}[t][s] = \max_{s'}(\mathit{dp}[t-1][s'] + \log P(s \mid s')) + \log P(x_t \mid s)$이고(선형 사슬 CRF에서는 로그 확률 대신 정규화하지 않은 전이·자질 점수를 더합니다), 최댓값을 준 $s'$를 저장해 두었다가 끝에서 거꾸로 따라가며 경로를 복원합니다. 시간은 $O(TS^2)$, 공간은 $O(TS)$입니다. 확률의 곱은 언더플로가 나므로 로그로 더합니다.
 
       이것이 성립하는 이유는 1차 Markov 가정 때문에 과거가 직전 상태 하나로 요약되기 때문입니다. LLM의 다음 토큰 확률은 앞의 모든 토큰에 의존하므로 정확한 DP의 상태는 접두 문장 전체가 되어 어휘 크기 $V$에 대해 $V^t$로 늘어납니다. 부분 문제가 겹치지 않아 저장해도 이득이 없습니다. 그래서 상위 $B$개의 접두만 남기는 beam search로 근사하거나 sampling을 씁니다. beam search는 최적해를 보장하지 않습니다.
     maxScore: 10
@@ -828,8 +828,13 @@ boost-algo-011:
 boost-dist-001:
   author: {model: claude-opus-5-5, at: 2026-12-02}
   prompt: "베르누이 분포는 무엇이고, 확률질량함수와 기댓값·분산은 어떻게 되나요?"
+  replace:
+  - old: '$Bern(x;\theta)'
+    new: '$\operatorname{Bern}(x;\theta)'
+  - old: '$Var[X] = \theta ( 1-\theta)$'
+    new: '$\operatorname{Var}[X] = \theta ( 1-\theta)$'
   append: |-
-    - 베르누이 분포는 시행 횟수가 1인 이항 분포다($Bin(1, \theta)$).
+    - 베르누이 분포는 시행 횟수가 1인 이항 분포다($\operatorname{Bin}(1, \theta)$).
     - 분산 $\theta(1 - \theta)$는 $\theta = 1/2$에서 가장 크고(1/4), $\theta$가 0이나 1에 가까울수록 0에 가까워진다.
     - 관측값 $x_1, \dots, x_n$으로 $\theta$를 최대우도 추정하면 표본 평균(성공 비율)이다. 이진 분류의 이진 교차 엔트로피 손실은 베르누이 분포의 음의 로그우도와 같다.
 
@@ -839,25 +844,29 @@ boost-dist-002:
   replace:
   - old: \binom{N}{x} \theta^N (1-\theta)^{N-x}
     new: \binom{N}{x} \theta^x (1-\theta)^{N-x}
+  - old: '$Bin(x;N, \theta)'
+    new: '$\operatorname{Bin}(x;N, \theta)'
+  - old: '$Var[X] = N\theta ( 1-\theta)$'
+    new: '$\operatorname{Var}[X] = N\theta ( 1-\theta)$'
   append: |-
-    - **기댓값과 분산의 근거**: $X = X_1 + \dots + X_N$이고 $X_i$는 서로 독립인 $Bern(\theta)$이다. 기댓값은 선형성으로 $N\theta$, 분산은 독립이라 더해져 $N\theta(1 - \theta)$이다.
-    - **근사**: $N$이 크고 $N\theta$와 $N(1 - \theta)$가 충분히 크면(흔히 각각 10 이상) 정규 분포 $N(N\theta, N\theta(1 - \theta))$로, $N$이 크고 $\theta$가 작아 $N\theta = \lambda$가 적당하면 포아송 분포 $Poisson(\lambda)$로 근사한다.
+    - **기댓값과 분산의 근거**: $X = X_1 + \dots + X_N$이고 $X_i$는 서로 독립인 $\operatorname{Bern}(\theta)$이다. 기댓값은 선형성으로 $N\theta$, 분산은 독립이라 더해져 $N\theta(1 - \theta)$이다.
+    - **근사**: $N$이 크고 $N\theta$와 $N(1 - \theta)$가 충분히 크면(흔히 각각 10 이상) 정규 분포 $N(N\theta, N\theta(1 - \theta))$로, $N$이 크고 $\theta$가 작아 $N\theta = \lambda$가 적당하면 포아송 분포 $\operatorname{Poisson}(\lambda)$로 근사한다.
   followUps:
   - promptMd: >-
       이항 분포의 기댓값 $N\theta$와 분산 $N\theta(1-\theta)$를 베르누이 분포에서 유도하세요.
     hintKo: 이항 확률변수를 베르누이 확률변수 N개의 합으로 써 보세요.
     rubricKeywords: ["X = X_1 + ... + X_N, X_i는 독립인 Bern(θ)", "기댓값의 선형성으로 E[X] = Nθ (독립 불필요)", "베르누이 분산 E[X_i^2] - θ^2 = θ(1-θ)", "독립이라 분산이 더해져 Nθ(1-θ)"]
     modelAnswerKo: |-
-      $N$번의 시행 중 성공 횟수 $X$는 $i$번째 시행이 성공하면 1인 $X_i$들의 합 $X = X_1 + \dots + X_N$이고, $X_i$는 서로 독립인 $Bern(\theta)$입니다. 기댓값은 선형성으로 $E[X] = \sum E[X_i] = N\theta$입니다. 이 단계에는 독립이 필요 없습니다.
+      $N$번의 시행 중 성공 횟수 $X$는 $i$번째 시행이 성공하면 1인 $X_i$들의 합 $X = X_1 + \dots + X_N$이고, $X_i$는 서로 독립인 $\operatorname{Bern}(\theta)$입니다. 기댓값은 선형성으로 $E[X] = \sum E[X_i] = N\theta$입니다. 이 단계에는 독립이 필요 없습니다.
 
-      베르누이 변수는 $X_i^2 = X_i$이므로 $Var[X_i] = E[X_i^2] - E[X_i]^2 = \theta - \theta^2 = \theta(1 - \theta)$입니다. $X_i$들이 독립이라 공분산이 0이고 분산이 그대로 더해지므로 $Var[X] = N\theta(1 - \theta)$입니다.
+      베르누이 변수는 $X_i^2 = X_i$이므로 $\operatorname{Var}[X_i] = E[X_i^2] - E[X_i]^2 = \theta - \theta^2 = \theta(1 - \theta)$입니다. $X_i$들이 독립이라 공분산이 0이고 분산이 그대로 더해지므로 $\operatorname{Var}[X] = N\theta(1 - \theta)$입니다.
     maxScore: 10
   - promptMd: >-
       $N$이 크고 $\theta$가 아주 작을 때와, $N$이 크고 $\theta$가 0이나 1에 치우치지 않을 때 이항 분포를 각각 어떤 분포로 근사하나요? 근사할 때 주의할 점도 말해 보세요.
     hintKo: Nθ가 일정하게 유지되며 N이 커지는 경우와, 중심극한정리를 떠올려 보세요.
     rubricKeywords: ["θ가 작고 Nθ = λ가 적당하면 포아송(λ) 근사", "Nθ와 N(1-θ)가 충분히 크면 정규 N(Nθ, Nθ(1-θ)) 근사(중심극한정리)", "이산을 연속으로 근사하므로 연속성 보정(±0.5)", "θ가 0이나 1에 가까워 Nθ나 N(1-θ)가 작으면 비대칭이라 정규 근사가 나쁨"]
     modelAnswerKo: |-
-      $N$이 크고 $\theta$가 작아 $N\theta = \lambda$가 적당한 크기로 유지되면 이항 분포는 포아송 분포 $Poisson(\lambda)$에 가까워집니다. 드물게 일어나는 사건의 횟수, 예를 들어 하루 동안의 결함 수 같은 경우입니다.
+      $N$이 크고 $\theta$가 작아 $N\theta = \lambda$가 적당한 크기로 유지되면 이항 분포는 포아송 분포 $\operatorname{Poisson}(\lambda)$에 가까워집니다. 드물게 일어나는 사건의 횟수, 예를 들어 하루 동안의 결함 수 같은 경우입니다.
 
       $N\theta$와 $N(1 - \theta)$가 모두 충분히 크면(흔히 각각 10 이상) 이항 분포는 독립 베르누이의 합이므로 중심극한정리로 정규 분포 $N(N\theta, N\theta(1 - \theta))$에 가까워집니다. 이산 분포를 연속 분포로 근사하므로 $P(X \le k)$는 $k + 0.5$까지 적분하는 연속성 보정을 하면 더 정확합니다. $\theta$가 0이나 1에 가까워 $N\theta$나 $N(1 - \theta)$가 작으면 분포가 한쪽으로 치우쳐 정규 근사가 나쁩니다. 이때 $N$을 충분히 키우면 다시 좋아집니다.
     maxScore: 10
@@ -866,7 +875,7 @@ boost-dist-002:
     hintKo: 이항 분포의 로그우도를 θ로 미분해 보세요. 추정값의 분산은 이항 분포의 분산에서 나옵니다.
     rubricKeywords: ["최대우도 추정값 θ̂ = s / N", "Var(θ̂) = θ(1-θ)/N, 표준오차 sqrt(θ̂(1-θ̂)/N)", "95% 구간 θ̂ ± 1.96 × 표준오차(N이 클 때)", "N이 작거나 θ̂가 0·1에 가까우면 Wilson 구간 등"]
     modelAnswerKo: |-
-      로그우도는 $s \log\theta + (N - s)\log(1 - \theta)$에 상수를 더한 것이고, 미분해 0으로 놓으면 $s/\theta = (N - s)/(1 - \theta)$에서 $\hat\theta = s/N$, 즉 관측된 전환 비율입니다. $Var[s] = N\theta(1 - \theta)$이므로 $Var[\hat\theta] = \theta(1 - \theta)/N$이고, 표준오차는 $\theta$ 자리에 $\hat\theta$를 넣은 $\sqrt{\hat\theta(1 - \hat\theta)/N}$입니다.
+      로그우도는 $s \log\theta + (N - s)\log(1 - \theta)$에 상수를 더한 것이고, 미분해 0으로 놓으면 $s/\theta = (N - s)/(1 - \theta)$에서 $\hat\theta = s/N$, 즉 관측된 전환 비율입니다. $\operatorname{Var}[s] = N\theta(1 - \theta)$이므로 $\operatorname{Var}[\hat\theta] = \theta(1 - \theta)/N$이고, 표준오차는 $\theta$ 자리에 $\hat\theta$를 넣은 $\sqrt{\hat\theta(1 - \hat\theta)/N}$입니다.
 
       $N$이 충분히 크면 정규 근사로 95% 신뢰구간을 $\hat\theta \pm 1.96 \times$ 표준오차로 만듭니다(Wald 구간). $N$이 작거나 $\hat\theta$가 0이나 1에 가까우면 이 구간이 0과 1을 넘거나 너무 좁아지므로 Wilson 구간 같은 대안을 씁니다.
     maxScore: 10
@@ -879,6 +888,10 @@ boost-dist-003:
     new: \mu_K^{x_K} = \prod_{k = 1}^{K} \mu_k^{x_k}
   - old: 각각 자신들만의 모수를 갖는다.
     new: 각각 자신들만의 모수를 갖는다(주변분포로는 베르누이지만, 합이 항상 1이라 서로 독립은 아니다).
+  - old: '$RV = [0 , 1, 0, 0, 0, 0]$'
+    new: '$\mathrm{RV} = [0 , 1, 0, 0, 0, 0]$'
+  - old: '$RV$안의'
+    new: '$\mathrm{RV}$안의'
   append: |-
     - 모수는 $\mu_k \ge 0$, $\sum_k \mu_k = 1$을 만족하고, 원-핫 벡터는 $\sum_k x_k = 1$이다. $E[x_k] = \mu_k$이다. $K = 2$이면 베르누이 분포와 같다.
     - 다중 분류 모델의 softmax 출력이 $\mu$이고, 교차 엔트로피 손실 $-\sum_k x_k \log \mu_k$는 카테고리 분포의 음의 로그우도와 같다.
@@ -893,7 +906,7 @@ boost-dist-004:
     new: \frac{N!}{x_{1}! \cdots x_{K}!}
   append: |-
     - 위 예의 확률은 $\frac{10!}{1!\,2!\,1!\,2!\,3!\,1!} \left(\frac{1}{6}\right)^{10} = \frac{151200}{6^{10}} \approx 0.0025$이다.
-    - 각 성분은 따로 보면 이항 분포를 따른다: $X_k \sim Bin(N, \mu_k)$, $E[X_k] = N\mu_k$, $Var[X_k] = N\mu_k(1 - \mu_k)$. 성분의 합이 $N$으로 고정되어 있어 서로 다른 성분은 음의 상관을 가진다: $Cov(X_i, X_j) = -N\mu_i\mu_j$.
+    - 각 성분은 따로 보면 이항 분포를 따른다: $X_k \sim \operatorname{Bin}(N, \mu_k)$, $E[X_k] = N\mu_k$, $\operatorname{Var}[X_k] = N\mu_k(1 - \mu_k)$. 성분의 합이 $N$으로 고정되어 있어 서로 다른 성분은 음의 상관을 가진다: $\operatorname{Cov}(X_i, X_j) = -N\mu_i\mu_j$.
 
 boost-dist-005:
   author: {model: claude-opus-5-5, at: 2026-12-02}
@@ -939,7 +952,7 @@ boost-dist-006:
   prompt: "t 분포는 무엇이고 표준 정규 분포와 어떻게 다른가요? 자유도가 커지면 어떻게 되나요?"
   replace:
   - old: E[Y] = 0 \quad Var[Y] = \frac{n}{n-2}
-    new: E[Y] = 0 \ (n > 1) \quad Var[Y] = \frac{n}{n-2} \ (n > 2)
+    new: E[Y] = 0 \ (n > 1) \quad \operatorname{Var}[Y] = \frac{n}{n-2} \ (n > 2)
   append: |-
     - **정의**: $Z \sim N(0, 1)$과 $V \sim \chi^2(n)$이 독립일 때 $T = Z / \sqrt{V/n} \sim t(n)$이다.
     - **쓰임**: 정규 모집단에서 모분산을 모를 때 표본 표준편차 $S$로 표준화한 $(\bar X - \mu)/(S/\sqrt{n})$은 $t(n-1)$을 따른다. 그래서 평균의 신뢰구간과 t 검정에 쓴다.
@@ -979,10 +992,14 @@ boost-dist-007:
   replace:
   - old: 정규 분포의 제곱합은 $\chi^2$ 분포를 따른다.
     new: 서로 독립인 표준 정규 확률변수들의 제곱합은 $\chi^2$ 분포를 따른다.
+  - old: '\chi^2(df=1)'
+    new: '\chi^2(\mathrm{df}=1)'
+  - old: '\chi^2(df=n)'
+    new: '\chi^2(\mathrm{df}=n)'
   append: |-
     - **자유도**: 더한 독립 표준 정규 변수의 개수다. $\chi^2(n)$의 기댓값은 $n$, 분산은 $2n$이다.
     - **표본 분산**: 정규 모집단에서 $(n-1)S^2/\sigma^2 \sim \chi^2(n-1)$이다. 표본 평균을 쓰느라 편차의 합이 0이라는 제약이 하나 생겨 자유도가 하나 준다.
-    - **쓰임**: 정규 모집단의 분산에 대한 신뢰구간과 검정, 그리고 근사적으로 범주형 자료의 적합도·독립성 검정에 쓴다. 감마 분포의 특수한 경우다($\chi^2(n) = Gamma(k = n/2, \theta = 2)$).
+    - **쓰임**: 정규 모집단의 분산에 대한 신뢰구간과 검정, 그리고 근사적으로 범주형 자료의 적합도·독립성 검정에 쓴다. 감마 분포의 특수한 경우다($\chi^2(n) = \operatorname{Gamma}(k = n/2, \theta = 2)$).
 
 boost-dist-008:
   author: {model: claude-opus-5-5, at: 2026-12-02}
@@ -995,8 +1012,8 @@ boost-dist-009:
   author: {model: claude-opus-5-5, at: 2026-12-02}
   prompt: "감마 분포는 무엇을 나타내는 분포이고 확률밀도함수는 어떻게 되나요? 감마 함수와 팩토리얼의 관계도 설명하세요."
   append: |-
-    - **기댓값과 분산**: $E[X] = k\theta$, $Var[X] = k\theta^2$이다.
-    - **다른 분포와의 관계**: $k = 1$이면 지수 분포다. $k$가 정수이면 평균이 $\theta$인 서로 독립인 지수 분포 변수 $k$개의 합(얼랑 분포)이라, 사건이 평균 $\theta$ 간격으로 일어나는 포아송 과정에서 $k$번째 사건까지 걸리는 시간이 된다. 카이제곱 분포는 $\chi^2(n) = Gamma(k = n/2, \theta = 2)$이다.
+    - **기댓값과 분산**: $E[X] = k\theta$, $\operatorname{Var}[X] = k\theta^2$이다.
+    - **다른 분포와의 관계**: $k = 1$이면 지수 분포다. $k$가 정수이면 평균이 $\theta$인 서로 독립인 지수 분포 변수 $k$개의 합(얼랑 분포)이라, 사건이 평균 $\theta$ 간격으로 일어나는 포아송 과정에서 $k$번째 사건까지 걸리는 시간이 된다. 카이제곱 분포는 $\chi^2(n) = \operatorname{Gamma}(k = n/2, \theta = 2)$이다.
     - **베이지안 추정**: 포아송 분포의 비율 $\lambda$에 대한 켤레 사전분포라, 사전분포를 감마로 두면 사후분포도 감마가 된다.
 
 boost-dist-010:
@@ -1008,28 +1025,28 @@ boost-dist-010:
   - old: 베타 함수는 이항 계수(조합, combination 으로도 불림) 를 나타내는 함수인데, 이항 계수는 팩토리얼로 이루어져있기 때문에 베타 함수는 감마 함수로 나타낼 수 있다.
     new: 베타 함수는 $B(\alpha, \beta) = \frac{\Gamma(\alpha)\Gamma(\beta)}{\Gamma(\alpha + \beta)}$이다. 정수에서는 $B(a, b) = \frac{(a-1)!\,(b-1)!}{(a+b-1)!}$로 이항 계수의 역수와 비슷한 꼴이라, 팩토리얼을 일반화한 감마 함수로 나타낼 수 있다.
   - old: Beta(x; a, b) =
-    new: Beta(x; \alpha, \beta) =
+    new: \operatorname{Beta}(x; \alpha, \beta) =
   append: |-
-    - **기댓값과 분산**: $E[X] = \frac{\alpha}{\alpha + \beta}$, $Var[X] = \frac{\alpha\beta}{(\alpha + \beta)^2(\alpha + \beta + 1)}$이다. $Beta(1, 1)$은 $[0, 1]$의 균등분포다.
-    - **켤레 사전분포**: 0과 1 사이의 값이라 베르누이·이항 분포의 성공 확률 $\theta$에 대한 사전분포로 쓴다. 사전분포가 $Beta(\alpha, \beta)$이고 성공 $s$번, 실패 $f$번을 관측하면 사후분포는 $Beta(\alpha + s, \beta + f)$로 같은 꼴이다. 그래서 $\alpha$, $\beta$를 미리 본 가상의 성공·실패 횟수처럼 해석할 수 있다.
+    - **기댓값과 분산**: $E[X] = \frac{\alpha}{\alpha + \beta}$, $\operatorname{Var}[X] = \frac{\alpha\beta}{(\alpha + \beta)^2(\alpha + \beta + 1)}$이다. $\operatorname{Beta}(1, 1)$은 $[0, 1]$의 균등분포다.
+    - **켤레 사전분포**: 0과 1 사이의 값이라 베르누이·이항 분포의 성공 확률 $\theta$에 대한 사전분포로 쓴다. 사전분포가 $\operatorname{Beta}(\alpha, \beta)$이고 성공 $s$번, 실패 $f$번을 관측하면 사후분포는 $\operatorname{Beta}(\alpha + s, \beta + f)$로 같은 꼴이다. 그래서 $\alpha$, $\beta$를 미리 본 가상의 성공·실패 횟수처럼 해석할 수 있다.
   followUps:
   - promptMd: >-
-      동전의 앞면 확률 $\theta$에 대한 사전분포를 $Beta(2, 2)$로 두고, 10번 던져 앞면이 7번 나왔습니다. 사후분포와 사후 평균, MAP 추정값을 구하세요. 계산이 이렇게 간단한 이유는 무엇인가요?
+      동전의 앞면 확률 $\theta$에 대한 사전분포를 $\operatorname{Beta}(2, 2)$로 두고, 10번 던져 앞면이 7번 나왔습니다. 사후분포와 사후 평균, MAP 추정값을 구하세요. 계산이 이렇게 간단한 이유는 무엇인가요?
     hintKo: 이항 우도 θ⁷(1−θ)³에 사전분포의 밀도를 곱해 보세요.
     rubricKeywords: ["사후분포 Beta(2+7, 2+3) = Beta(9, 5)", "사후 평균 9/14 ≈ 0.643", "MAP (α-1)/(α+β-2) = 8/12 ≈ 0.667, 최대우도 0.7", "우도와 사전분포가 같은 꼴이라 곱도 베타(켤레 사전분포)"]
     modelAnswerKo: |-
-      우도는 $\theta^7(1 - \theta)^3$에 비례하고 사전분포 밀도는 $\theta^{1}(1 - \theta)^{1}$에 비례하므로, 곱한 사후분포는 $\theta^{8}(1 - \theta)^{4}$에 비례합니다. 이는 $Beta(9, 5)$입니다. 사후 평균은 $9/14 \approx 0.643$이고, MAP 추정값은 최빈값 $(\alpha - 1)/(\alpha + \beta - 2) = 8/12 \approx 0.667$입니다. 최대우도 추정값 0.7보다 사전분포의 중심 0.5 쪽으로 당겨졌습니다.
+      우도는 $\theta^7(1 - \theta)^3$에 비례하고 사전분포 밀도는 $\theta^{1}(1 - \theta)^{1}$에 비례하므로, 곱한 사후분포는 $\theta^{8}(1 - \theta)^{4}$에 비례합니다. 이는 $\operatorname{Beta}(9, 5)$입니다. 사후 평균은 $9/14 \approx 0.643$이고, MAP 추정값은 최빈값 $(\alpha - 1)/(\alpha + \beta - 2) = 8/12 \approx 0.667$입니다. 최대우도 추정값 0.7보다 사전분포의 중심 0.5 쪽으로 당겨졌습니다.
 
       이항 우도와 베타 분포가 모두 $\theta^a(1 - \theta)^b$ 꼴이라 곱해도 같은 꼴이 되기 때문입니다. 이런 사전분포를 켤레 사전분포라 하고, 적분 없이 모수에 관측 횟수만 더하면 됩니다.
     maxScore: 10
   - promptMd: >-
-      베타 분포의 모수 $\alpha$, $\beta$를 바꾸면 모양이 어떻게 달라지나요? $Beta(1, 1)$, $Beta(0.5, 0.5)$, $Beta(10, 10)$, $Beta(2, 8)$을 비교하세요.
+      베타 분포의 모수 $\alpha$, $\beta$를 바꾸면 모양이 어떻게 달라지나요? $\operatorname{Beta}(1, 1)$, $\operatorname{Beta}(0.5, 0.5)$, $\operatorname{Beta}(10, 10)$, $\operatorname{Beta}(2, 8)$을 비교하세요.
     hintKo: 평균 α/(α+β)와, α+β가 커질 때 분산이 어떻게 되는지 보세요.
     rubricKeywords: ["Beta(1,1)은 균등분포", "Beta(0.5,0.5)는 양 끝이 높은 U자 모양", "Beta(10,10)은 0.5 근처에 몰린 종 모양", "Beta(2,8)은 평균 0.2로 0 쪽에 몰리고 오른쪽 꼬리가 긴 모양", "α+β가 클수록 분산이 작아 확신이 큼"]
     modelAnswerKo: |-
-      평균은 $\alpha/(\alpha + \beta)$이고, $\alpha + \beta$가 클수록 분산이 작아져 한곳에 몰립니다. $Beta(1, 1)$은 $[0, 1]$의 균등분포로 아무 정보가 없는 사전분포입니다. $Beta(0.5, 0.5)$는 두 모수가 1보다 작아 0과 1 근처가 높은 U자 모양입니다(베르누이 모수의 제프리스 사전분포).
+      평균은 $\alpha/(\alpha + \beta)$이고, $\alpha + \beta$가 클수록 분산이 작아져 한곳에 몰립니다. $\operatorname{Beta}(1, 1)$은 $[0, 1]$의 균등분포로 아무 정보가 없는 사전분포입니다. $\operatorname{Beta}(0.5, 0.5)$는 두 모수가 1보다 작아 0과 1 근처가 높은 U자 모양입니다(베르누이 모수의 제프리스 사전분포).
 
-      $Beta(10, 10)$은 평균 0.5에 몰린 종 모양으로, 갱신식 $Beta(\alpha + s, \beta + f)$에서 더해지는 횟수로 치면 앞면과 뒷면을 각각 약 10번씩 본 만큼의 무게를 가진 강한 믿음입니다. $Beta(2, 8)$은 평균 0.2로 0 쪽에 몰리고 오른쪽으로 꼬리가 긴 모양입니다. 그래서 $\alpha + \beta$를 사전분포의 무게(가상 관측 수)로, $\alpha/(\alpha + \beta)$를 사전에 믿는 확률로 보고 정합니다.
+      $\operatorname{Beta}(10, 10)$은 평균 0.5에 몰린 종 모양으로, 갱신식 $\operatorname{Beta}(\alpha + s, \beta + f)$에서 더해지는 횟수로 치면 앞면과 뒷면을 각각 약 10번씩 본 만큼의 무게를 가진 강한 믿음입니다. $\operatorname{Beta}(2, 8)$은 평균 0.2로 0 쪽에 몰리고 오른쪽으로 꼬리가 긴 모양입니다. 그래서 $\alpha + \beta$를 사전분포의 무게(가상 관측 수)로, $\alpha/(\alpha + \beta)$를 사전에 믿는 확률로 보고 정합니다.
     maxScore: 10
   - promptMd: >-
       광고 A는 2번 노출에 2번 클릭, 광고 B는 1000번 노출에 300번 클릭했습니다. 클릭률 그대로 순위를 매기면 어떤 문제가 있고, 베타 분포로 어떻게 보완할 수 있나요?
@@ -1038,7 +1055,7 @@ boost-dist-010:
     modelAnswerKo: |-
       클릭률 그대로면 A가 100%로 1등이지만, 노출 2번으로는 실제 클릭률이 어느 정도인지 거의 알 수 없습니다. 노출이 적은 광고일수록 극단적인 값이 나오기 쉬워 순위가 운에 좌우됩니다.
 
-      전체 광고의 클릭률 분포에 맞춘 베타 사전분포를 두고 사후 평균 $(\alpha + \text{클릭})/(\alpha + \beta + \text{노출})$을 씁니다. 예를 들어 평균 0.3, 무게 10인 $Beta(3, 7)$을 쓰면 A는 $5/12 \approx 0.42$, B는 $303/1010 = 0.30$입니다. A의 추정값은 사전분포 쪽으로 크게 당겨지고 B는 거의 그대로입니다. 평균으로는 여전히 A가 앞서지만 A의 불확실성은 훨씬 큽니다. 사후분포의 5% 분위수로 보면 A의 $Beta(5, 7)$은 약 0.20, B의 $Beta(303, 707)$은 약 0.28이라 B가 앞섭니다. 이렇게 하위 분위수로 순위를 매겨 보수적으로 고르거나, 사후분포에서 표본을 뽑아 고르는 톰슨 샘플링으로 노출을 나눠 탐색과 활용을 함께 할 수 있습니다.
+      전체 광고의 클릭률 분포에 맞춘 베타 사전분포를 두고 사후 평균 $(\alpha + \text{클릭})/(\alpha + \beta + \text{노출})$을 씁니다. 예를 들어 평균 0.3, 무게 10인 $\operatorname{Beta}(3, 7)$을 쓰면 A는 $5/12 \approx 0.42$, B는 $303/1010 = 0.30$입니다. A의 추정값은 사전분포 쪽으로 크게 당겨지고 B는 거의 그대로입니다. 평균으로는 여전히 A가 앞서지만 A의 불확실성은 훨씬 큽니다. 사후분포의 5% 분위수로 보면 A의 $\operatorname{Beta}(5, 7)$은 약 0.20, B의 $\operatorname{Beta}(303, 707)$은 약 0.28이라 B가 앞섭니다. 이렇게 하위 분위수로 순위를 매겨 보수적으로 고르거나, 사후분포에서 표본을 뽑아 고르는 톰슨 샘플링으로 노출을 나눠 탐색과 활용을 함께 할 수 있습니다.
     maxScore: 10
 
 boost-algo-014:
@@ -1258,7 +1275,7 @@ boost-algo-017:
     modelAnswerKo: |-
       쓸 수 있습니다. 점화식은 간선의 부호를 가정하지 않으므로 음수 사이클만 없으면 결과가 정확합니다. 음수 사이클이 있으면 그 위의 노드 $i$는 자기 자신으로 돌아오는 거리가 음수가 되므로, 끝난 뒤 대각선에 $D_{ii} < 0$이 나타납니다. 이때 $a$에서 $i$로 가고 $i$에서 $b$로 갈 수 있는 쌍 $(a, b)$는 최단 거리가 $-\infty$라 정의되지 않습니다.
 
-      무한대를 $10^9$ 같은 큰 정수로 두면, 도달할 수 없는 노드에 대해서도 $INF + (\text{음수})$가 $INF$보다 작아져 갱신될 수 있습니다. 그러면 출력에서 INF와 같은지만 비교하는 코드가 도달할 수 없는 쌍을 도달 가능하다고 잘못 판단합니다. $D_{ak}$나 $D_{kb}$가 INF이면 갱신을 건너뛰어야 합니다.
+      무한대를 $10^9$ 같은 큰 정수로 두면, 도달할 수 없는 노드에 대해서도 $\mathrm{INF} + (\text{음수})$가 $\mathrm{INF}$보다 작아져 갱신될 수 있습니다. 그러면 출력에서 INF와 같은지만 비교하는 코드가 도달할 수 없는 쌍을 도달 가능하다고 잘못 판단합니다. $D_{ak}$나 $D_{kb}$가 INF이면 갱신을 건너뛰어야 합니다.
     maxScore: 10
   - promptMd: >-
       정점 $V$개, 간선 $E$개인 그래프에서 모든 쌍의 최단 거리가 필요합니다. 플로이드-워셜과, 다익스트라를 시작점마다 $V$번 돌리는 방법 중 무엇을 고르겠습니까? 음수 간선이 있다면요?
@@ -1330,7 +1347,7 @@ boost-algo-020:
     hintKo: 힙에 넣는 우선순위 값이 무엇인지 비교해 보세요. 세 정점짜리 삼각형이면 충분합니다.
     rubricKeywords: ["Prim의 우선순위: 정점을 트리에 잇는 간선 하나의 가중치", "다익스트라의 우선순위: 시작점부터의 경로 길이 dist[u] + w", "예: A-B 2, B-C 2, A-C 3에서 MST는 AB+BC=4, 최단 경로 트리는 AB+AC=5", "Prim은 음수 가중치도 정확"]
     modelAnswerKo: |-
-      둘 다 트리 밖의 정점 중 우선순위가 가장 작은 것을 꺼내 트리에 붙입니다. 다른 점은 우선순위입니다. Prim은 그 정점을 트리에 잇는 간선 하나의 가중치 $w(u, v)$를, 다익스트라는 시작점부터의 경로 길이 $dist[u] + w(u, v)$를 씁니다.
+      둘 다 트리 밖의 정점 중 우선순위가 가장 작은 것을 꺼내 트리에 붙입니다. 다른 점은 우선순위입니다. Prim은 그 정점을 트리에 잇는 간선 하나의 가중치 $w(u, v)$를, 다익스트라는 시작점부터의 경로 길이 $\mathit{dist}[u] + w(u, v)$를 씁니다.
 
       A-B 2, B-C 2, A-C 3인 삼각형에서 A부터 시작하면, Prim은 AB(2)를 붙인 뒤 C를 잇는 가장 가벼운 간선 BC(2)를 골라 합이 4인 MST를 만듭니다. 다익스트라는 C까지의 거리가 A→C 3과 A→B→C 4 중 3이므로 AC를 써서, 합이 5인 최단 경로 트리를 만듭니다. 또 Prim은 간선 하나의 가중치만 비교하므로 음수 가중치가 있어도 정확합니다.
     maxScore: 10
@@ -1545,7 +1562,7 @@ boost-algo-023:
     modelAnswerKo: |-
       Kahn 알고리즘을 실행기로 씁니다. 진입 차수가 0인 작업들은 서로 의존하지 않으므로 동시에 실행하고, 하나가 끝날 때마다 후속 작업의 진입 차수를 줄여 0이 되면 바로 시작합니다. 층마다 모두 끝나기를 기다리는 방식보다 느린 작업 하나가 무관한 작업을 막지 않습니다.
 
-      병렬 자원이 무한하다면 전체 시간의 하한은 임계 경로의 길이입니다. 위상 순서로 $finish[v] = t_v + \max_{(u,v)} finish[u]$를 계산해 $O(V+E)$에 구합니다. 동시 실행 수가 제한되면 이는 하한일 뿐이고 최적 스케줄링은 일반적으로 NP-hard라 임계 경로가 긴 작업부터 실행하는 휴리스틱을 씁니다.
+      병렬 자원이 무한하다면 전체 시간의 하한은 임계 경로의 길이입니다. 위상 순서로 $\mathit{finish}[v] = t_v + \max_{(u,v)} \mathit{finish}[u]$를 계산해 $O(V+E)$에 구합니다. 동시 실행 수가 제한되면 이는 하한일 뿐이고 최적 스케줄링은 일반적으로 NP-hard라 임계 경로가 긴 작업부터 실행하는 휴리스틱을 씁니다.
 
       꺼낸 작업 수가 전체보다 적으면 사이클이 있습니다. 남은 노드에는 사이클 뒤에 매달린 작업도 섞여 있으므로, 남은 부분에서 DFS로 back edge를 찾아 실제 사이클 경로를 보여 주고 계획을 다시 세우게 합니다. 실패한 작업의 후속 작업은 취소하고, 부작용이 있는 호출은 재시도해도 안전하도록 만듭니다.
     maxScore: 10
@@ -1561,6 +1578,8 @@ boost-dl-004:
   replace:
   - old: x= {{x - x_{min}} \over {x_{max} - x_{min}}}
     new: x= {{x - x_{\min}} \over {x_{\max} - x_{\min}}}
+  - old: 'z-score = {{x-{\mu}} \over {\sigma}}'
+    new: '\text{z-score} = {{x-{\mu}} \over {\sigma}}'
 
 boost-dl-005:
   replace:
@@ -1583,8 +1602,133 @@ boost-stat-025:
   - old: Pr(raining | Yes) =
     new: \Pr(\text{raining} \mid \text{Yes}) =
 
+# 2026-12-03: KaTeX 렌더 수정 (#35 후속). 수식 안의 여러 글자 이름(Var·Cov·MSE·recall·sigmoid 등)은
+# 글자마다 이탤릭 변수의 곱으로 그려진다 → 연산자·분포는 \operatorname{}, 지표 이름은 \mathrm{},
+# 코드 식별자는 \mathit{}, 설명어는 \text{}. 내용 변경 없음.
+boost-ds-016:
+  hidden: {reason: "정의형 키워드 카드(「min heap」). 부등식 한 줄 정의뿐이고 gyoogle-ds-006(힙)이 다룬다.", decidedBy: human, date: 2026-12-02}
+  replace:
+  - old: 'key(부모 노드) \leq key(자식 노드)'
+    new: '\mathit{key}(\text{부모 노드}) \leq \mathit{key}(\text{자식 노드})'
+
+boost-ds-017:
+  hidden: {reason: "정의형 키워드 카드(「max heap」). 부등식 한 줄 정의뿐이고 gyoogle-ds-006(힙)이 다룬다.", decidedBy: human, date: 2026-12-02}
+  replace:
+  - old: 'key(부모 노드) \geq key(자식 노드)'
+    new: '\mathit{key}(\text{부모 노드}) \geq \mathit{key}(\text{자식 노드})'
+
+boost-dl-006:
+  replace:
+  - old: '($L_2 Regularization$)'
+    new: '($L_2$ Regularization)'
+  - old: '($L_1 Regularization$)'
+    new: '($L_1$ Regularization)'
+  - old: 'total cost = loss(D ; W)'
+    new: '\text{total cost} = \operatorname{loss}(D ; W)'
+
+boost-ml-001:
+  replace:
+  - old: 'F1 = \frac{2}{\frac{1}{recall} + \frac{1}{precision}} = 2 * \frac{precision * recall}{precision + recall}'
+    new: 'F_1 = \frac{2}{\frac{1}{\mathrm{recall}} + \frac{1}{\mathrm{precision}}} = 2 \cdot \frac{\mathrm{precision} \cdot \mathrm{recall}}{\mathrm{precision} + \mathrm{recall}}'
+  - old: 'MAE = \frac{1}{N} \sum^N_{i=1} |y_i - \acute{y_i}|'
+    new: '\mathrm{MAE} = \frac{1}{N} \sum^N_{i=1} |y_i - \hat{y}_i|'
+  - old: 'MSE = \frac{1}{N} \sum^N_{i=1} (y_i - \acute{y_i})^2'
+    new: '\mathrm{MSE} = \frac{1}{N} \sum^N_{i=1} (y_i - \hat{y}_i)^2'
+  - old: 'RMSE = \sqrt{MSE} = \sqrt{\frac{1}{N} \sum^N_{i=1} (y_i - \acute{y_i})^2}'
+    new: '\mathrm{RMSE} = \sqrt{\mathrm{MSE}} = \sqrt{\frac{1}{N} \sum^N_{i=1} (y_i - \hat{y}_i)^2}'
+  - old: 'RMSLE = \sqrt{\frac{1}{N} \sum^N_{i=1} (\log(y_i+1) - \log(\acute{y_i}+1))^2}'
+    new: '\mathrm{RMSLE} = \sqrt{\frac{1}{N} \sum^N_{i=1} (\log(y_i+1) - \log(\hat{y}_i+1))^2}'
+
+boost-ml-013:
+  replace:
+  - old: '\frac{n \\{ no.2, no.3, no.4 \\} }{N}'
+    new: '\frac{n(\{\text{no.2}, \text{no.3}, \text{no.4}\})}{N}'
+  - old: '\frac{n \\{ no.2, no.4 \\} }{N}'
+    new: '\frac{n(\{\text{no.2}, \text{no.4}\})}{N}'
+  - old: '\frac{n \\{ no.2, no.4 \\} }{n \\{ no.2, no.4, no.5 \\} }'
+    new: '\frac{n(\{\text{no.2}, \text{no.4}\})}{n(\{\text{no.2}, \text{no.4}, \text{no.5}\})}'
+  - old: '$Lift(X→Y)'
+    new: '$\operatorname{Lift}(X→Y)'
+
+boost-ml-014:
+  replace:
+  - old: 'f_{approx}(y)=f(x)+\nabla f(x)^T(y-x)+\frac{1}{2}('
+    new: 'f_{\text{approx}}(y)=f(x)+\nabla f(x)^T(y-x)+\frac{1}{2}('
+  - old: 'approximation을 $f_{approx}$로'
+    new: 'approximation을 $f_{\text{approx}}$로'
+  - old: '이 $f_{approx}$ 즉,'
+    new: '이 $f_{\text{approx}}$ 즉,'
+  - old: '이때 $f_{approx}$는'
+    new: '이때 $f_{\text{approx}}$는'
+  - old: '$y$가 $f_{approx}$를'
+    new: '$y$가 $f_{\text{approx}}$를'
+  - old: '\nabla f_{approx}(y)='
+    new: '\nabla f_{\text{approx}}(y)='
+  - old: 'f_{approx}(y)=f(x)+\nabla f(x)^T(y-x)+\frac{1}{2t}'
+    new: 'f_{\text{approx}}(y)=f(x)+\nabla f(x)^T(y-x)+\frac{1}{2t}'
+
+boost-ml-021:
+  replace:
+  - old: 'Cost = \sum^N_{i=0} (y_i - \sum^M_{j=0} x_{ij}W_j)^2 + \lambda \sum^M_{j=0} |W_j|'
+    new: '\mathrm{Cost} = \sum^N_{i=0} (y_i - \sum^M_{j=0} x_{ij}W_j)^2 + \lambda \sum^M_{j=0} |W_j|'
+  - old: 'Cost = \sum^N_{i=0} (y_i - \sum^M_{j=0} x_{ij}W_j)^2 + \lambda \sum^M_{j=0} W_j^2'
+    new: '\mathrm{Cost} = \sum^N_{i=0} (y_i - \sum^M_{j=0} x_{ij}W_j)^2 + \lambda \sum^M_{j=0} W_j^2'
+  - old: 'L1LossFunction = \sum^n_{i=1} |y_{true} - y_{predicted}|'
+    new: '\text{L1 Loss Function} = \sum^n_{i=1} |y_{\text{true}} - y_{\text{predicted}}|'
+  - old: 'L2LossFunction = \sum^n_{i=1} (y_{true} - y_{predicted})^2'
+    new: '\text{L2 Loss Function} = \sum^n_{i=1} (y_{\text{true}} - y_{\text{predicted}})^2'
+
+boost-ml-028:
+  replace:
+  - old: '= sigmoid(Wx+b) ='
+    new: '= \operatorname{sigmoid}(Wx+b) ='
+
+boost-stat-006:
+  replace:
+  - old: 'Cov(X, Y) = E((X - \mu_X)(Y-\mu_Y))'
+    new: '\operatorname{Cov}(X, Y) = E((X - \mu_X)(Y-\mu_Y))'
+  - old: '\rho = \frac{Cov(X, Y)}{\sqrt{Var(X) \cdot Var(Y)}}'
+    new: '\rho = \frac{\operatorname{Cov}(X, Y)}{\sqrt{\operatorname{Var}(X) \cdot \operatorname{Var}(Y)}}'
+
+boost-stat-009:
+  replace:
+  - old: 'R^2 = SSE/SST = 1 - SSR/SST'
+    new: 'R^2 = \mathrm{SSE}/\mathrm{SST} = 1 - \mathrm{SSR}/\mathrm{SST}'
+  - old: '$SSR = \sum('
+    new: '$\mathrm{SSR} = \sum('
+
+# 2026-12-03: 같은 훑기에서 찾은 원문 수식 오류. 위 표기 수정도 함께 한다.
+# dl-008: 분산 자리에 표준편차(\sqrt{})를 썼다 → Var(W) = 1/n_in·2/(n_in+n_out)·2/n_in. LeCun 균등분포 한계는 \sqrt{3/n_in}.
+# ml-012: R^2 분자 제곱 누락·첨자 오타, adj R^2 의 (1-R^2) 가 분모에 들어감, 이진 log loss 식 깨짐.
+boost-dl-008:
+  replace:
+  - old: 'W \sim N(0, Var(W)), \quad Var(W) = \sqrt{\frac{1}{n_{in}}}'
+    new: 'W \sim N(0, \operatorname{Var}(W)), \quad \operatorname{Var}(W) = \frac{1}{n_{\text{in}}}'
+  - old: 'W \sim U(- \sqrt{\frac{1}{n_{in}}}, + \sqrt{\frac{1}{n_{in}}})'
+    new: 'W \sim U(- \sqrt{\frac{3}{n_{\text{in}}}}, + \sqrt{\frac{3}{n_{\text{in}}}})'
+  - old: 'W \sim N(0, Var(W)), \quad Var(W) = \sqrt{\frac{2}{n_{in} + n_{out}}}'
+    new: 'W \sim N(0, \operatorname{Var}(W)), \quad \operatorname{Var}(W) = \frac{2}{n_{\text{in}} + n_{\text{out}}}'
+  - old: 'W \sim U(- \sqrt{\frac{6}{n_{in} + n_{out}}}, + \sqrt{\frac{6}{n_{in} + n_{out}}})'
+    new: 'W \sim U(- \sqrt{\frac{6}{n_{\text{in}} + n_{\text{out}}}}, + \sqrt{\frac{6}{n_{\text{in}} + n_{\text{out}}}})'
+  - old: 'W \sim N(0, Var(W)), \quad Var(W) = \sqrt{\frac{2}{n_{in}}}'
+    new: 'W \sim N(0, \operatorname{Var}(W)), \quad \operatorname{Var}(W) = \frac{2}{n_{\text{in}}}'
+  - old: 'W \sim U(- \sqrt{\frac{6}{n_{in}}}, + \sqrt{\frac{6}{n_{in}}})'
+    new: 'W \sim U(- \sqrt{\frac{6}{n_{\text{in}}}}, + \sqrt{\frac{6}{n_{\text{in}}}})'
+
+boost-ml-012:
+  replace:
+  - old: 'R^2 = \frac{\sum (\hat{y}_l - \bar{y})}{\sum (y_i - \bar{y})^2}'
+    new: 'R^2 = \frac{\sum (\hat{y}_i - \bar{y})^2}{\sum (y_i - \bar{y})^2}'
+  - old: 'adj R^2 = 1 - \frac{n - 1}{(n - p - 1)(1 - R^2)}'
+    new: 'R^2_{\mathrm{adj}} = 1 - \frac{(1 - R^2)(n - 1)}{n - p - 1}'
+  - old: '$$ - (y - \log (p))) + (1 - y) \log (1-p) $$'
+    new: '$$ -\left(y \log (p) + (1 - y) \log (1-p)\right) $$'
+  - old: 'LogarithmicLoss = - \frac{1}{N}'
+    new: '\mathrm{LogarithmicLoss} = - \frac{1}{N}'
+
 # 숨김 (주인 결정 2026-12-02): 문제가 키워드 한 단어인 정의형 카드. 파일은 남기고 hidden 으로 화면에서 뺀다.
 # 분류표와 기준은 PR fix/keyword-cards 본문. 되돌리려면 항목을 지우고 `ingest extract` 를 다시 돌린다.
+# boost-ds-016·017 의 hidden 은 위 KaTeX 수정(#36) 항목 안에 함께 있다(한 카드 = 한 항목).
 
 boost-algo-013:
   hidden: {reason: "정의형 키워드 카드(「Graph」). 해설이 정의 한 문장뿐이라 면접 회상 단서가 없다. 그래프는 boost-algo-014(BFS·DFS)가 질문형으로 다룬다.", decidedBy: human, date: 2026-12-02}
@@ -1627,12 +1771,6 @@ boost-ds-013:
 
 boost-ds-015:
   hidden: {reason: "정의형 키워드 카드(「heap(binary heap)」). 질문형 카드 gyoogle-ds-006(힙)과 내용이 겹친다.", decidedBy: human, date: 2026-12-02}
-
-boost-ds-016:
-  hidden: {reason: "정의형 키워드 카드(「min heap」). 부등식 한 줄 정의뿐이고 gyoogle-ds-006(힙)이 다룬다.", decidedBy: human, date: 2026-12-02}
-
-boost-ds-017:
-  hidden: {reason: "정의형 키워드 카드(「max heap」). 부등식 한 줄 정의뿐이고 gyoogle-ds-006(힙)이 다룬다.", decidedBy: human, date: 2026-12-02}
 
 boost-ds-019:
   hidden: {reason: "정의형 키워드 카드(「B-Tree」). 질문형 카드 gyoogle-ds-003(B Tree & B+ Tree)과 내용이 겹친다.", decidedBy: human, date: 2026-12-02}
