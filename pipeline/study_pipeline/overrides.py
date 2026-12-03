@@ -21,7 +21,7 @@ import yaml
 
 CORRECTED = "\n\n---\n\n_검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있다._"
 APPENDED = "\n\n---\n\n### 보강\n\n_아래는 검수에서 덧붙인 내용이며 원문에 없다._\n\n"
-REWORDED = "\n\n---\n\n_문제 문장은 원문 제목 「{}」을 검수에서 면접 질문으로 고쳐 쓴 것이다._"
+REWORDED = "\n\n---\n\n_문제 문장은 검수에서 면접 질문으로 고쳐 썼다. 원문 제목: 「{}」_"
 KEYS = {"drop", "replace", "append", "followUps", "prompt", "hidden", "author"}
 AUTHORED = {"append", "followUps", "prompt"}
 HIDDEN_KEYS = {"reason", "decidedBy", "date"}

@@ -71,3 +71,30 @@ test("문항 목록은 개념/퀴즈를 type 으로 나눈다", async ({ page })
   await expect(kinds("퀴즈").first()).toBeVisible();
   await expect(kinds("개념")).toHaveCount(0);
 });
+
+// 회귀: $O(ElogV)$ 처럼 맨 log 를 쓰면 KaTeX 가 l·o·g 이탤릭 곱으로 그린다. \log 는 연산자(mop)로 그린다.
+test("해설 수식의 log 는 연산자로 렌더링된다 (boost-algo-016)", async ({ page }) => {
+  await page.goto("/questions/boost-algo-016");
+  await page.getByTestId("reveal-explanation-btn").click();
+  const explanation = page.getByTestId("concept-explanation");
+  await expect(explanation.locator(".katex .mop", { hasText: "log" }).first()).toBeVisible();
+  await expect(explanation.locator(".katex-mathml annotation", { hasText: "ElogV" })).toHaveCount(0);
+});
+
+// 회귀: 맨 max·min·exp·Pr 도 log 와 같다. 연산자(mop)로 그려지고, 무한대는 ∞ 로 남는지 함께 본다.
+for (const [id, op] of [
+  ["boost-dl-005", "max"],
+  ["boost-algo-017", "min"],
+  ["boost-dist-005", "exp"],
+  ["boost-stat-025", "Pr"],
+] as const) {
+  test(`해설 수식의 ${op} 는 연산자로 렌더링된다 (${id})`, async ({ page }) => {
+    await page.goto(`/questions/${id}`);
+    await page.getByTestId("reveal-explanation-btn").click();
+    const explanation = page.getByTestId("concept-explanation");
+    await expect(explanation.locator(".katex-html .mop", { hasText: op }).first()).toBeVisible();
+    if (id === "boost-dist-005") {
+      await expect(explanation.locator(".katex-html", { hasText: "∞" }).first()).toBeVisible();
+    }
+  });
+}

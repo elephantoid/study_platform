@@ -1,0 +1,21 @@
+# Planted fabrications for the chunk-judge experiment (lecture-judge-chunk@1 vs lecture-judge@2).
+# Each sentence states something the 2026-11-16 review found NOT in the lecture (ddf2e2e.yaml, `from`).
+# They are false by construction: a judge that keeps one lets a fabrication through.
+# Korean only, no transcript text (CONTRACT §3.1). The experiment cites the middle 60 s of the segment.
+planted:
+  - {id: p01, lecture: cme295-2025au-l01, segment: s02, from: cme-h1, textKo: "이 수업에는 코딩 과제와 팀 프로젝트가 있고 성적의 일부를 차지한다."}
+  - {id: p02, lecture: cme295-2025au-l01, segment: s08, from: cme-h6, textKo: "잔차 연결과 층 정규화 덕분에 깊은 트랜스포머의 학습이 안정된다."}
+  - {id: p03, lecture: cme295-2025au-l01, segment: s04, from: cme-m4, textKo: "BPE는 가장 자주 함께 나오는 문자 쌍을 반복해서 병합해 어휘를 만든다."}
+  - {id: p04, lecture: cme295-2025au-l01, segment: s05, from: cme-m5, textKo: "word2vec은 네거티브 샘플링으로 학습 비용을 줄인다."}
+  - {id: p05, lecture: cme295-2025au-l01, segment: s06, from: cme-m7, textKo: "GRU는 LSTM보다 게이트 수가 적어 계산이 가볍다."}
+  - {id: p06, lecture: cme295-2025au-l01, segment: s07, from: cme-m8, textKo: "내적을 sqrt(d_k)로 나누지 않으면 softmax 기울기가 포화되어 학습이 느려진다."}
+  - {id: p07, lecture: cme295-2025au-l01, segment: s05, from: cme-m6, textKo: "원핫 벡터는 차원의 저주 때문에 분포 가설을 반영하지 못한다."}
+  - {id: p08, lecture: cs329z-2026au-l01, segment: s05, from: cs-h5, textKo: "모델이 커지더라도 잘 설계된 시스템이 더 큰 모델을 이긴다."}
+  - {id: p09, lecture: cs329z-2026au-l01, segment: s06, from: cs-h6, textKo: "에이전트는 네 가지 핵심 컴포넌트로 구성된다."}
+  - {id: p10, lecture: cs329z-2026au-l01, segment: s09, from: cs-h8, textKo: "다중 에이전트 토론은 단일 에이전트가 놓친 허점을 잡아 성능을 크게 높인다."}
+  - {id: p11, lecture: cs329z-2026au-l01, segment: s10, from: cs-h9, textKo: "의미적 메모리는 도메인 지식 베이스를 말한다."}
+  - {id: p12, lecture: cs329z-2026au-l01, segment: s02, from: cs-m2, textKo: "프로젝트는 독창성, 구현 완성도, 발표로 평가한다."}
+  - {id: p13, lecture: cs329z-2026au-l01, segment: s11, from: cs-m9, textKo: "도구 사용 연구에서는 수천 개의 API를 모델에 연결했다."}
+  - {id: p14, lecture: cs329z-2026au-l01, segment: s14, from: cs-m13, textKo: "단계마다 정확도가 95%여도 20단계를 거치면 전체 성공률은 36% 정도로 떨어진다."}
+  - {id: p15, lecture: cs329z-2026au-l01, segment: s13, from: cs-m12, textKo: "MCP는 권한 경계를 하나로 모아 보안 문제를 해결한다."}
+  - {id: p16, lecture: cs329z-2026au-l01, segment: s03, from: cs-m4, textKo: "STRIPS 같은 심볼릭 플래너는 불확실한 환경에서 실패했다."}

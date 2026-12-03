@@ -13,7 +13,7 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-11-25'
+  at: '2026-12-02'
 followUps:
 - id: boost-algo-023-f1
   order: 1
@@ -65,7 +65,7 @@ followUps:
 
 ## 문제
 
-Topological Sort
+위상 정렬은 무엇이고 어떻게 구하나요? 사이클이 있으면 어떻게 알 수 있고, 시간 복잡도는 얼마인가요?
 
 ## 해설
 
@@ -126,3 +126,7 @@ def topological_sort(graph):        # graph[v]: v 다음에 와야 하는 노드
         raise ValueError("사이클이 있어 위상 정렬할 수 없다")
     return order
 ```
+
+---
+
+_문제 문장은 검수에서 면접 질문으로 고쳐 썼다. 원문 제목: 「Topological Sort」_

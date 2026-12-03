@@ -66,6 +66,28 @@ def test_audit_metrics_from_owner(sheet, raw_dir):  # noqa: F811
     (sheet / "audit" / "sheet.md").write_text(md)
     m = autolabel.audit_metrics(sheet / "audit", sheet / "audit" / "sheet.md")
     assert m["agreedWrong"] == 1 and m["disputedOwnerSidedWithVerifier"] == m["disputedAudited"] >= 1
+    assert m["ownerCorrected"]["labelsChanged"] >= 1 and m["ownerCorrected"]["metrics"]["labelled"] >= len(key)
+
+
+def test_audit_metrics_accept_a_partial_sheet(sheet, raw_dir, tmp_path):  # noqa: F811
+    """The owner may fill only the disputed cards, in a sheet that keeps the card IDs of sheet.md."""
+    for stage in ("label", "verify"):
+        assert cli.main(["lecture-label", "--sheet", str(sheet), "--stage", stage, "--max-calls", "3"]) == 0
+    key = json.loads((sheet / "audit" / "key.json").read_text())["items"]
+    dis = sorted(a for a, v in key.items() if v["outcome"] == "disputed")
+    part = tmp_path / "disputed.md"
+    # owners write lower case and irregular spacing ("판정:o", "판정 : x")
+    part.write_text("".join(f"## {a} · x\n\n> 문장\n\n{'판정:' if n % 2 else '판정 : '}{key[a]['second'].lower()}\n\n"
+                            for n, a in enumerate(dis)))
+    m = autolabel.audit_metrics(sheet / "audit", part)
+    assert m["audited"] == len(dis) and m["agreedAudited"] == 0 and m["agreedErrorRate"] is None
+    assert m["notAudited"]["disputed"] == 0 and m["notAudited"]["agreed"] == sum(v["outcome"] == "agreed" for v in key.values())
+    assert m["disputedOwnerSidedWithVerifier"] == len(dis)
+    assert "ownerCorrected" in m and "disputedOwnerAgreedWithPipeline" in m
+    assert cli.main(["lecture-label", "--sheet", str(sheet), "--audit-labels", str(part)]) == 0
+    (tmp_path / "bad.md").write_text("## A999 · x\n\n판정: O\n")
+    with pytest.raises(ValueError, match="A999"):
+        autolabel.audit_metrics(sheet / "audit", tmp_path / "bad.md")
 
 
 def test_labeler_answer_from_wrong_family_is_not_used(pk, sheet, raw_dir, monkeypatch):  # noqa: F811
