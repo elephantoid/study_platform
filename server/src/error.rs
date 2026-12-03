@@ -30,6 +30,9 @@ pub enum ApiError {
     /// Details go to the server log only ([`ApiError::storage`]).
     #[error("review storage is unavailable")]
     Storage,
+    /// Open (서술형) cards need the model grader, which is not wired yet (docs/GRADER.md).
+    #[error("this card type cannot be graded yet")]
+    GraderUnavailable,
 }
 
 impl ApiError {
@@ -45,6 +48,7 @@ impl ApiError {
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::GraderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 
@@ -61,6 +65,7 @@ impl ApiError {
             Self::PayloadTooLarge => "PAYLOAD_TOO_LARGE",
             Self::UnsupportedMediaType => "UNSUPPORTED_MEDIA_TYPE",
             Self::Storage => "STORAGE_ERROR",
+            Self::GraderUnavailable => "GRADER_UNAVAILABLE",
         }
     }
 

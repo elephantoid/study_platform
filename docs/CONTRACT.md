@@ -65,7 +65,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
   - mcq 는 `reviewTarget.cardId`(다른 `concept` 카드)가 필수다. 오답 뒤에 그 개념 카드로 보낸다. 시험 트랙 concept 카드는 `reviewTarget` 을 생략할 수 있다(주인 결정 2026-12-02, AG 추천).
   - `followUps`(꼬리질문)는 쓰지 않는다. 4지선다 재인 시험이라 같은 세세항목의 mcq 여러 개가 그 역할을 한다.
 - **mcq 해설**: 모든 mcq 는 `## 해설`(보기별 정오 이유)이 필수다. 해설과 `answerIndex` 는 **답 제출 전 응답에 싣지 않는다.** 채점 응답(`POST /api/attempts`, mcq 는 결정적 채점)으로만 준다.
-- **출제기준 필터**: 카드 목록과 복습 큐는 `examStandards` 로 거른다. `examStandards` 가 없는 면접 카드는 필터와 관계없이 통과한다. 구기준 전용 카드는 만들지 않는다. 2026 이하 기준에서 신기준으로의 매핑은 `docs/EIP_RESEARCH.md` §2.3 에 있다.
+- **출제기준 필터**: 카드 목록과 복습 큐는 `standard=<a>[,<b>…]` 로 거른다(주인 결정 2026-12-02, AG 추천). 목록 중 하나라도 `examStandards` 로 가진 카드만 남고 면접 카드는 빠진다. 복습 큐는 `role` 로도 거른다(`role=eip`). 구기준 전용 카드는 만들지 않는다. 2026 이하 기준에서 신기준으로의 매핑은 `docs/EIP_RESEARCH.md` §2.3 에 있다.
 - 검수는 기존 §3 흐름 그대로다. 체크리스트에 "정답이 하나뿐인가(복수 정답·정답 없음)", "특정 기출과 지문이 같은가" 를 추가한다.
 
 ## 3.1 ID·본문 규칙
@@ -75,7 +75,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
   - YouTube 챕터가 있는 강의(54/62편)는 챕터 = 구간이다. 챕터가 없는 강의(CS329A 등)는 AG 가 구간을 나누고 `s01` 부터 번호를 매긴 뒤 manifest 반영 PR 을 CC 에 요청한다.
   - CC 는 아직 강의 파일이 없는 구간 ID 를 문항의 `reviewTarget.segmentId` 로 참조할 수 있다. `ingest check` 는 manifest 에 있으면 통과시키고 경고만 남긴다.
 - **문항 본문**: `## 문제` 로 시작한다. `concept` 은 `## 해설` 이 필수다. `open` 의 모범답안은 `rubric.modelAnswerKo` 에 둔다.
-- **개념 카드와 퀴즈 카드**: `type` 으로만 가른다. `concept` = 개념 카드(문제 + 해설). 채점하지 않으며 해설(`explanationMd`)을 펼친 뒤 FSRS 1–4 자가 평가만 한다. `open`·`mcq` = 퀴즈 카드(답을 내고 채점받는 카드). API 의 `type=quiz` 가 둘을 묶는다 (PR #7 `docs/API.md`). 채점(`POST /api/attempts`)이 없는 동안 UI 는 점수를 만들지 않고, draft 문항은 GRADER R2 대로 제출 뒤 모범답안만 보여 준다.
+- **개념 카드와 퀴즈 카드**: `type` 으로만 가른다. `concept` = 개념 카드(문제 + 해설). 채점하지 않으며 해설(`explanationMd`)을 펼친 뒤 FSRS 1–4 자가 평가만 한다. `open`·`mcq` = 퀴즈 카드(답을 내고 채점받는 카드). API 의 `type=quiz` 가 둘을 묶는다 (PR #7 `docs/API.md`). 채점(`POST /api/attempts`)은 mcq 만 있다(결정적). open 채점이 없는 동안 UI 는 점수를 만들지 않고, draft 문항은 GRADER R2 대로 제출 뒤 모범답안만 보여 준다.
 - **원본 자막 위치**: `~/.cache/study-platform/raw/yt/<lectureId>.json` (전체 cue) 과 `<lectureId>.md` (챕터별 30초 단위 압축본, LLM 입력용). `ingest transcripts` 가 만든다. 두 worktree 가 같은 경로를 공유하며, 어떤 경우에도 repo 에 commit 하지 않는다. `STUDY_RAW_DIR` 로 경로를 바꿀 수 있다.
 - **검증**: `cd pipeline && uv run ingest check`. 스키마, 참조 무결성(topic, source, note, segment), link_only 본문 길이, 구간 시각 범위, 파이프라인 강의 파일과 claims 원장의 일치(원장 스키마·판정 규칙 포함)를 검사한다. 0 errors 가 PR 조건이다.
 - **claims 원장**: `pipeline/manifests/claims/<lectureId>.json` 은 commit 한다. 한국어 문장·cue ID·인용 시각(초)·판정 결과만 있고 자막 원문은 없다(로컬 hook 이 12단어 복사를 검사). 자막·근거 팩·캐시·라벨 시트가 있는 `RAW_DIR/work/` 는 commit 하지 않는다.
@@ -145,7 +145,7 @@ type CardView = {
   followUps?: [FollowUpItem, FollowUpItem, FollowUpItem]; // order 1→3. concept·quiz 모두 가능 (§3)
 };
 
-// POST /api/attempts  body: { questionId: string; answer: string | number }   (서버 미구현. 퀴즈 카드만)
+// POST /api/attempts  body: { questionId: string; answer: string | number }   (mcq 만 구현: answer = 보기 인덱스. open 은 503 GRADER_UNAVAILABLE)
 type GradeResult = {
   questionId: string;
   score: number; maxScore: number;
@@ -155,6 +155,10 @@ type GradeResult = {
   feedbackKo: string;
   modelAnswerKo?: string;
   nextDue?: string;                         // RFC 3339, FSRS 결과
+  // mcq 만 (결정적 채점, score 0|1 / maxScore 1). 아래 둘은 카드 응답에 없고 여기서만 나온다 (§3.2)
+  correct?: boolean; chosenIndex?: number; correctIndex?: number;
+  explanationMd?: string;                   // mcq 의 `## 해설`
+  suggestedRating?: 1 | 3;                  // 오답 1(Again, UI 가 고정) / 정답 3(Good, 2·4 로 바꿀 수 있다)
 };
 
 // 복습 (FSRS, 단일 사용자 — 로그인 없음, 주인 결정 2026-12-01). 상세·오류·통계는 API.md §4

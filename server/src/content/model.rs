@@ -229,7 +229,11 @@ pub struct Card {
     /// The `## 해설` section. Required for concept and mcq cards; open cards have none.
     pub explanation_md: Option<String>,
     pub choices: Option<Vec<String>>,
+    /// mcq only. Server side: sent only in the `POST /api/attempts` result, never with the card.
+    pub answer_index: Option<usize>,
     pub rubric: Option<Rubric>,
+    /// `examStandards` (exam track). Empty for interview cards, which every standard filter keeps.
+    pub exam_standards: Vec<String>,
     pub review_target: ReviewTarget,
     pub attribution: Attribution,
     pub follow_ups: Option<Vec<FollowUp>>,
