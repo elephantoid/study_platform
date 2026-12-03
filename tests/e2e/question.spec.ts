@@ -98,3 +98,38 @@ for (const [id, op] of [
     }
   });
 }
+
+// 회귀: Var·MSE 같은 여러 글자 이름도 맨 글자로 쓰면 V·a·r 이탤릭 곱이 된다.
+// 연산자는 \operatorname{} (mop 안의 mathrm), 이름은 \mathrm{} 로 한 덩어리로 그려지는지 본다.
+for (const [id, cls, name] of [
+  ["boost-dl-008", "mop", "Var"],
+  ["boost-stat-006", "mop", "Cov"],
+  ["boost-ml-028", "mop", "sigmoid"],
+  ["boost-dist-001", "mop", "Bern"],
+  ["boost-ml-001", "mord", "MSE"],
+  ["boost-stat-009", "mord", "SST"],
+] as const) {
+  test(`해설 수식의 ${name} 는 한 덩어리 이름으로 렌더링된다 (${id})`, async ({ page }) => {
+    await page.goto(`/questions/${id}`);
+    await page.getByTestId("reveal-explanation-btn").click();
+    const explanation = page.getByTestId("concept-explanation");
+    await expect(explanation.locator(`.katex-html .${cls} > .mathrm`, { hasText: new RegExp(`^${name}$`) }).first()).toBeVisible();
+  });
+}
+
+// 회귀: 원문 수식 오류 수정. 분산 자리에 표준편차(√)를 쓰지 않고, 집합 중괄호(\\{ → 줄바꿈)가 사라지지 않는다.
+test("가중치 초기화의 분산은 1/n_in 이다 (boost-dl-008)", async ({ page }) => {
+  await page.goto("/questions/boost-dl-008");
+  await page.getByTestId("reveal-explanation-btn").click();
+  const tex = page.getByTestId("concept-explanation").locator(".katex-mathml annotation");
+  await expect(tex.filter({ hasText: String.raw`\operatorname{Var}(W) = \frac{1}{n_{\text{in}}}` })).toHaveCount(1);
+  await expect(tex.filter({ hasText: /Var\(W\) = \\sqrt/ })).toHaveCount(0);
+});
+
+test("연관규칙 예시의 거래 집합은 중괄호로 그려진다 (boost-ml-013)", async ({ page }) => {
+  await page.goto("/questions/boost-ml-013");
+  await page.getByTestId("reveal-explanation-btn").click();
+  const explanation = page.getByTestId("concept-explanation");
+  await expect(explanation.locator(".katex-html", { hasText: "{no.2,no.3,no.4}" }).first()).toBeVisible();
+  await expect(explanation.locator(".katex-html .newline")).toHaveCount(0);
+});
