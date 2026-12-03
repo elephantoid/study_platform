@@ -71,3 +71,65 @@ test("문항 목록은 개념/퀴즈를 type 으로 나눈다", async ({ page })
   await expect(kinds("퀴즈").first()).toBeVisible();
   await expect(kinds("개념")).toHaveCount(0);
 });
+
+// 회귀: $O(ElogV)$ 처럼 맨 log 를 쓰면 KaTeX 가 l·o·g 이탤릭 곱으로 그린다. \log 는 연산자(mop)로 그린다.
+test("해설 수식의 log 는 연산자로 렌더링된다 (boost-algo-016)", async ({ page }) => {
+  await page.goto("/questions/boost-algo-016");
+  await page.getByTestId("reveal-explanation-btn").click();
+  const explanation = page.getByTestId("concept-explanation");
+  await expect(explanation.locator(".katex .mop", { hasText: "log" }).first()).toBeVisible();
+  await expect(explanation.locator(".katex-mathml annotation", { hasText: "ElogV" })).toHaveCount(0);
+});
+
+// 회귀: 맨 max·min·exp·Pr 도 log 와 같다. 연산자(mop)로 그려지고, 무한대는 ∞ 로 남는지 함께 본다.
+for (const [id, op] of [
+  ["boost-dl-005", "max"],
+  ["boost-algo-017", "min"],
+  ["boost-dist-005", "exp"],
+  ["boost-stat-025", "Pr"],
+] as const) {
+  test(`해설 수식의 ${op} 는 연산자로 렌더링된다 (${id})`, async ({ page }) => {
+    await page.goto(`/questions/${id}`);
+    await page.getByTestId("reveal-explanation-btn").click();
+    const explanation = page.getByTestId("concept-explanation");
+    await expect(explanation.locator(".katex-html .mop", { hasText: op }).first()).toBeVisible();
+    if (id === "boost-dist-005") {
+      await expect(explanation.locator(".katex-html", { hasText: "∞" }).first()).toBeVisible();
+    }
+  });
+}
+
+// 회귀: Var·MSE 같은 여러 글자 이름도 맨 글자로 쓰면 V·a·r 이탤릭 곱이 된다.
+// 연산자는 \operatorname{} (mop 안의 mathrm), 이름은 \mathrm{} 로 한 덩어리로 그려지는지 본다.
+for (const [id, cls, name] of [
+  ["boost-dl-008", "mop", "Var"],
+  ["boost-stat-006", "mop", "Cov"],
+  ["boost-ml-028", "mop", "sigmoid"],
+  ["boost-dist-001", "mop", "Bern"],
+  ["boost-ml-001", "mord", "MSE"],
+  ["boost-stat-009", "mord", "SST"],
+] as const) {
+  test(`해설 수식의 ${name} 는 한 덩어리 이름으로 렌더링된다 (${id})`, async ({ page }) => {
+    await page.goto(`/questions/${id}`);
+    await page.getByTestId("reveal-explanation-btn").click();
+    const explanation = page.getByTestId("concept-explanation");
+    await expect(explanation.locator(`.katex-html .${cls} > .mathrm`, { hasText: new RegExp(`^${name}$`) }).first()).toBeVisible();
+  });
+}
+
+// 회귀: 원문 수식 오류 수정. 분산 자리에 표준편차(√)를 쓰지 않고, 집합 중괄호(\\{ → 줄바꿈)가 사라지지 않는다.
+test("가중치 초기화의 분산은 1/n_in 이다 (boost-dl-008)", async ({ page }) => {
+  await page.goto("/questions/boost-dl-008");
+  await page.getByTestId("reveal-explanation-btn").click();
+  const tex = page.getByTestId("concept-explanation").locator(".katex-mathml annotation");
+  await expect(tex.filter({ hasText: String.raw`\operatorname{Var}(W) = \frac{1}{n_{\text{in}}}` })).toHaveCount(1);
+  await expect(tex.filter({ hasText: /Var\(W\) = \\sqrt/ })).toHaveCount(0);
+});
+
+test("연관규칙 예시의 거래 집합은 중괄호로 그려진다 (boost-ml-013)", async ({ page }) => {
+  await page.goto("/questions/boost-ml-013");
+  await page.getByTestId("reveal-explanation-btn").click();
+  const explanation = page.getByTestId("concept-explanation");
+  await expect(explanation.locator(".katex-html", { hasText: "{no.2,no.3,no.4}" }).first()).toBeVisible();
+  await expect(explanation.locator(".katex-html .newline")).toHaveCount(0);
+});

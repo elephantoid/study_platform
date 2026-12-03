@@ -296,7 +296,7 @@ def print_coverage(standard: str) -> int:
         except ValueError:
             continue
     cov = coverage(standard, fronts)
-    t = json.loads((MANIFEST_DIR / f"{standard}.json").read_text())
+    t = exam_manifests()[standard]
     for s in t["subjects"]:
         refs = [r for r in cov if r.split(".")[0] == str(s["no"])]
         done = sum(1 for r in refs if cov[r]["concept"] and cov[r]["mcq"])

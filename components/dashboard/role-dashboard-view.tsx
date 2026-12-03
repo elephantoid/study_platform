@@ -7,6 +7,7 @@ import { ROLE_IDS, ROLE_NAMES } from "@/lib/content/types";
 import { formatTimestamp } from "@/lib/format";
 import { AttributionBadge } from "@/components/common/attribution-badge";
 import { AuthGateBanner } from "@/components/common/auth-gate-banner";
+import { ReviewSavedNotice } from "@/components/common/review-saved-notice";
 import { useDemoSession } from "@/components/layout/demo-session";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -14,7 +15,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 const WEIGHT_LABEL: Record<number, string> = { 3: "핵심", 2: "중요", 1: "참고" };
 
-export function RoleDashboardView({ dashboard, demoDueCount }: { dashboard: Dashboard; demoDueCount: number }) {
+/** reviewLive(API 모드): 복습이 로그인 없이 저장되므로 열람 전용 배너 대신 저장 안내를 보여 준다. */
+export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { dashboard: Dashboard; demoDueCount: number; reviewLive: boolean }) {
   const { isLoggedIn } = useDemoSession();
   const dueCount = isLoggedIn ? demoDueCount : dashboard.dueCount;
 
@@ -55,7 +57,7 @@ export function RoleDashboardView({ dashboard, demoDueCount }: { dashboard: Dash
         </nav>
       </section>
 
-      {!isLoggedIn && <AuthGateBanner actionLabel="FSRS 복습 기록과 숙련도 집계" />}
+      {reviewLive ? <ReviewSavedNotice /> : !isLoggedIn && <AuthGateBanner actionLabel="FSRS 복습 기록과 숙련도 집계" />}
 
       <Card className="border-indigo-100 bg-gradient-to-r from-indigo-50/80 via-white to-slate-50">
         <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">

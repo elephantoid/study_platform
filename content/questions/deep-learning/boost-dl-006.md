@@ -31,10 +31,10 @@ training loss는 계속 낮아지더라도 validation loss는 올라가는 시�
 
 > **Parameter Norm Penalty / Weight Decay**
 
-비용함수에 제곱을 더하거나($L_2 Regularization$) 절댓값을 더해서($L_1 Regularization$) weight의 크기에 페널티를 부과하는 방법을 말한다.
+비용함수에 제곱을 더하거나($L_2$ Regularization) 절댓값을 더해서($L_1$ Regularization) weight의 크기에 페널티를 부과하는 방법을 말한다.
 
 $$
-total cost = loss(D ; W) + \frac{\alpha}{2} \lVert W \rVert^2_2
+\text{total cost} = \operatorname{loss}(D ; W) + \frac{\alpha}{2} \lVert W \rVert^2_2
 $$
 
 > **Data augmentation**
@@ -71,3 +71,7 @@ $$
 - [[딥러닝개념] 딥러닝 효과적으로 학습하기(2) (ft. regularization) - WE GONNA MAKE IT](https://wegonnamakeit.tistory.com/9)
 - [[Label Smoothing] 요약 정리 - Computer Vision :)](https://cvml.tistory.com/9)
 - [문과생도 이해하는 딥러닝 (10) - 배치 정규화 - 데이터 분석하는 문과생, 싸코](https://sacko.tistory.com/44)
+
+---
+
+_검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있다._
