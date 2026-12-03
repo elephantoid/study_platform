@@ -23,7 +23,7 @@ export function McqRating({ card, result, reviewLive }: { card: CardView; result
   const [error, setError] = React.useState<string | null>(null);
 
   const rate = async (r: FsrsRating) => {
-    if (pending || saved) return;
+    if (pending || saved || rating !== null) return;
     if (!reviewLive) return setRating(r);
     setPending(true);
     setError(null);
@@ -45,7 +45,7 @@ export function McqRating({ card, result, reviewLive }: { card: CardView; result
       <SelfRating
         value={rating}
         onRate={(r) => void rate(r)}
-        disabled={pending || Boolean(saved)}
+        disabled={pending || Boolean(saved) || rating !== null}
         allowed={result.correct ? undefined : [1]}
         note={result.correct ? "정답이면 기본은 3 · Good 입니다. 헷갈렸으면 2, 아주 쉬웠으면 4 를 고르세요." : "오답이라 평점은 1 · Again 으로 고정됩니다."}
         recordedMessage={saved ? <> 로 저장했습니다. {saved.scheduledDays > 0 ? `${saved.scheduledDays}일 뒤` : "오늘 안에"} 다시 나옵니다.</> : undefined}

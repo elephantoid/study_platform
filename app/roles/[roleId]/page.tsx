@@ -7,6 +7,7 @@ import { getDashboard } from "@/lib/content/load";
 import { listCards, listTopics } from "@/lib/content/source";
 import { EXAM_TRACKS, ROLE_IDS, type ExamSpec, type RoleId } from "@/lib/content/types";
 import { DEMO_REVIEW_QUEUE } from "@/lib/demo/review-queue";
+import { reviewApiUrl } from "@/lib/review/api";
 
 // 없는 직무는 404. 다른 직무 대시보드로 대신 보여 주지 않는다.
 export const dynamicParams = false;
@@ -35,7 +36,7 @@ async function examSubjects(track: RoleId, spec: ExamSpec): Promise<EipSubject[]
 }
 
 export default async function RolePage({ params }: { params: Promise<{ roleId: string }> }) {
-  // 요청 때 읽는다(카드 수가 API 모드에서는 서버 상태를 따른다).
+  // 요청 때 읽는다: 카드 수(API 모드)와 복습 모드(STUDY_API_URL)가 런타임 값이다.
   await connection();
   const { roleId } = await params;
   if (!ROLE_IDS.includes(roleId as RoleId)) notFound();
@@ -45,5 +46,5 @@ export default async function RolePage({ params }: { params: Promise<{ roleId: s
     if (!spec) notFound();
     return <EipDashboardView track={role} spec={spec} subjects={await examSubjects(role, spec)} />;
   }
-  return <RoleDashboardView dashboard={getDashboard(role)} demoDueCount={DEMO_REVIEW_QUEUE.items.length} />;
+  return <RoleDashboardView dashboard={getDashboard(role)} demoDueCount={DEMO_REVIEW_QUEUE.items.length} reviewLive={Boolean(reviewApiUrl())} />;
 }

@@ -32,13 +32,13 @@ Weight Initialization 방법에 대해 말해주세요. 그리고 무엇을 많�
 - **정규 분포를 따르는 방법**
 
 $$
-W \sim N(0, Var(W)), \quad Var(W) = \sqrt{\frac{1}{n_{in}}}
+W \sim N(0, \operatorname{Var}(W)), \quad \operatorname{Var}(W) = \frac{1}{n_{\text{in}}}
 $$
 
 - **균등 분포를 따르는 방법**
 
 $$
-W \sim U(- \sqrt{\frac{1}{n_{in}}}, + \sqrt{\frac{1}{n_{in}}})
+W \sim U(- \sqrt{\frac{3}{n_{\text{in}}}}, + \sqrt{\frac{3}{n_{\text{in}}}})
 $$
 
 > **Xavier Initialization**
@@ -48,13 +48,13 @@ LeCun 방법과 비슷하지만 들어오는 노드 수와 나가는 노드 수�
 - **정규 분포를 따르는 방법**
 
 $$
-W \sim N(0, Var(W)), \quad Var(W) = \sqrt{\frac{2}{n_{in} + n_{out}}}
+W \sim N(0, \operatorname{Var}(W)), \quad \operatorname{Var}(W) = \frac{2}{n_{\text{in}} + n_{\text{out}}}
 $$
 
 - **균등 분포를 따르는 방법**
 
 $$
-W \sim U(- \sqrt{\frac{6}{n_{in} + n_{out}}}, + \sqrt{\frac{6}{n_{in} + n_{out}}})
+W \sim U(- \sqrt{\frac{6}{n_{\text{in}} + n_{\text{out}}}}, + \sqrt{\frac{6}{n_{\text{in}} + n_{\text{out}}}})
 $$
 
 sigmoid 나 tanh 함수와는 좋은 결과를 보여주지만 ReLU 함수와 사용할 경우 0에 수렴하는 문제가 발생한다.  
@@ -67,14 +67,18 @@ sigmoid 나 tanh 함수와는 좋은 결과를 보여주지만 ReLU 함수와 �
 - **정규 분포를 따르는 방법**
 
 $$
-W \sim N(0, Var(W)), \quad Var(W) = \sqrt{\frac{2}{n_{in}}}
+W \sim N(0, \operatorname{Var}(W)), \quad \operatorname{Var}(W) = \frac{2}{n_{\text{in}}}
 $$
 
 - **균등 분포를 따르는 방법**
 
 $$
-W \sim U(- \sqrt{\frac{6}{n_{in}}}, + \sqrt{\frac{6}{n_{in}}})
+W \sim U(- \sqrt{\frac{6}{n_{\text{in}}}}, + \sqrt{\frac{6}{n_{\text{in}}}})
 $$
 
 **References**
 - [가중치 초기화 (Weight Initialization) - reniew's blog](https://reniew.github.io/13/)
+
+---
+
+_검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있다._

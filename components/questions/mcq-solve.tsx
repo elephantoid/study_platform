@@ -114,10 +114,12 @@ export function McqSolve({
           {!result.correct && card.reviewTarget.cardId && (
             <Link
               href={`/questions/${card.reviewTarget.cardId}`}
+              target="_blank"
+              rel="noopener"
               data-testid="mcq-review-concept"
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
-              관련 개념 카드 보기 →
+              관련 개념 카드 보기 (새 탭) ↗
             </Link>
           )}
           {after?.(result)}
