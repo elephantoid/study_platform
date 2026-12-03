@@ -366,6 +366,82 @@ def cmd_render(args) -> int:
     return 0
 
 
+def cmd_chunkjudge(args) -> int:
+    """Experiment: chunk-retrieval judging vs the cited-window judges on a labelled sheet + planted fabrications."""
+    from . import chunkjudge
+
+    if not args.sheet:
+        print("lecture-chunkjudge: --sheet <RAW_DIR/work/labels/<name>> is required", file=sys.stderr)
+        return 2
+    d = Path(args.sheet)
+    items = chunkjudge.load(d)
+    planted = [i for i in items if i.baseline == "planted"]
+    js = judge.judges_for({"draft": {"family": "anthropic", "via": "api"}})
+    idx = chunkjudge._indexes(items)
+    todo = chunkjudge.plan(items, js, idx)
+    # baseline (lecture-judge@2) on the planted sentences: same judges, cited window only
+    leds = {}
+    for i in planted:
+        led = leds.setdefault(i.pack["lectureId"], {"version": ledger.VERSION, "lectureId": i.pack["lectureId"],
+                                                    "transcriptSha256": i.pack["transcriptSha256"],
+                                                    "draft": {"by": "ai-harness", "family": "anthropic", "model": "planted", "via": "api",
+                                                              "at": "2026-12-02", "promptId": "planted"}, "claims": []})
+        led["claims"].append(i.claim)
+    pack_of = {lid: next(i.pack for i in planted if i.pack["lectureId"] == lid) for lid in leds}
+    base_todo = sum(len(judge.plan(led, pack_of[lid], js)) for lid, led in leds.items())
+    print(f"lecture-chunkjudge: {len(items) - len(planted)} sample + {len(planted)} planted sentences; "
+          f"calls chunk {len(todo)} + baseline-planted {base_todo} = {len(todo) + base_todo}, budget {args.max_calls}")
+    if args.estimate:
+        return 0
+    st = {"ok": 0, "failed": 0, "errors": {}}
+    if not args.cached_only:
+        runner = judge.AiRunner()
+        if not _preflight(runner):
+            return 1
+        try:
+            st = chunkjudge.run(items, runner, args.max_calls - base_todo, judges=js)
+            for lid, led in leds.items():
+                _, bst = judge.run(led, pack_of[lid], runner, args.max_calls, judges=js, max_failures=2)
+                st["ok"] += bst.ok
+                st["failed"] += bst.failed
+        except judge.BudgetError as e:
+            print(f"lecture-chunkjudge: {e}", file=sys.stderr)
+            return 1
+    # baseline verdicts on the planted sentences, from the lecture-judge@2 cache: kept needs both supported,
+    # so one cached non-supported answer already decides "dropped"
+    base = {}
+    for i in planted:
+        vs = [a["verdict"] for j in js if (a := judge.cache_get(judge.cache_key(j, i.claim, i.pack))) and a.get("family") == j.family]
+        base[i.sid] = "kept" if vs == ["supported", "supported"] else "dropped" if any(v != "supported" for v in vs) else "?"
+    rows = chunkjudge.results(items, judges=js)
+    missing = sum(r["chunk"] == "judge-failed" for r in rows)
+    if (missing or "?" in base.values()) and not args.cached_only:
+        print(f"lecture-chunkjudge: incomplete ({missing} sentences without both chunk answers; "
+              f"stopped: {st.get('stoppedAt') or st['errors']}). Answers are cached: run again in the next quota window, "
+              f"or --cached-only for the sentences judged so far.")
+        return 3
+    done = [r for r in rows if r["chunk"] != "judge-failed"]
+    rep = chunkjudge.compare(done, {s: v for s, v in base.items() if v != "?" and any(r["sid"] == s for r in done)})
+    rep["calls"] = {"ok": st["ok"], "failed": st["failed"], "errors": st["errors"]}
+    if missing:
+        lid_of = {i.sid: i.pack["lectureId"] for i in items}
+        rep["partial"] = {"judgedByBoth": len(done), "of": len(rows), "missing": missing,
+                          "byLecture": dict(Counter(f"{lid_of[r['sid']]}:{r['baseline']}" for r in done))}
+    if args.audit_labels:  # owner labels replace the model labels on the audited sentences
+        owner = chunkjudge.owner_labels(d / "audit", Path(args.audit_labels))
+        rep["ownerAudit"] = chunkjudge.owner_agreement(done, owner)
+        fixed = [{**r, "label": owner.get(r["sid"], r["label"])} for r in done]
+        rep["ownerCorrected"] = {k: v for k, v in chunkjudge.compare(fixed).items()
+                                 if k in ("keptPrecision", "overDrop", "recoveredFromBaselineDrops", "lostFromBaselineKept")}
+    out_dir = d / "chunk"
+    out_dir.mkdir(exist_ok=True)
+    name = "report-partial.json" if missing else "report.json"
+    (out_dir / "rows.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n")
+    (out_dir / name).write_text(json.dumps(rep, ensure_ascii=False, indent=1) + "\n")
+    print(json.dumps(rep, ensure_ascii=False, indent=1))
+    return 0
+
+
 def cmd_repair(args) -> int:
     """J2: rewrite repairable dropped claims to what their lines state, then check and judge the rewrites."""
     lid = _one_lecture(args.only)
@@ -423,6 +499,8 @@ def main(args) -> int:
         return cmd_run(args)
     if args.step == "lecture-repair":
         return cmd_repair(args)
+    if args.step == "lecture-chunkjudge":
+        return cmd_chunkjudge(args)
     if args.step == "lecture-render":
         return cmd_render(args)
     if args.step == "lecture-label":

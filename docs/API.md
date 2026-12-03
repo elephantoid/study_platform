@@ -239,7 +239,7 @@ PLAN M3 완료 기준: 카드 10개를 평가하면 `ReviewCard.due` 가 FSRS �
   "tracked": 40, "totalReviews": 133 }
 ```
 
-`reviewedToday` 는 오늘 평가 횟수(같은 카드 여러 번 포함), `tracked` 는 한 번이라도 평가한 카드 수(현재 `content/` 에 있는 것만).
+`reviewedToday` 는 오늘 평가 횟수(같은 카드 여러 번 포함), `tracked` 는 한 번이라도 평가한 카드 수(현재 `content/` 에 있는 것만). stats 는 `role`·`standard` 필터를 받지 않는다. 수치는 언제나 전체 카드 기준이라, 필터를 건 `/api/review/queue` 와 나란히 보여 줄 때 범위가 다를 수 있다.
 
 ### 4.4 web 연결
 

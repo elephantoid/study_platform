@@ -13,7 +13,7 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-11-25'
+  at: '2026-12-02'
 followUps:
 - id: boost-algo-006-f1
   order: 1
@@ -64,7 +64,7 @@ followUps:
 
 ## 문제
 
-Heap Sort
+힙 정렬은 어떻게 동작하나요? 힙을 만드는 단계가 $O(N)$이고 전체가 항상 $O(N \log N)$인 이유를 설명하세요.
 
 ## 해설
 
@@ -130,3 +130,7 @@ _아래는 검수에서 덧붙인 내용이며 원문에 없다._
 - **힙 구성은 $O(N)$**: 높이 $h$인 노드는 최대 $\lceil N/2^{h+1} \rceil$개이고 하나를 내려보내는 데 $O(h)$이므로 $\sum_h \frac{N}{2^{h+1}} O(h) = O(N)$이다. 이후 $N-1$번의 추출이 $O(N \log N)$을 차지한다.
 - **공간**: 보조 배열은 필요 없다. 위 코드는 재귀라 스택 $O(\log N)$을 쓰고, 반복문으로 바꾸면 $O(1)$이다.
 - **쓸모**: 최댓값·최솟값 또는 상위 $k$개만 필요할 때, 그리고 모든 원소가 제자리에서 $k$칸 이내일 때(크기 $k+1$ 최소 힙으로 $O(N \log k)$) 유용하다.
+
+---
+
+_문제 문장은 검수에서 면접 질문으로 고쳐 썼다. 원문 제목: 「Heap Sort」_

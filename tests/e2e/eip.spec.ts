@@ -32,6 +32,7 @@ test("오답: 로그인 없이 채점되고, 정답·해설이 보이며 평점�
   await expect(page.getByTestId("mcq-choice-0")).toHaveAttribute("data-state", "wrong");
   await expect(page.getByTestId("mcq-explanation")).toContainText(EXPLANATION);
   await expect(page.getByTestId("mcq-review-concept")).toHaveAttribute("href", /\/questions\/eip-db-c\d{3}$/);
+  await expect(page.getByTestId("mcq-review-concept")).toHaveAttribute("target", "_blank");
 
   await expect(page.getByTestId("fsrs-rate-1")).toBeEnabled();
   for (const r of [2, 3, 4]) await expect(page.getByTestId(`fsrs-rate-${r}`)).toBeDisabled();

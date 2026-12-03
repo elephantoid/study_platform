@@ -73,7 +73,7 @@ export function QuestionSolveView({ card, topicName, reviewLive }: { card: CardV
           ) : isQuizType(card.type) ? (
             <QuizCardBody card={card} />
           ) : (
-            <ConceptCardBody card={card} />
+            <ConceptCardBody card={card} reviewLive={reviewLive} />
           )}
         </CardContent>
       </Card>

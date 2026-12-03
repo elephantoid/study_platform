@@ -123,7 +123,7 @@ export function ReviewQueueView({ demoItems }: { demoItems: ReviewItem[] }) {
  * API 모드: 서버(docs/API.md §4)가 고른 오늘의 큐. 평가는 Server Action 으로 저장되고 다음 복습 시각은 서버가 정한다.
  * 혼자 쓰는 앱이라 로그인이 없다 (단일 사용자).
  */
-export function LiveReviewView({ items, stats }: { items: ReviewItem[]; stats: ReviewStats }) {
+export function LiveReviewView({ items, stats: initialStats }: { items: ReviewItem[]; stats: ReviewStats }) {
   const router = useRouter();
   const [index, setIndex] = React.useState(0);
   const [answerShown, setAnswerShown] = React.useState(false);
@@ -132,10 +132,22 @@ export function LiveReviewView({ items, stats }: { items: ReviewItem[]; stats: R
   const [pendingId, setPendingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [refreshing, startRefresh] = React.useTransition();
+  // 현황은 평가 응답에 실려 오는 서버 값으로 바꾼다. 서버가 다시 세지 못한 평가(unsynced)만 화면에서 빼고 더한다.
+  // "오늘 나중에 다시"는 학습 단계 시각을 서버만 알아 추정하지 않는다 (다음 동기화 때 맞춰진다).
+  const [stats, setStats] = React.useState(initialStats);
+  const [unsynced, setUnsynced] = React.useState<string[]>([]);
+  // router.refresh() 로 서버가 새 stats prop 을 주면(큐가 같아 key 가 그대로여도) 그 값으로 다시 맞춘다.
+  // effect 대신 렌더 중에 이전 prop 과 비교한다 (React 권장 패턴, 한 번 더 그리지 않는다).
+  const [prevInitial, setPrevInitial] = React.useState(initialStats);
+  if (prevInitial !== initialStats) {
+    setPrevInitial(initialStats);
+    setStats(initialStats);
+    setUnsynced([]);
+  }
 
   const rated = Object.values(results);
-  const ratedNew = items.filter((i) => i.state === "new" && results[i.card.id]).length;
-  const ratedDue = rated.length - ratedNew;
+  const unsyncedNew = items.filter((i) => i.state === "new" && unsynced.includes(i.card.id)).length;
+  const unsyncedDue = unsynced.length - unsyncedNew;
   const pos = Math.min(index, items.length - 1);
   const allDone = items.length > 0 && rated.length === items.length;
 
@@ -151,8 +163,17 @@ export function LiveReviewView({ items, stats }: { items: ReviewItem[]; stats: R
     setError(null);
     try {
       const res = await submitReview(card.id, r);
-      if (res.ok) setResults((p) => ({ ...p, [card.id]: res.result }));
-      else setError(res.message);
+      if (res.ok) {
+        setResults((p) => ({ ...p, [card.id]: res.result }));
+        if (res.stats) {
+          setStats(res.stats);
+          setUnsynced([]);
+        } else {
+          setUnsynced((p) => [...p, card.id]);
+        }
+      } else {
+        setError(res.message);
+      }
     } catch {
       setError("평가를 저장하지 못했습니다. 잠시 후 다시 시도하세요.");
     } finally {
@@ -170,9 +191,9 @@ export function LiveReviewView({ items, stats }: { items: ReviewItem[]; stats: R
 
       <section aria-label="오늘 복습 현황" data-testid="review-stats" className="rounded-xl border border-slate-200 bg-white p-4">
         <dl className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
-          <Stat label="오늘 평가" value={stats.reviewedToday + rated.length} testId="review-reviewed-today" />
-          <Stat label="지금 복습할 카드" value={Math.max(0, stats.dueNow - ratedDue)} testId="review-due-now" />
-          <Stat label="남은 새 카드" value={Math.max(0, stats.newAvailable - ratedNew)} testId="review-new-left" />
+          <Stat label="오늘 평가" value={stats.reviewedToday + unsynced.length} testId="review-reviewed-today" />
+          <Stat label="지금 복습할 카드" value={Math.max(0, stats.dueNow - unsyncedDue)} testId="review-due-now" />
+          <Stat label="남은 새 카드" value={Math.max(0, stats.newAvailable - unsyncedNew)} testId="review-new-left" />
           <Stat label="오늘 나중에 다시" value={stats.laterToday} testId="review-later-today" />
         </dl>
         <p className="mt-2 text-center text-xs text-slate-500">
@@ -292,7 +313,7 @@ function ReviewCard(props: {
   const { card } = props.item;
   const answer = card.type === "concept" ? card.explanationMd : card.modelAnswerKo;
   return (
-    <Card data-testid="review-card" data-card-id={card.id}>
+    <Card data-testid="review-card" data-card-id={card.id} data-card-state={props.item.state}>
       <CardHeader className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">

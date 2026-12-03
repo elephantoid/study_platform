@@ -180,3 +180,12 @@ def test_db_subject_is_fully_covered():
     assert len(db) == 55
     assert all(n["concept"] >= 1 and n["mcq"] >= 1 for n in db.values()), [r for r, n in db.items() if not (n["concept"] and n["mcq"])]
     assert check.coverage_gaps("eip-w-2027", fronts) == []
+
+
+def test_eip_coverage_cli_reads_the_exams_manifest(capsys):
+    from study_pipeline import cli
+
+    assert cli.main(["eip-coverage"]) == 0
+    out = capsys.readouterr().out
+    assert "2과목 데이터베이스 구축: 세세항목 55/55 완료" in out
+    assert out.count("과목 ") == 4
