@@ -428,6 +428,7 @@ fn compute_stats(
     })
 }
 
+/// Always over every card: unlike the queue, stats take no `role`/`standard` filter.
 pub async fn stats(State(app): State<AppState>) -> Result<Response, ApiError> {
     let (store, review) = (app.store.clone(), app.review.clone());
     let s = blocking(move || {
