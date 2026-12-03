@@ -106,6 +106,28 @@ def syllabus(standard: str) -> dict[str, str] | None:
     }
 
 
+def coverage(standard: str, questions) -> dict[str, dict[str, int]]:
+    """{세세항목 ref: {"concept": n, "mcq": n}} over the cards tagged with `standard`."""
+    out = {ref: {"concept": 0, "mcq": 0} for ref in syllabus(standard) or {}}
+    for f in questions:
+        if standard in (f.get("examStandards") or []):
+            for ref in f.get("syllabusRefs") or []:
+                if ref in out and f.get("type") in ("concept", "mcq"):
+                    out[ref][f["type"]] += 1
+    return out
+
+
+def coverage_gaps(standard: str, questions) -> list[str]:
+    """A subject is all or nothing: once it has a card, every 세세항목 in it needs a concept and an mcq."""
+    cov = coverage(standard, questions)
+    started = {ref.split(".")[0] for ref, n in cov.items() if n["concept"] or n["mcq"]}
+    return [
+        f"{standard} {ref}: {', '.join(t for t in ('concept', 'mcq') if not n[t])} card missing"
+        for ref, n in cov.items()
+        if ref.split(".")[0] in started and not (n["concept"] and n["mcq"])
+    ]
+
+
 def under(topics: dict[str, dict], tid: str | None, root: str) -> bool:
     seen = set()
     while tid and tid not in seen:
@@ -230,6 +252,9 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
                 e, w = slide_provenance(f)
                 errors += [f"{rel}: {m}" for m in e]
                 warnings += [f"{rel}: {m}" for m in w]
+    fronts = [f for _, f, _ in docs["questions"].values()]
+    for std in sorted({s for f in fronts for s in f.get("examStandards") or []}):
+        warnings += coverage_gaps(std, fronts)
     return errors, warnings
 
 
@@ -260,3 +285,22 @@ def slide_provenance(f: dict) -> tuple[list[str], list[str]]:
     if len(units) >= 3 and all(u["timestampSec"] == s["startSec"] for s, u in units):
         warnings.append("every slideUnit timestampSec equals its segment start; cards look unaligned to the lecture")
     return errors, warnings
+
+
+def print_coverage(standard: str) -> int:
+    """`ingest eip-coverage`: concept/mcq cards per 세세항목, by subject."""
+    fronts = []
+    for path in sorted((CONTENT / "questions").rglob("*.md")):
+        try:
+            fronts.append(split_front(path.read_text())[0])
+        except ValueError:
+            continue
+    cov = coverage(standard, fronts)
+    t = exam_manifests()[standard]
+    for s in t["subjects"]:
+        refs = [r for r in cov if r.split(".")[0] == str(s["no"])]
+        done = sum(1 for r in refs if cov[r]["concept"] and cov[r]["mcq"])
+        c = sum(cov[r]["concept"] for r in refs)
+        m = sum(cov[r]["mcq"] for r in refs)
+        print(f"{s['no']}과목 {s['name']}: 세세항목 {done}/{len(refs)} 완료, 개념 {c}, 문제 {m}")
+    return 0

@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ingest")
     ap.add_argument(
         "step",
-        choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "all",
+        choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "all", "eip-coverage",
                  # Lecture grounding (docs/LECTURE_PIPELINE.md). Deterministic, never part of `all`.
                  "lecture-pack", "lecture-check", "lecture-draft", "lecture-judge", "lecture-run",
                  "lecture-regress", "lecture-sample", "lecture-label", "lecture-render", "lecture-repair", "lecture-chunkjudge"],
@@ -63,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
             print("error:", e, file=sys.stderr)
         print(f"check: {len(errors)} errors, {len(warnings)} warnings")
         return 1 if errors else 0
+    if args.step == "eip-coverage":
+        return check.print_coverage("eip-w-2027")
     if args.step == "gate":
         paths = gate.transitions(args.base)
         if not paths:
