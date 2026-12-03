@@ -40,6 +40,15 @@ test.describe("파일 모드", () => {
     await expect(page.getByTestId("review-answer")).toHaveCount(0);
     await expect(page.getByTestId("fsrs-rate-3")).toBeDisabled();
   });
+
+  test("저장하지 않는 데모라 서버 현황 숫자를 보이지 않는다 (평가 뒤 낡은 숫자가 남을 곳이 없다)", async ({ page }) => {
+    await page.goto("/review");
+    await demoLogin(page);
+    await page.getByTestId("toggle-answer-btn").click();
+    await page.getByTestId("fsrs-rate-1").click();
+    await expect(page.getByTestId("fsrs-rating-recorded")).toBeVisible();
+    await expect(page.getByTestId("review-stats")).toHaveCount(0);
+  });
 });
 
 test.describe("API 모드 (FSRS 저장)", () => {
@@ -88,6 +97,31 @@ test.describe("API 모드 (FSRS 저장)", () => {
     await expect(page.getByTestId("review-live")).toBeVisible();
     await expect(page.getByTestId("review-reviewed-today")).toHaveText(String(before + 1));
     await expect(page.locator(`[data-testid="review-card"][data-card-id="${ratedId}"]`)).toHaveCount(0);
+  });
+
+  // 회귀: 평가 직후 "지금 복습할 카드"·"오늘 나중에 다시"가 새로고침 전까지 그대로였다.
+  // Again 은 새 카드든 복습 카드든 학습 단계(1·5분 뒤)로 보낸다 → 오늘 나중에 다시 +1, 지금 복습할 카드에서는 빠진다.
+  test("평가하면 현황(지금 복습할 카드·오늘 나중에 다시)이 새로고침 없이 서버 값으로 바뀐다", async ({ page }) => {
+    await page.goto("/review");
+    const card = page.getByTestId("review-card");
+    await expect(card).toBeVisible();
+    const num = async (id: string) => Number(await page.getByTestId(id).innerText());
+    const before = {
+      due: await num("review-due-now"),
+      later: await num("review-later-today"),
+      newLeft: await num("review-new-left"),
+      reviewed: await num("review-reviewed-today"),
+    };
+    const wasNew = (await card.getAttribute("data-card-state")) === "new";
+
+    await page.getByTestId("toggle-answer-btn").click();
+    await page.getByTestId("fsrs-rate-1").click();
+    await expect(page.getByTestId("fsrs-rating-recorded")).toContainText("오늘 다시");
+
+    await expect(page.getByTestId("review-later-today")).toHaveText(String(before.later + 1));
+    await expect(page.getByTestId("review-reviewed-today")).toHaveText(String(before.reviewed + 1));
+    await expect(page.getByTestId("review-due-now")).toHaveText(String(wasNew ? before.due : before.due - 1));
+    await expect(page.getByTestId("review-new-left")).toHaveText(String(wasNew ? before.newLeft - 1 : before.newLeft));
   });
 
   test("375px 에서도 평가 버튼과 현황이 가로 스크롤 없이 보인다", async ({ page }) => {

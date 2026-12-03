@@ -27,8 +27,12 @@ max heap
 최대 힙(max heap)은 부모 노드의 키 값이 자식 노드의 키 값보다 크거나 같은 완전 이진 트리이다.
 
 $$
-key(부모 노드) \geq key(자식 노드)
+\mathit{key}(\text{부모 노드}) \geq \mathit{key}(\text{자식 노드})
 $$
 
 **References**
 - [[자료구조] 힙(heap)이란 - HeeJeong Kwon](https://gmlwjd9405.github.io/2018/05/10/data-structure-heap.html)
+
+---
+
+_검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있다._

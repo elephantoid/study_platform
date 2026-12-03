@@ -144,7 +144,8 @@ class AiRunner:
     def pools(self) -> dict[str, tuple[float, float, float, float]]:
         """`ai stat` pools: {name: (used5h, cap5h, usedWeek, capWeek)}. Empty when stat is unavailable."""
         try:
-            p = subprocess.run([self.binary, "stat"], capture_output=True, text=True, timeout=60, cwd=self._cwd())
+            p = subprocess.run([self.binary, "stat"], capture_output=True, text=True, timeout=60, cwd=self._cwd(),
+                               encoding="utf-8", errors="replace")
         except (OSError, subprocess.TimeoutExpired):
             return {}
         return parse_pools(p.stdout) if p.returncode == 0 else {}
@@ -155,6 +156,8 @@ class AiRunner:
             p = subprocess.run(
                 [self.binary, role, "--json", "--no-guide", "--timeout", str(self.timeout), *extra],
                 input=prompt, capture_output=True, text=True, timeout=self.timeout + 60, cwd=self._cwd(),
+                # harness output can be cut inside a multi-byte character; never crash a run on decoding
+                encoding="utf-8", errors="replace",
             )
         except (OSError, subprocess.TimeoutExpired) as e:
             raise CallError(f"{role}: {e}") from e
