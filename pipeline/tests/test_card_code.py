@@ -41,6 +41,9 @@ PINS = {
     "boost-algo-009": [
         "bff579e4e18f22e4610e3ebd24e34c2cb2e5c25b2c9c3dc615c0a2c695888657",
     ],
+    "boost-algo-010": [
+        "72f4049dd7b02fcea1669287a09847daf3dd0d6aa627d922497f3de768f6ad74",
+    ],
     "boost-algo-011": [
         "d0417f96bf17cd7b82d02df1db26dd3bb9ebf3997eee30e6c47b522a3b11cd1c",
         "bf577edb84c6071cefff9cf2e4dde8a207623bb3d21ff1d4d44fb689286f7ceb",
@@ -51,6 +54,12 @@ PINS = {
     "boost-algo-016": [
         "f48e7969ab944f37724ab5752dd461204c9116b216b58078896598fdd7264c9d",
     ],
+    "boost-algo-017": [
+        "f34e89c69f05a8716ea830215ea1092463ed258a74cbb2108b20ac721edcf17c",
+    ],
+    "boost-algo-018": [
+        "5f9ef87ac5d6ac8d3d8d240eab232052cecd890f55e6a620795056e027e0a0af",
+    ],
     "boost-algo-021": [
         "b409e57bb4e95518d57ae33ecf7dfc50da2f74080c0e64497381bbb4615fec57",
     ],
@@ -60,11 +69,15 @@ PINS = {
     "boost-algo-023": [
         "3e514acda990ea7dcc60fd7ab4043d193e1d089896bfaf0543db2564a9f35383",
     ],
+    "boost-ds-008": [
+        "f8fd9f0350ac0d7739b6d4c6db24ed7ae4708be90077dc5cd806ab623c50fe53",
+    ],
 }
 
 
 def blocks(card: str) -> list[str]:
-    text = (CONTENT / "questions" / "algorithm" / f"{card}.md").read_text()
+    topic = "data-structure" if card.startswith("boost-ds-") else "algorithm"
+    text = (CONTENT / "questions" / topic / f"{card}.md").read_text()
     found = re.findall(r"```python\n(.*?)```", text, re.S)
     hashes = [hashlib.sha256(b.encode()).hexdigest() for b in found]
     assert hashes == PINS[card], f"{card}: code changed; read it, then update PINS: {hashes}"
@@ -147,6 +160,31 @@ def test_dp_cards_agree():
     up, down = run("boost-algo-011", 0)["fibb"], run("boost-algo-011", 1)["fibb"]
     assert [up(n) for n in range(1, 30)] == [down(n) for n in range(1, 30)]
     assert up(5) == 8
+    naive = run("boost-algo-010")["fibb"]  # divide-and-conquer card: same numbers, F(n+1) (see its note)
+    assert [naive(n) for n in range(1, 20)] == [up(n) for n in range(1, 20)]
+
+
+def test_circular_queue_card():
+    from collections import deque
+    CQ = run("boost-ds-008")["CircularQueue"]
+    rng = random.Random(6)
+    for cap in (1, 2, 3, 7):
+        q, ref = CQ(cap), deque()
+        for _ in range(2000):
+            if rng.random() < 0.55:
+                if len(ref) == cap:
+                    with pytest.raises(OverflowError):
+                        q.push(0)
+                else:
+                    x = rng.randint(0, 99)
+                    q.push(x)
+                    ref.append(x)
+            elif not ref:
+                with pytest.raises(IndexError):
+                    q.pop()
+            else:
+                assert q.pop() == ref.popleft()
+            assert q.is_empty() == (not ref) and q.is_full() == (len(ref) == cap)
 
 
 def test_bfs_dfs_card():
@@ -176,6 +214,67 @@ def test_dijkstra_card_runs_as_printed():
     stdin = "5 5\n1\n1 2 4\n1 3 1\n3 2 2\n2 4 5\n3 4 9\n"
     r = subprocess.run([sys.executable, "-c", blocks("boost-algo-016")[0]], input=stdin, capture_output=True, text=True)
     assert (r.returncode, r.stdout.split()) == (0, ["0", "3", "1", "8", "INFINITY"]), r.stderr
+
+
+INF = float("inf")
+
+
+def _all_pairs(n, edges):
+    """Reference all-pairs distances (1-based) by repeated relaxation, independent of the cards."""
+    d = [[0 if a == b else INF for b in range(n + 1)] for a in range(n + 1)]
+    for a, b, c in edges:
+        d[a][b] = min(d[a][b], c)
+    for _ in range(n):
+        for a in range(1, n + 1):
+            for b in range(1, n + 1):
+                for k in range(1, n + 1):
+                    d[a][b] = min(d[a][b], d[a][k] + d[k][b])
+    return d
+
+
+def _stdin(n, edges, header):
+    return header + "".join(f"{a} {b} {c}\n" for a, b, c in edges)
+
+
+def _random_graph(rng, negative):
+    n = rng.randint(1, 6)
+    edges = [(rng.randint(1, n), rng.randint(1, n), rng.randint(-3 if negative else 0, 9)) for _ in range(rng.randint(0, 10))]
+    return n, [e for e in edges if e[0] != e[1]]
+
+
+def test_floyd_warshall_card_runs_as_printed():
+    # 1→2→4→3: the order of the three loops matters here (see the card's follow-up).
+    stdin = "4\n3\n1 2 1\n2 4 1\n4 3 1\n"
+    r = subprocess.run([sys.executable, "-c", blocks("boost-algo-017")[0]], input=stdin, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.split() == "0 1 3 2 INFINITY 0 2 1 INFINITY INFINITY 0 INFINITY INFINITY INFINITY 1 0".split()
+    rng = random.Random(4)
+    for _ in range(200):
+        n, edges = _random_graph(rng, negative=False)
+        r = subprocess.run([sys.executable, "-c", blocks("boost-algo-017")[0]], input=_stdin(n, edges, f"{n}\n{len(edges)}\n"),
+                           capture_output=True, text=True)
+        d = _all_pairs(n, edges)
+        want = ["INFINITY" if d[a][b] == INF else str(d[a][b]) for a in range(1, n + 1) for b in range(1, n + 1)]
+        assert r.stdout.split() == want, (n, edges)
+
+
+def test_bellman_ford_card_runs_as_fixed():
+    rng = random.Random(5)
+    seen_cycle = seen_plain = 0
+    for _ in range(300):
+        n, edges = _random_graph(rng, negative=True)
+        r = subprocess.run([sys.executable, "-c", blocks("boost-algo-018")[0]], input=_stdin(n, edges, f"{n} {len(edges)}\n"),
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        d = _all_pairs(n, edges)
+        cycle = any(d[1][i] < INF and d[i][i] < 0 for i in range(1, n + 1))
+        if cycle:
+            seen_cycle += 1
+            assert r.stdout.split() == ["negative", "cycle"], (n, edges)
+        else:
+            seen_plain += 1
+            assert r.stdout.split() == ["INF" if d[1][i] == INF else str(d[1][i]) for i in range(2, n + 1)], (n, edges)
+    assert seen_cycle > 20 and seen_plain > 20
 
 
 def test_kruskal_and_union_find_cards():

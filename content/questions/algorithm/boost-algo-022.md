@@ -13,7 +13,7 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-11-25'
+  at: '2026-12-02'
 followUps:
 - id: boost-algo-022-f1
   order: 1
@@ -64,7 +64,7 @@ followUps:
 
 ## 문제
 
-Union-find
+Union-Find(서로소 집합)는 어떤 연산을 지원하고 어떻게 구현하나요? 경로 압축과 크기 기준 합치기가 시간 복잡도를 어떻게 바꾸는지 설명하세요.
 
 ## 해설
 
@@ -126,3 +126,7 @@ class UnionFind:
 
 - **복잡도**: 아무 최적화가 없으면 트리가 한 줄로 길어져 한 연산이 $O(N)$이다. 크기(또는 랭크) 기준 합치기만으로 $O(\log N)$, 경로 압축까지 쓰면 연산 $M$번에 $O((M + N)\,\alpha(N))$이다. $\alpha$(역 아커만 함수)는 현실적인 $N$에서 4 이하라 사실상 상수이다.
 - `find`를 반복문으로 쓰면 긴 트리에서도 재귀 한도에 걸리지 않는다.
+
+---
+
+_문제 문장은 검수에서 면접 질문으로 고쳐 썼다. 원문 제목: 「Union-find」_
