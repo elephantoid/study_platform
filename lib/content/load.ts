@@ -1,6 +1,7 @@
 import "server-only";
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import YAML from "yaml";
 import type {
@@ -32,6 +33,14 @@ import { isQuizType } from "./types";
 const ROOT = process.cwd();
 const CONTENT = path.join(ROOT, "content");
 const MANIFEST = path.join(ROOT, "pipeline", "manifests", "videos.json");
+/**
+ * 비공개 오버레이 (docs/EXAMS_FINANCE.md §10): Self-Owned 카드의 questions/ 만 담는다. repo 밖이 기본이고,
+ * 없으면 공개 content/ 만 쓴다. 규칙은 server/src/content/loader.rs `load_with_private` 와 같다.
+ */
+const PRIVATE_CONTENT =
+  process.env.STUDY_PRIVATE_CONTENT_DIR ||
+  path.join(os.homedir(), ".local", "share", "study-platform", "private");
+const SELF_OWNED = "Self-Owned";
 
 const ROLE_NAMES: Record<RoleId, string> = {
   agent: "Agent Engineer",
@@ -132,10 +141,21 @@ function store(): Store {
   }
 
   const cards = new Map<string, CardView>();
-  for (const f of walk(path.join(CONTENT, "questions"))) {
+  const questionFiles = [
+    ...walk(path.join(CONTENT, "questions")).map((f) => ({ f, priv: false })),
+    ...walk(path.join(PRIVATE_CONTENT, "questions")).map((f) => ({ f, priv: true })),
+  ];
+  for (const { f, priv } of questionFiles) {
     const { front, body } = splitFront(fs.readFileSync(f, "utf8"));
     const source = sources.get(str(front.sourceId));
     if (!source) throw new Error(`${f}: unknown sourceId ${str(front.sourceId)}`);
+    if (priv !== (source.license === SELF_OWNED))
+      throw new Error(
+        priv
+          ? `${f}: private overlay cards must cite a ${SELF_OWNED} source`
+          : `${f}: ${SELF_OWNED} source ${source.id} must not be used in public content/`
+      );
+    if (cards.has(str(front.id))) throw new Error(`${f}: duplicate id ${str(front.id)}`);
     const { promptMd, explanationMd } = sections(body);
     const rt = (front.reviewTarget ?? {}) as { noteId?: string; segmentId?: string };
     const note = rt.noteId ? notes.get(rt.noteId) : undefined;

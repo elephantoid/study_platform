@@ -12,6 +12,11 @@ TOPICS = CONTENT / "topics.yaml"
 # CC and AG worktrees share one copy and nothing here can be committed by accident.
 RAW_DIR = Path(os.environ.get("STUDY_RAW_DIR", Path.home() / ".cache" / "study-platform" / "raw"))
 MANIFEST_DIR = ROOT / "pipeline" / "manifests"
+
+# Private overlay for Self-Owned cards (owner decision 2026-12-02, docs/EXAMS_FINANCE.md §10): only
+# questions/ and calc/. Outside the repo by default; a missing directory means public content only.
+PRIVATE_CONTENT = Path(os.environ.get("STUDY_PRIVATE_CONTENT_DIR") or Path.home() / ".local" / "share" / "study-platform" / "private")
+SELF_OWNED = "Self-Owned"
 OVERRIDES_DIR = ROOT / "pipeline" / "overrides"
 
 # Per-source cap on playlist size. IBM playlists are long; the MVP takes the first 20.

@@ -4,7 +4,7 @@ import os
 import sys
 
 from . import audit, check, extract_interview, extract_notes, gate, repos, sources, transcripts, youtube
-from .config import MANIFEST_DIR
+from .config import MANIFEST_DIR, PRIVATE_CONTENT
 from .failguard import Aborted, FailGuard
 from .lecture import cli as lecture_cli
 
@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         return lecture_cli.main(args)
 
     if args.step == "check":
-        errors, warnings = check.check(require_transcripts=args.require_transcripts)
+        errors, warnings = check.check(require_transcripts=args.require_transcripts, private=PRIVATE_CONTENT)
         for w in warnings[:20]:
             print("warn:", w)
         for e in errors:
