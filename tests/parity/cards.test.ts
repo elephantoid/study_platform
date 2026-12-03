@@ -74,6 +74,8 @@ function hiddenIdsOnDisk(): string[] {
 
 test("숨긴 카드(hidden)는 서버와 UI 로더 모두에서 빠진다 (CONTRACT §3)", { skip }, async () => {
   const hidden = hiddenIdsOnDisk();
+  // 비어 있으면 아래 반복문이 아무것도 검사하지 않고 통과한다. 지금 정책(정의형 카드 숨김)으로는 1개 이상이다.
+  assert.ok(hidden.length > 0, "hidden 카드가 하나도 없다: 검사가 무의미하다");
   const listed = new Set(listCards().map((c) => c.id));
   for (const id of hidden) {
     assert.equal(getCard(id), null, `ui getCard(${id})`);

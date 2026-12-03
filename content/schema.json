@@ -767,20 +767,6 @@
         "status": {
           "$ref": "#/$defs/status"
         },
-        "generation": {
-          "$ref": "#/$defs/generation"
-        },
-        "review": {
-          "$ref": "#/$defs/review"
-        },
-        "followUps": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/followUp"
-          },
-          "minItems": 3,
-          "maxItems": 3
-        },
         "hidden": {
           "type": "object",
           "description": "학습자 화면에서 숨긴다. 서버(/api/cards 목록·단건, 복습 큐·통계, 토픽 cardCounts)와 UI 로더가 이 카드를 뺀다. 파일은 지우지 않고 사유를 남긴다. 되돌리려면 이 필드를 지운다 (CONTRACT §3)",
@@ -806,6 +792,20 @@
               "$ref": "#/$defs/date"
             }
           }
+        },
+        "generation": {
+          "$ref": "#/$defs/generation"
+        },
+        "review": {
+          "$ref": "#/$defs/review"
+        },
+        "followUps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/followUp"
+          },
+          "minItems": 3,
+          "maxItems": 3
         }
       },
       "allOf": [
