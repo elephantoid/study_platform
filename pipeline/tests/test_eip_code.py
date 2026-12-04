@@ -59,11 +59,24 @@ def test_every_fenced_block_is_checkable():
     # an mcq prompt. A runnable block may appear only in an mcq prompt, at most one per card, so no
     # code that decides an answer escapes the execution check.
     bad = {cid: [lang for lang, _ in fs if lang not in LANGS | DISPLAY] for cid, fs in FENCES.items()}
-    bad |= {cid: [lang for lang, _ in _fences(prompt) if lang in DISPLAY]
-            for cid, (f, prompt, _) in CARDS.items() if f.get("type") == "mcq"}
+    for cid, (f, prompt, _) in CARDS.items():
+        if f.get("type") == "mcq":  # add to, never replace, the card's list above
+            bad[cid] += [lang for lang, _ in _fences(prompt) if lang in DISPLAY]
     assert {k: v for k, v in bad.items() if v} == {}
     multi = [cid for cid, (_, prompt, _) in CARDS.items() if sum(lang in RUNNABLE for lang, _ in _fences(prompt)) > 1]
     assert multi == []
+
+
+def test_no_runnable_mcq_is_skipped():
+    # Fail closed: every mcq whose prompt has a runnable block must be in CODE_CARDS (i.e. executed).
+    want = {cid for cid, (f, prompt, _) in CARDS.items() if f.get("type") == "mcq" and any(lang in RUNNABLE for lang, _ in _fences(prompt))}
+    assert want == set(CODE_CARDS)
+
+
+def test_gate_rejects_bad_tags_in_an_mcq_prompt():
+    # Regression for the earlier dict-merge bug: a bad tag and a display tag in one mcq both count.
+    fs = _fences("```Python\nprint(1)\n```\n```java\nx\n```\n")
+    assert [lang for lang, _ in fs] == ["(bad tag 'Python')", "java"]
 
 
 def answer(cid: str) -> str:
