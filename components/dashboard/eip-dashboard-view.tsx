@@ -59,7 +59,10 @@ export function EipDashboardView({ spec, subjects, track = "eip" }: { spec: Exam
           {totalPassCount(spec)}문항). 한 과목이라도 {subjectPassCount(spec) - 1}문항 이하면 평균과 관계없이 불합격(과락)입니다.
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/review" className={buttonVariants({ variant: "primary", size: "sm" })}>
+          <Link href="/eip/mock" className={buttonVariants({ variant: "primary", size: "sm" })} data-testid="eip-mock-link">
+            모의고사 (120분)
+          </Link>
+          <Link href="/review" className={buttonVariants({ variant: "outline", size: "sm" })}>
             오늘의 복습
           </Link>
           <Link href={`/questions?topic=${spec.rootTopic}&type=quiz`} className={buttonVariants({ variant: "outline", size: "sm" })}>
