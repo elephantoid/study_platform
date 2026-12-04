@@ -152,6 +152,16 @@ def test_check_rejects(monkeypatch, tmp_path, front, body, expect):
     assert any(expect in e for e in errs), errs
 
 
+def test_exposed_card_may_not_target_a_hidden_concept(monkeypatch, tmp_path):
+    hidden = {"reason": "r", "decidedBy": "human", "date": "2026-12-02"}
+    root = _content(tmp_path)
+    _write(root, {**CONCEPT, "reviewTarget": {"cardId": "eip-db-c002"}, "hidden": hidden}, BODY)
+    _write(root, {**CONCEPT, "id": "eip-db-c002", "reviewTarget": {"cardId": "eip-db-c001"}, "hidden": hidden}, BODY)
+    _write(root, MCQ, BODY)
+    errs, _ = run(monkeypatch, root)
+    assert [e for e in errs if "reviewTarget" in e] == ["questions/eip-w-db-sql-use/eip-db-q001.md: reviewTarget.cardId eip-db-c001 is hidden"], errs
+
+
 def test_check_warns_on_ref_outside_topic(monkeypatch, tmp_path):
     root = _content(tmp_path)
     _write(root, {**CONCEPT, "reviewTarget": {"cardId": "eip-db-c002"}}, BODY)

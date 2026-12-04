@@ -9,5 +9,6 @@ export const DEMO_REVIEW_QUEUE: ReviewQueue = {
     { questionId: "cs329z-2026au-l01-q01", due: "2026-11-26", topicId: "ai-agents" },
     { questionId: "boost-algo-004", due: "2026-11-26", topicId: "algorithm" },
     { questionId: "cme295-2025au-l01-q01", due: "2026-11-26", topicId: "machine-learning" },
+    { questionId: "eip-db-q017", due: "2026-11-26", topicId: "eip-w-db-sql-use" }, // 정보처리기사 4지선다
   ],
 };

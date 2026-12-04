@@ -6,6 +6,8 @@ const PAGES = [
   "/questions",
   "/questions/boost-algo-004",
   "/questions/cs329z-2026au-l01-q01",
+  "/questions/eip-db-q017",
+  "/roles/eip",
   "/review",
   "/lectures",
   "/lectures/cs329z-2026au-l01",
