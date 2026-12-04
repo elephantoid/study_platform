@@ -27,6 +27,10 @@ function groupByWeight(topics: Topic[]): { weight: number; topics: Topic[] }[] {
 const ROLE_TAB =
   "flex min-h-11 items-center rounded-xl border px-3 py-2 text-sm break-keep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2";
 
+// 보이는 버튼(32·40px)은 그대로 두고 클릭 영역만 세로 44px 로 넓힌다(better-accessibility hit-areas: 의사 요소 확장).
+// 넓힌 영역끼리 겹치지 않게, 이 버튼들이 줄바꿈되는 묶음은 행 간격을 12px(gap-y-3) 이상 둔다.
+const HIT_44 = "relative after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2";
+
 /** reviewLive(API 모드): 복습이 로그인 없이 저장되므로 열람 전용 배너 대신 저장 안내를 보여 준다. */
 export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { dashboard: Dashboard; demoDueCount: number; reviewLive: boolean }) {
   const { isLoggedIn } = useDemoSession();
@@ -41,11 +45,11 @@ export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { das
             <p className="text-sm text-pretty break-keep text-slate-600">직무 가중치가 높은 토픽부터 개념 카드와 퀴즈 카드를 공부합니다.</p>
           </div>
           {/* 이 화면의 주 행동은 아래 "복습 큐 열기" 하나다. 나머지 이동은 보조 버튼으로 둔다. */}
-          <div className="flex flex-wrap gap-2">
-            <Link href="/questions?type=quiz" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <div className="flex flex-wrap gap-x-2 gap-y-3">
+            <Link href="/questions?type=quiz" className={`${buttonVariants({ variant: "outline", size: "sm" })} ${HIT_44}`}>
               퀴즈 카드 풀기
             </Link>
-            <Link href="/lectures" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <Link href="/lectures" className={`${buttonVariants({ variant: "outline", size: "sm" })} ${HIT_44}`}>
               강의 보기
             </Link>
           </div>
@@ -82,7 +86,7 @@ export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { das
               {dueCount}개
             </span>
           </h2>
-          <Link href="/review" className={buttonVariants({ variant: "primary", size: "default" })}>
+          <Link href="/review" className={`${buttonVariants({ variant: "primary", size: "default" })} ${HIT_44}`}>
             복습 큐 열기
           </Link>
         </CardContent>
@@ -106,14 +110,14 @@ export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { das
                 <Card key={t.id} data-testid={`topic-card-${t.id}`} className="flex flex-col gap-4 p-5">
                   <h4 className="text-base leading-snug font-semibold text-balance break-keep text-slate-900">{t.name}</h4>
                   {/* 카드 수는 행동 버튼에 붙인다. 0개인 종류는 버튼과 함께 숨긴다. */}
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-x-2 gap-y-3">
                     {t.cardCounts.concept > 0 && (
-                      <Link href={`/questions?topic=${t.id}&type=concept`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                      <Link href={`/questions?topic=${t.id}&type=concept`} className={`${buttonVariants({ variant: "outline", size: "sm" })} ${HIT_44}`}>
                         개념 카드 <span className="tabular-nums text-slate-500">{t.cardCounts.concept}</span>
                       </Link>
                     )}
                     {t.cardCounts.quiz > 0 && (
-                      <Link href={`/questions?topic=${t.id}&type=quiz`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                      <Link href={`/questions?topic=${t.id}&type=quiz`} className={`${buttonVariants({ variant: "outline", size: "sm" })} ${HIT_44}`}>
                         퀴즈 카드 <span className="tabular-nums text-slate-500">{t.cardCounts.quiz}</span>
                       </Link>
                     )}
