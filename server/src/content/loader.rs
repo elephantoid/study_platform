@@ -143,7 +143,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             validated.extend(card.map(|c| (c, hidden)));
         }
     }
-    check_card_targets(&cards, &mut errs);
+    check_card_targets(&validated, &mut errs);
 
     if !errs.is_empty() {
         return Err(LoadError::Invalid(errs));
@@ -600,26 +600,31 @@ struct Known<'a> {
 }
 
 /// `reviewTarget.cardId` must name another concept card (same rule as `ingest check`).
-fn check_card_targets(cards: &[Card], errs: &mut Vec<String>) {
-    let concept: HashMap<&str, bool> = cards
+/// Resolved against every validated card so a target that is only hidden is reported as
+/// hidden, not missing; an exposed card may not point at a hidden one (it would link to a 404).
+fn check_card_targets(cards: &[(Card, bool)], errs: &mut Vec<String>) {
+    let concept: HashMap<&str, (bool, bool)> = cards
         .iter()
-        .map(|c| (c.id.as_str(), c.card_type == CardType::Concept))
+        .map(|(c, hidden)| (c.id.as_str(), (c.card_type == CardType::Concept, *hidden)))
         .collect();
-    for c in cards {
+    for (c, hidden) in cards {
         let Some(t) = c.review_target.card_id.as_deref() else {
             continue;
         };
         match concept.get(t) {
             None => errs.push(format!("{}: reviewTarget.cardId {t} not found", c.id)),
-            Some(false) => errs.push(format!(
+            Some((false, _)) => errs.push(format!(
                 "{}: reviewTarget.cardId {t} must be another concept card",
                 c.id
             )),
-            Some(true) if t == c.id => errs.push(format!(
+            Some(_) if t == c.id => errs.push(format!(
                 "{}: reviewTarget.cardId {t} must be another concept card",
                 c.id
             )),
-            Some(true) => {}
+            Some((true, true)) if !hidden => {
+                errs.push(format!("{}: reviewTarget.cardId {t} is hidden", c.id));
+            }
+            Some(_) => {}
         }
     }
 }

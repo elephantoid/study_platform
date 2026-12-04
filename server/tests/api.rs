@@ -664,6 +664,25 @@ fn eip_card_target_must_be_another_concept_card() {
 }
 
 #[test]
+fn exposed_card_may_not_target_a_hidden_concept_card() {
+    let hidden = "hidden: { reason: r, decidedBy: human, date: 2026-12-02 }\n";
+    let e = errors(load_fixture(&fixture(
+        "eip-target-hidden",
+        &[
+            ("e1", eip("e1", "concept", "e2", hidden, QA)),
+            ("e2", eip("e2", "concept", "e1", hidden, QA)),
+            ("q1", eip("q1", "mcq", "e1", MCQ_EXTRA, QA)),
+        ],
+    )));
+    // q1 is exposed and would link to a 404; the hidden pair may point at each other.
+    assert!(e.contains("q1: reviewTarget.cardId e1 is hidden"), "{e}");
+    assert!(
+        !e.contains("e1: reviewTarget") && !e.contains("e2: reviewTarget"),
+        "{e}"
+    );
+}
+
+#[test]
 fn mcq_without_explanation_is_rejected() {
     let e = errors(load_fixture(&fixture(
         "eip-no-expl",
