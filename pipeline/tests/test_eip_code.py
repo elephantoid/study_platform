@@ -18,46 +18,56 @@ import pytest
 from study_pipeline import check
 from study_pipeline.config import CONTENT
 
-_FENCE = re.compile(r"```([^\n`]*)\n(.*?)```", re.S)
-_ALIAS = {"c": "c", "python": "python", "py": "python", "python3": "python", "sql": "sql"}
+# Fences open and close at the start of a line; the info string must be exactly one known tag
+# (no aliases, no extra words), so this file and test_eip_sql.py (```sql\n) see the same blocks.
+_FENCE = re.compile(r"^```([^\n`]*)\n(.*?)^```", re.S | re.M)
+LANGS = {"c", "python", "sql"}
 RUNNABLE = {"c", "python"}  # sql blocks are run by test_eip_sql.py
+DISPLAY = {"java", "bash"}  # illustration only: allowed outside an mcq prompt, never in one
 
 
-def _cards() -> dict[str, tuple[dict, str]]:
-    out = {}
+def _cards() -> dict[str, tuple[dict, str, str]]:
+    """Every eip card of any type, as id -> (front, prompt, whole body). Duplicate ids fail."""
+    out: dict[str, tuple[dict, str, str]] = {}
     for path in sorted((CONTENT / "questions").rglob("eip-*.md")):
         front, body = check.split_front(path.read_text())
-        if front.get("type") == "mcq":
-            out[front["id"]] = (front, body.split("\n## 해설")[0])
+        cid = front.get("id") or str(path)
+        assert cid not in out, f"duplicate card id {cid} ({path})"
+        out[cid] = (front, body.split("\n## 해설")[0], body)
     return out
 
 
-def _fences(prompt: str) -> list[tuple[str, str]]:
-    """Every fenced block as (normalised language, source). Unknown tags keep their raw text."""
-    out = []
-    for tag, src in _FENCE.findall(prompt):
-        t = tag.strip().split()[0].lower() if tag.strip() else ""
-        out.append((_ALIAS.get(t, t or "(no tag)"), src))
-    return out
+def _fences(text: str) -> list[tuple[str, str]]:
+    """Every fenced block as (tag, source). A tag outside LANGS is reported as-is and fails the gate."""
+    return [(tag if tag in LANGS | DISPLAY else f"(bad tag {tag!r})", src) for tag, src in _FENCE.findall(text)]
 
 
 CARDS = _cards()
-FENCES = {cid: _fences(p) for cid, (f, p) in CARDS.items()}
-CODE_CARDS = {cid: [b for b in fs if b[0] in RUNNABLE] for cid, fs in FENCES.items()}
+FENCES = {cid: _fences(body) for cid, (_, _, body) in CARDS.items()}
+# Only an mcq prompt's block is executed, and only when the whole card passed the tag gate above.
+CODE_CARDS = {
+    cid: [b for b in _fences(prompt) if b[0] in RUNNABLE]
+    for cid, (f, prompt, _) in CARDS.items()
+    if f.get("type") == "mcq" and all(lang in LANGS | DISPLAY for lang, _ in FENCES[cid])
+}
 CODE_CARDS = {cid: bs[0] for cid, bs in CODE_CARDS.items() if bs}
 
 
 def test_every_fenced_block_is_checkable():
-    # Deny by default: a fenced block in an mcq prompt must be C/Python (run here) or SQL (test_eip_sql.py),
-    # and a card has at most one runnable block, so nothing escapes the execution check.
-    bad = {cid: [lang for lang, _ in fs if lang not in RUNNABLE | {"sql"}] for cid, fs in FENCES.items()}
+    # Deny by default, on every eip card and its whole body: a fenced block must be exactly ```c,
+    # ```python (run here) or ```sql (test_eip_sql.py); ```java/```bash only as illustrations outside
+    # an mcq prompt. A runnable block may appear only in an mcq prompt, at most one per card, so no
+    # code that decides an answer escapes the execution check.
+    bad = {cid: [lang for lang, _ in fs if lang not in LANGS | DISPLAY] for cid, fs in FENCES.items()}
+    bad |= {cid: [lang for lang, _ in _fences(prompt) if lang in DISPLAY]
+            for cid, (f, prompt, _) in CARDS.items() if f.get("type") == "mcq"}
     assert {k: v for k, v in bad.items() if v} == {}
-    multi = [cid for cid, fs in FENCES.items() if sum(lang in RUNNABLE for lang, _ in fs) > 1]
+    multi = [cid for cid, (_, prompt, _) in CARDS.items() if sum(lang in RUNNABLE for lang, _ in _fences(prompt)) > 1]
     assert multi == []
 
 
 def answer(cid: str) -> str:
-    f, _ = CARDS[cid]
+    f = CARDS[cid][0]
     return f["choices"][f["answerIndex"]]
 
 
