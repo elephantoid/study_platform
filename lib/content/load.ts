@@ -126,6 +126,7 @@ function store(): Store {
   }
 
   const cards = new Map<string, CardView>();
+  const seenIds = new Set<string>(); // 숨김 카드 포함 전체 검증 집합
   for (const f of walk(path.join(CONTENT, "questions"))) {
     const { front, body } = splitFront(fs.readFileSync(f, "utf8"));
     const source = sources.get(str(front.sourceId));
@@ -168,6 +169,11 @@ function store(): Store {
       },
       ...(followUps?.length === 3 ? { followUps: followUps as CardView["followUps"] } : {}),
     };
+    // CONTRACT §3 hidden: 서버와 같이 검사(출처·중복 id)를 모두 거친 뒤 노출 단계에서만 뺀다.
+    // 그래서 목록·단건·토픽 수·강의 문항 어디에도 나오지 않는다. 형식 검사는 ingest check 가 한다.
+    if (seenIds.has(card.id)) throw new Error(`${f}: duplicate id ${card.id}`);
+    seenIds.add(card.id);
+    if (front.hidden) continue;
     cards.set(card.id, card);
   }
 

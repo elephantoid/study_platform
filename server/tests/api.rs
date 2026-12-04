@@ -50,7 +50,7 @@ async fn get(store: Store, uri: &str) -> (StatusCode, Value) {
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
-/// `type:` of every question file, read independently of the loader.
+/// `type:` of every question file that is not hidden, read independently of the loader.
 fn types_on_disk() -> Vec<String> {
     fn walk(dir: &Path, out: &mut Vec<String>) {
         for e in fs::read_dir(dir).unwrap() {
@@ -59,6 +59,9 @@ fn types_on_disk() -> Vec<String> {
                 walk(&p, out);
             } else if p.extension().is_some_and(|x| x == "md") {
                 let text = fs::read_to_string(&p).unwrap();
+                if text.lines().any(|l| l.starts_with("hidden:")) {
+                    continue; // left out of the store (CONTRACT §3)
+                }
                 let t = text.lines().find_map(|l| l.strip_prefix("type: ")).unwrap();
                 out.push(t.trim().to_owned());
             }
@@ -418,6 +421,50 @@ async fn follow_ups_are_served_in_order_with_the_card() {
 
     let (_, v) = get(load_fixture(&dir).unwrap(), "/api/cards/c2").await;
     assert!(v.get("followUps").is_none());
+}
+
+const HIDDEN: &str = "hidden: { reason: r, decidedBy: human, date: 2026-12-02 }\n";
+
+#[tokio::test]
+async fn hidden_cards_are_left_out_of_every_route() {
+    let dir = fixture(
+        "hidden",
+        &[("c1", concept("c1", HIDDEN)), ("c2", concept("c2", ""))],
+    );
+    let (_, list) = get(load_fixture(&dir).unwrap(), "/api/cards").await;
+    assert_eq!(list["total"], 1);
+    assert_eq!(list["items"][0]["id"], "c2");
+    let (status, _) = get(load_fixture(&dir).unwrap(), "/api/cards/c1").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, topics) = get(load_fixture(&dir).unwrap(), "/api/topics").await;
+    let algo = topics["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "algorithm")
+        .unwrap();
+    assert_eq!(algo["cardCounts"]["concept"], 1);
+    let (_, queue) = get(load_fixture(&dir).unwrap(), "/api/review/queue").await;
+    let ids: Vec<_> = queue["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["questionId"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids, ["c2"]);
+}
+
+#[test]
+fn hidden_cards_are_still_validated() {
+    let bad = concept(
+        "c1",
+        "hidden: { reason: r, decidedBy: claude-code, date: 2026-12-02 }\n",
+    );
+    let e = errors(load_fixture(&fixture("hidden-bad", &[("c1", bad)])));
+    assert!(
+        e.contains("questions/algorithm/c1.md") && e.contains("decidedBy"),
+        "{e}"
+    );
 }
 
 #[test]
