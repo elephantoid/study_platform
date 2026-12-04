@@ -14,6 +14,10 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1
   at: '2026-11-15'
+hidden:
+  reason: 정의형 키워드 카드(「Shortest Path」). 해설이 문제 정의와 알고리즘 이름 나열뿐이다. 내용은 boost-algo-016~018(Dijkstra·Floyd-Warshall·Bellman-Ford)이 다룬다.
+  decidedBy: human
+  date: '2026-12-02'
 ---
 
 ## 문제

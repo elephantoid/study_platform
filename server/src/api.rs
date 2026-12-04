@@ -6,7 +6,7 @@ use axum::extract::rejection::QueryRejection;
 use axum::extract::{DefaultBodyLimit, FromRef, Path, Query, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -26,7 +26,7 @@ pub const MAX_LIMIT: usize = 200;
 /// of echoing what was sent.
 const QUERY_HELP: &str = "invalid query. Allowed: type=concept|quiz|open|mcq, topic=<id>, \
 source=<id>, difficulty=basic|intermediate|advanced, role=mle|rs|agent|ds|eip, \
-status=draft|reviewed|published, limit=1-200, offset>=0";
+status=draft|reviewed|published, standard=<examStandard>[,<examStandard>…], limit=1-200, offset>=0";
 
 /// Shared by every route. Content handlers take `State<Arc<Store>>` (via [`FromRef`]).
 #[derive(Clone)]
@@ -47,6 +47,7 @@ pub fn router(store: Arc<Store>, review: Arc<Review>) -> Router {
         .route("/api/topics", get(topics))
         .route("/api/cards", get(list_cards))
         .route("/api/cards/{id}", get(get_card))
+        .route("/api/attempts", post(crate::attempts::attempt))
         // Static segments win over `{id}` (no card can be named `queue`/`stats` and be
         // reached here; docs/API.md §4).
         .route("/api/review/queue", get(review_http::queue))
@@ -125,6 +126,7 @@ struct CardQuery {
     difficulty: Option<Difficulty>,
     role: Option<RoleId>,
     status: Option<Status>,
+    standard: Option<String>,
     limit: Option<usize>,
     offset: Option<usize>,
 }
@@ -180,6 +182,32 @@ pub(crate) fn is_valid_id(s: &str) -> bool {
         })
 }
 
+/// `standard=a,b`: comma-separated exam standards, each one the server has a manifest for
+/// (AG review of #22, owner decision 2026-12-02).
+pub(crate) fn checked_standards(
+    value: Option<&str>,
+    store: &Store,
+) -> Result<Option<Vec<String>>, ApiError> {
+    let Some(v) = value else {
+        return Ok(None);
+    };
+    let known = store.exam_standards();
+    let list: Vec<String> = v.split(',').map(|s| s.trim().to_owned()).collect();
+    if list.is_empty() || list.iter().any(|s| !known.contains(&s.as_str())) {
+        return Err(ApiError::InvalidQuery(format!(
+            "standard must be a comma-separated list of: {}",
+            known.join(", ")
+        )));
+    }
+    Ok(Some(list))
+}
+
+/// With a standard filter, only cards tagged with one of the listed standards pass; interview
+/// cards (no tag) do not. Without one, every card passes. CONTRACT §3.2.
+pub(crate) fn in_standards(card: &Card, standards: Option<&[String]>) -> bool {
+    standards.is_none_or(|list| card.exam_standards.iter().any(|x| list.contains(x)))
+}
+
 pub(crate) fn checked_id<'a>(
     name: &str,
     value: Option<&'a str>,
@@ -203,6 +231,7 @@ async fn list_cards(
     let Query(q) = query.map_err(|_| ApiError::InvalidQuery(QUERY_HELP.into()))?;
     let topic = checked_id("topic", q.topic.as_deref(), |v| store.has_topic(v))?;
     let source = checked_id("source", q.source.as_deref(), |v| store.has_source(v))?;
+    let standards = checked_standards(q.standard.as_deref(), &store)?;
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
         return Err(ApiError::InvalidQuery(format!(
@@ -220,6 +249,7 @@ async fn list_cards(
         .filter(|c| q.difficulty.is_none_or(|d| c.difficulty == d))
         .filter(|c| q.role.is_none_or(|r| c.roles.contains(&r)))
         .filter(|c| q.status.is_none_or(|s| c.status == s))
+        .filter(|c| in_standards(c, standards.as_deref()))
         .collect();
     let page = CardPage {
         total: matching.len(),
@@ -237,6 +267,7 @@ async fn list_cards(
 
 /// CONTRACT §4 `QuestionView` plus fields the contract leaves to the server:
 /// `sourceId`, `roles`, `status`, `explanationMd` (concept), `modelAnswerKo` (open).
+/// An mcq's `answerIndex` and `## 해설` are never here: only `POST /api/attempts` returns them.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CardView<'a> {

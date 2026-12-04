@@ -1606,11 +1606,13 @@ boost-stat-025:
 # 글자마다 이탤릭 변수의 곱으로 그려진다 → 연산자·분포는 \operatorname{}, 지표 이름은 \mathrm{},
 # 코드 식별자는 \mathit{}, 설명어는 \text{}. 내용 변경 없음.
 boost-ds-016:
+  hidden: {reason: "정의형 키워드 카드(「min heap」). 부등식 한 줄 정의뿐이고 gyoogle-ds-006(힙)이 다룬다.", decidedBy: human, date: 2026-12-02}
   replace:
   - old: 'key(부모 노드) \leq key(자식 노드)'
     new: '\mathit{key}(\text{부모 노드}) \leq \mathit{key}(\text{자식 노드})'
 
 boost-ds-017:
+  hidden: {reason: "정의형 키워드 카드(「max heap」). 부등식 한 줄 정의뿐이고 gyoogle-ds-006(힙)이 다룬다.", decidedBy: human, date: 2026-12-02}
   replace:
   - old: 'key(부모 노드) \geq key(자식 노드)'
     new: '\mathit{key}(\text{부모 노드}) \geq \mathit{key}(\text{자식 노드})'
@@ -1723,3 +1725,52 @@ boost-ml-012:
     new: '$$ -\left(y \log (p) + (1 - y) \log (1-p)\right) $$'
   - old: 'LogarithmicLoss = - \frac{1}{N}'
     new: '\mathrm{LogarithmicLoss} = - \frac{1}{N}'
+
+# 숨김 (주인 결정 2026-12-02): 문제가 키워드 한 단어인 정의형 카드. 파일은 남기고 hidden 으로 화면에서 뺀다.
+# 분류표와 기준은 PR fix/keyword-cards 본문. 되돌리려면 항목을 지우고 `ingest extract` 를 다시 돌린다.
+# boost-ds-016·017 의 hidden 은 위 KaTeX 수정(#36) 항목 안에 함께 있다(한 카드 = 한 항목).
+
+boost-algo-013:
+  hidden: {reason: "정의형 키워드 카드(「Graph」). 해설이 정의 한 문장뿐이라 면접 회상 단서가 없다. 그래프는 boost-algo-014(BFS·DFS)가 질문형으로 다룬다.", decidedBy: human, date: 2026-12-02}
+
+boost-algo-015:
+  hidden: {reason: "정의형 키워드 카드(「Shortest Path」). 해설이 문제 정의와 알고리즘 이름 나열뿐이다. 내용은 boost-algo-016~018(Dijkstra·Floyd-Warshall·Bellman-Ford)이 다룬다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-001:
+  hidden: {reason: "정의형 키워드 카드(「linked list」). 질문형 카드 jbee-ds-001(Array vs Linked List)·gyoogle-ds-001 과 내용이 겹친다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-002:
+  hidden: {reason: "정의형 키워드 카드(「single linked list」). 한 줄 정의이고 jbee-ds-001·gyoogle-ds-001 이 연결 리스트를 다룬다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-003:
+  hidden: {reason: "정의형 키워드 카드(「double linked list」). 한 줄 정의이고 jbee-ds-001·gyoogle-ds-001 이 연결 리스트를 다룬다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-004:
+  hidden: {reason: "정의형 키워드 카드(「circular linked list」). 한 줄 정의이고 jbee-ds-001·gyoogle-ds-001 이 연결 리스트를 다룬다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-006:
+  hidden: {reason: "정의형 키워드 카드(「stack」). 질문형 카드 gyoogle-ds-008(스택)·jbee-ds-002(Stack and Queue)와 내용이 겹친다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-007:
+  hidden: {reason: "정의형 키워드 카드(「queue」). 질문형 카드 jbee-ds-002(Stack and Queue)·jobhope-ds-002(Deque)와 내용이 겹친다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-009:
+  hidden: {reason: "정의형 키워드 카드(「graph」, 주인이 예로 든 유형). 용어·표현 방식 정의 위주이고 그래프 탐색은 boost-algo-014 가 질문형으로 다룬다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-010:
+  hidden: {reason: "정의형 키워드 카드(「tree」). 질문형 카드 gyoogle-ds-009·jbee-ds-003(Tree)과 내용이 겹친다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-011:
+  hidden: {reason: "정의형 키워드 카드(「binary tree」). 정의 위주이고 jbee-ds-003(Tree)·boost-ds-014(BST)가 이진 트리를 다룬다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-012:
+  hidden: {reason: "정의형 키워드 카드(「full binary tree」). 한 줄 정의뿐이다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-013:
+  hidden: {reason: "정의형 키워드 카드(「complete binary tree」). 한 줄 정의뿐이고 힙의 전제는 gyoogle-ds-006(힙)이 다룬다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-015:
+  hidden: {reason: "정의형 키워드 카드(「heap(binary heap)」). 질문형 카드 gyoogle-ds-006(힙)과 내용이 겹친다.", decidedBy: human, date: 2026-12-02}
+
+boost-ds-019:
+  hidden: {reason: "정의형 키워드 카드(「B-Tree」). 질문형 카드 gyoogle-ds-003(B Tree & B+ Tree)과 내용이 겹친다.", decidedBy: human, date: 2026-12-02}

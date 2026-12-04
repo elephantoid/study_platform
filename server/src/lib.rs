@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod api;
+pub mod attempts;
 pub mod config;
 pub mod content;
 pub mod error;

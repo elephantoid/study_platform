@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { CardView } from "@/lib/content/types";
-import { isQuizType } from "@/lib/content/types";
+import { EXAM_TRACKS, isQuizType, ROLE_NAMES } from "@/lib/content/types";
 import { AttributionBadge } from "@/components/common/attribution-badge";
 import { CopyButton } from "@/components/common/copy-button";
 import { Markdown } from "@/components/common/markdown";
@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ConceptCardBody } from "./concept-card-body";
 import { QuizCardBody } from "./quiz-card-body";
+import { McqCardBody } from "./mcq-card-body";
 
 const KIND_LABEL: Record<CardView["type"], string> = {
   concept: "개념 카드",
@@ -17,14 +18,27 @@ const KIND_LABEL: Record<CardView["type"], string> = {
   mcq: "퀴즈 카드 · 객관식",
 };
 
-const DIFFICULTY_VARIANTS = { basic: "success", intermediate: "info", advanced: "warning" } as const;
+const DIFFICULTY_VARIANTS = {
+  basic: "success",
+  intermediate: "info",
+  advanced: "warning",
+} as const;
 
 function llmPayload(card: CardView, topicName: string): string {
   const fus = card.followUps ?? [];
-  const lines = [`[기술 면접 문항 학습 요청]`, `토픽: ${topicName}`, `질문: ${card.promptMd}`];
+  const track = card.roles.find((r) => EXAM_TRACKS.includes(r));
+  const exam = Boolean(track);
+  const lines = [track ? `[${ROLE_NAMES[track]} 문항 학습 요청]` : `[기술 면접 문항 학습 요청]`, `토픽: ${topicName}`, `질문: ${card.promptMd}`];
+  if (card.choices?.length) lines.push(...card.choices.map((c, i) => `${i + 1}. ${c}`));
   if (fus.length) lines.push("", "[꼬리질문]", ...fus.map((f) => `${f.order}. ${f.promptMd}`));
   lines.push(`출처: ${card.attribution.url}`, "");
-  lines.push(fus.length ? "위 질문과 꼬리질문에 대한 내 답변을 평가하고 부족한 개념을 짚어 주세요." : "위 질문에 대한 내 답변을 평가하고 부족한 개념을 짚어 주세요.");
+  lines.push(
+    exam
+      ? "정답을 바로 알려 주지 말고, 보기마다 맞고 틀린 이유를 내가 먼저 생각하도록 질문해 주세요."
+      : fus.length
+        ? "위 질문과 꼬리질문에 대한 내 답변을 평가하고 부족한 개념을 짚어 주세요."
+        : "위 질문에 대한 내 답변을 평가하고 부족한 개념을 짚어 주세요.",
+  );
   return lines.join("\n");
 }
 
@@ -54,7 +68,13 @@ export function QuestionSolveView({ card, topicName, reviewLive }: { card: CardV
 
         <CardContent className="space-y-5">
           <AttributionBadge attribution={card.attribution} />
-          {isQuizType(card.type) ? <QuizCardBody card={card} /> : <ConceptCardBody card={card} reviewLive={reviewLive} />}
+          {card.type === "mcq" ? (
+            <McqCardBody card={card} reviewLive={reviewLive} />
+          ) : isQuizType(card.type) ? (
+            <QuizCardBody card={card} />
+          ) : (
+            <ConceptCardBody card={card} reviewLive={reviewLive} />
+          )}
         </CardContent>
       </Card>
     </div>

@@ -14,6 +14,10 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1
   at: '2026-11-15'
+hidden:
+  reason: 정의형 키워드 카드(「graph」, 주인이 예로 든 유형). 용어·표현 방식 정의 위주이고 그래프 탐색은 boost-algo-014 가 질문형으로 다룬다.
+  decidedBy: human
+  date: '2026-12-02'
 ---
 
 ## 문제
