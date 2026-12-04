@@ -45,6 +45,7 @@
 - 본문은 `## 문제` 로 시작하고 `concept` 은 `## 해설` 필수, `link_only` 본문 600자 이하, `summary_link` 는 `segmentId` 필수
 - 스키마가 표현하지 못하는 계약: `followUps[].id = <cardId>-f<order>`, order 1·2·3 한 번씩 (CONTRACT §3, §4), `answerIndex < choices.length`
 - `content/` 안의 심볼릭 링크는 오류. 파일당 1 MiB 상한
+- `hidden` 이 있는 문항(CONTRACT §3)은 위 검사를 똑같이 거친 뒤 메모리에 올리지 않는다. 그래서 `GET /api/cards` 목록·`total`, `GET /api/cards/{id}`(`404 CARD_NOT_FOUND`), 복습 큐·통계, 토픽 `cardCounts` 어디에도 나오지 않는다. 숨기기 전에 쌓인 복습 기록은 지우지 않고 무시한다(콘텐츠에서 빠진 카드와 같다)
 - 자막 12단어 복사 검사는 하지 않는다. 원본 자막이 레포에 없어서다. `ingest check` 가 맡는다
 
 ## 2. 엔드포인트

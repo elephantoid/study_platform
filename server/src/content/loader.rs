@@ -103,7 +103,12 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
         notes.insert(front.id.clone(), front);
     }
 
-    let mut cards: Vec<Card> = Vec::new();
+    // Two sets (CONTRACT §3 `hidden`): `validated` holds every card that passed every check,
+    // hidden or not; `exposed` is what the store serves. Checks run on `validated` first so a
+    // hidden card can never skip one. Cross-card checks added later (e.g. a card that points at
+    // another card) must resolve against `validated` and reject an exposed card that points at
+    // a hidden one; only the final split below may look at `hidden`.
+    let mut validated: Vec<(Card, bool)> = Vec::new();
     let mut seen = HashSet::new();
     for doc in docs(content_dir, "questions", &mut errs)? {
         let Some(q) = doc.typed::<QuestionFront>(&schemas.question, &mut errs) else {
@@ -113,6 +118,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             errs.push(format!("{}: duplicate id {}", doc.rel, q.id));
             continue;
         }
+        let hidden = q.hidden.is_some();
         let before = errs.len();
         check_common(
             &doc,
@@ -134,14 +140,20 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             &mut errs,
         );
         if errs.len() == before {
-            cards.extend(card);
+            validated.extend(card.map(|c| (c, hidden)));
         }
     }
-    check_card_targets(&cards, &mut errs);
+    check_card_targets(&validated, &mut errs);
 
     if !errs.is_empty() {
         return Err(LoadError::Invalid(errs));
     }
+    // Hidden cards never reach the store, so every route (list, single card 404, review queue
+    // and stats, topic counts) leaves them out at once.
+    let cards: Vec<Card> = validated
+        .into_iter()
+        .filter_map(|(c, hidden)| (!hidden).then_some(c))
+        .collect();
     let topic_views = topic_views(&topics, &cards);
     Ok(Store::new(
         cards,
@@ -588,26 +600,31 @@ struct Known<'a> {
 }
 
 /// `reviewTarget.cardId` must name another concept card (same rule as `ingest check`).
-fn check_card_targets(cards: &[Card], errs: &mut Vec<String>) {
-    let concept: HashMap<&str, bool> = cards
+/// Resolved against every validated card so a target that is only hidden is reported as
+/// hidden, not missing; an exposed card may not point at a hidden one (it would link to a 404).
+fn check_card_targets(cards: &[(Card, bool)], errs: &mut Vec<String>) {
+    let concept: HashMap<&str, (bool, bool)> = cards
         .iter()
-        .map(|c| (c.id.as_str(), c.card_type == CardType::Concept))
+        .map(|(c, hidden)| (c.id.as_str(), (c.card_type == CardType::Concept, *hidden)))
         .collect();
-    for c in cards {
+    for (c, hidden) in cards {
         let Some(t) = c.review_target.card_id.as_deref() else {
             continue;
         };
         match concept.get(t) {
             None => errs.push(format!("{}: reviewTarget.cardId {t} not found", c.id)),
-            Some(false) => errs.push(format!(
+            Some((false, _)) => errs.push(format!(
                 "{}: reviewTarget.cardId {t} must be another concept card",
                 c.id
             )),
-            Some(true) if t == c.id => errs.push(format!(
+            Some(_) if t == c.id => errs.push(format!(
                 "{}: reviewTarget.cardId {t} must be another concept card",
                 c.id
             )),
-            Some(true) => {}
+            Some((true, true)) if !hidden => {
+                errs.push(format!("{}: reviewTarget.cardId {t} is hidden", c.id));
+            }
+            Some(_) => {}
         }
     }
 }

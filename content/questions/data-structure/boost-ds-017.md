@@ -14,6 +14,10 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1
   at: '2026-11-15'
+hidden:
+  reason: 정의형 키워드 카드(「max heap」). 부등식 한 줄 정의뿐이고 gyoogle-ds-006(힙)이 다룬다.
+  decidedBy: human
+  date: '2026-12-02'
 ---
 
 ## 문제
