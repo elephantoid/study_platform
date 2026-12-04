@@ -216,6 +216,8 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
                         errors.append(f"{rel}: reviewTarget.cardId {cid} not found")
                     elif cid == fid or target[1].get("type") != "concept":
                         errors.append(f"{rel}: reviewTarget.cardId {cid} must be another concept card")
+                    elif target[1].get("hidden") and not f.get("hidden"):
+                        errors.append(f"{rel}: reviewTarget.cardId {cid} is hidden")  # 노출 카드가 404 로 가면 안 된다
                 for track, root in exam_tracks().items():
                     if (track in (f.get("roles") or [])) != under(topics, f.get("topicId"), root):
                         errors.append(f"{rel}: role {track} and a topic under {root} go together")
