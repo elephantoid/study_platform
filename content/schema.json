@@ -792,6 +792,32 @@
         "status": {
           "$ref": "#/$defs/status"
         },
+        "hidden": {
+          "type": "object",
+          "description": "학습자 화면에서 숨긴다. 서버(/api/cards 목록·단건, 복습 큐·통계, 토픽 cardCounts)와 UI 로더가 이 카드를 뺀다. 파일은 지우지 않고 사유를 남긴다. 되돌리려면 이 필드를 지운다 (CONTRACT §3)",
+          "required": [
+            "reason",
+            "decidedBy",
+            "date"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "decidedBy": {
+              "enum": [
+                "human"
+              ],
+              "description": "숨김은 사람(주인)만 정한다"
+            },
+            "date": {
+              "$ref": "#/$defs/date"
+            }
+          }
+        },
         "generation": {
           "$ref": "#/$defs/generation"
         },

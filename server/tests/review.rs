@@ -509,3 +509,70 @@ fn migrations_are_idempotent_and_refuse_newer_schemas() {
 fn rusqlite_conn(p: &Path) -> rusqlite::Connection {
     rusqlite::Connection::open(p).unwrap()
 }
+
+/// Real content with one more card hidden (CONTRACT §3 `hidden`), in a fresh directory.
+fn store_hiding(id: &str) -> Arc<Store> {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for e in std::fs::read_dir(from).unwrap() {
+            let p = e.unwrap().path();
+            let dst = to.join(p.file_name().unwrap());
+            if p.is_dir() {
+                copy(&p, &dst);
+            } else {
+                std::fs::copy(&p, &dst).unwrap();
+            }
+        }
+    }
+    let r = repo();
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("hidden-content-{}-{id}", std::process::id()));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    copy(&r.join("content"), &dir);
+    let file = dir.join(format!("questions/algorithm/{id}.md"));
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(!text.contains("\nhidden:"), "{id} is already hidden");
+    let text = text.replacen(
+        "\nstatus: ",
+        "\nhidden: { reason: test, decidedBy: human, date: 2026-12-02 }\nstatus: ",
+        1,
+    );
+    std::fs::write(&file, text).unwrap();
+    Arc::new(content::load(&dir, &r.join("pipeline/manifests/videos.json")).unwrap())
+}
+
+#[tokio::test]
+async fn a_card_hidden_after_it_was_reviewed_drops_out_of_queue_stats_and_card_routes() {
+    // Reviewed while visible, then hidden: the stored state and log stay in the DB but no
+    // route may show the card again (the DB is never edited by hiding).
+    let mut app = App::new("hidden-after-review");
+    let id = "boost-algo-004";
+    app.rate(id, 3).await;
+    let (_, before) = app.get("/api/review/stats").await;
+    assert_eq!(before["tracked"], 1);
+    app.advance(Duration::days(2)); // due now
+    let (_, q) = app.get("/api/review/queue?limit=200&newLimit=0").await;
+    assert!(ids(&q).contains(&id.to_owned()), "{q}");
+
+    app.store = store_hiding(id);
+    let (_, q) = app.get("/api/review/queue?limit=200&newLimit=200").await;
+    assert!(!ids(&q).contains(&id.to_owned()), "{q}");
+    let (_, stats) = app.get("/api/review/stats").await;
+    assert_eq!(stats["tracked"], 0, "{stats}");
+    assert_eq!(stats["dueNow"], 0, "{stats}");
+    let (s, _) = app.get(&format!("/api/review/{id}")).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _, _) = app
+        .post_raw(
+            id,
+            Some("application/json"),
+            None,
+            json!({ "rating": 3 }).to_string(),
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = app.get(&format!("/api/cards/{id}")).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
