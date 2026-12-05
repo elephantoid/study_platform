@@ -146,7 +146,15 @@ CALC = {
     "eip-pl-q046": lambda: "chmod 754 file",
     "eip-pl-q047": lambda: fmt(6 * 5 // 2),
     "eip-pl-q051": lambda: fmt(2 ** (32 - 27) - 2),
+    # 1과목 소프트웨어 개발
+    "eip-sw-q025": lambda: "D 팬인 {}, C 팬아웃 {}".format(
+        sum(1 for a, b in EDGES if b == "D"), sum(1 for a, b in EDGES if a == "C")),
+    "eip-sw-q055": lambda: f"{36000 // 300 // 6}개월",
+    "eip-sw-q058": lambda: f"{(2000 + 4 * 3500 + 8000) // 6:,}",
+    "eip-sw-q067": lambda: fmt(11 - 9 + 2),
 }
+
+EDGES = [("A", "B"), ("A", "C"), ("B", "D"), ("C", "D"), ("C", "E"), ("E", "D")]
 
 
 def test_calculation_inventory():
