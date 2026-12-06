@@ -15,6 +15,7 @@ from study_pipeline.config import CONTENT
 
 PINS = {
     "ml-systems/io-mlsd-c04": ["920db6244c137840bc718231b1f6148c680826d959b13407f30197c21e809349"],
+    "rag-retrieval/io-rag-c02": ["6d9e4b5e6041f3debc9bc486b59a423dbf8f8a65251cff13496420c4a4d459e9"],
 }
 
 
@@ -50,3 +51,28 @@ def test_psi_properties():
     assert shifts == sorted(shifts)  # a larger shift never scores lower
     # An empty bin on one side stays finite thanks to eps.
     assert math.isfinite(psi(base, [10.0] * 100))
+
+
+def test_rag_metric_card_prints_what_its_explanation_says():
+    _, out = run("rag-retrieval/io-rag-c02")
+    assert out.splitlines() == ["['d1', 'd3', 'd5', 'd7', 'd2', 'd9']", "0.5 1.0", "0.5 1.0"]
+
+
+def test_rag_metrics_against_brute_force():
+    ns = run("rag-retrieval/io-rag-c02")[0]
+    recall, rr, rrf = ns["recall_at_k"], ns["reciprocal_rank"], ns["rrf"]
+    rng = random.Random(4)
+    docs = [f"d{i}" for i in range(12)]
+    for _ in range(500):
+        ranked = rng.sample(docs, rng.randint(1, 12))
+        gold = set(rng.sample(docs, rng.randint(1, 4)))
+        k = rng.randint(1, 12)
+        assert recall(ranked, gold, k) == sum(d in gold for d in ranked[:k]) / len(gold)
+        hits = [i for i, d in enumerate(ranked, 1) if d in gold]
+        assert rr(ranked, gold) == (1 / hits[0] if hits else 0.0)
+    assert recall(["d1"], set(), 1) is None  # unanswerable query: left out of the recall average
+    # RRF: a document first in every list wins; the fused list holds each document once.
+    a, b = rng.sample(docs, 6), rng.sample(docs, 6)
+    b = [a[0]] + [d for d in b if d != a[0]]
+    fused = rrf([a, b])
+    assert fused[0] == a[0] and sorted(fused) == sorted(set(a) | set(b))
