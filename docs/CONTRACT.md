@@ -68,6 +68,10 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - **출제기준 필터**: 카드 목록과 복습 큐는 `standard=<a>[,<b>…]` 로 거른다(주인 결정 2026-12-02, AG 추천). 목록 중 하나라도 `examStandards` 로 가진 카드만 남고 면접 카드는 빠진다. 복습 큐는 `role` 로도 거른다(`role=eip`). 구기준 전용 카드는 만들지 않는다. 2026 이하 기준에서 신기준으로의 매핑은 `docs/EIP_RESEARCH.md` §2.3 에 있다.
 - 검수는 기존 §3 흐름 그대로다. 체크리스트에 "정답이 하나뿐인가(복수 정답·정답 없음)", "특정 기출과 지문이 같은가" 를 추가한다.
 
+## 3.3 자체 제작 면접 카드 (interview-original)
+
+주인 결정 2026-12-07. 레포·강의 소스로 메울 수 없는 면접 공백(ML 시스템 디자인, LLM 응용 등, `docs/MLE_RESEARCH.md`)은 CC 가 직접 쓴다. `sourceId: interview-original`(`kind: original`, CC-BY-4.0) 하나를 직무(mle·rs·agent·ds) 공통으로 쓴다. 공개 면접 가이드·후기는 주제 범위 판단에만 쓰고, 문항·해설 원문과 그 "변형"은 넣지 않는다. 흐름·검수·꼬리질문 규칙은 §3 그대로다(검수는 다른 계열).
+
 ## 3.1 ID·본문 규칙
 
 - **강의 ID** `<sourceId>-l<NN>`, **구간 ID** `<lectureId>-s<NN>`. 둘 다 `pipeline/manifests/videos.json` 이 정본이다. AG 는 강의 파일을 만들 때 manifest 의 `lectureId` 와 `segments[].id/startSec/endSec` 를 그대로 쓴다.

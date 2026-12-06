@@ -112,3 +112,13 @@
   reuse: verbatim
   attribution: "study_platform 자체 제작 (CC BY 4.0) · 한국산업인력공단 정보처리기사 필기 출제기준(2027.1.1~2029.12.31) 기반 · 실제 기출 아님"
   checkedAt: 2026-12-02
+
+# --- 면접 문항 자체 제작 (주인 결정 2026-12-07: 직무 공통, CC-BY-4.0) ---
+# 공개 면접 가이드는 주제 범위 판단에만 쓰고 문항 원문은 옮기지 않는다 (docs/MLE_RESEARCH.md §2.1). 카드 문장은 모두 새로 쓴다.
+- id: interview-original
+  url: https://github.com/elephantoid/study_platform
+  kind: original
+  license: CC-BY-4.0
+  reuse: verbatim
+  attribution: "study_platform 자체 제작 (CC BY 4.0) · 공개 면접 가이드의 주제 범위만 참고 · 실제 기출 아님"
+  checkedAt: 2026-12-07
