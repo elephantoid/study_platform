@@ -14,7 +14,11 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  at: '2026-12-07'
+hidden:
+  reason: 줄 수를 묻는 잡담(「Back Propagation 은 몇 줄?」). 해설 코드도 역전파가 아니라 수치 미분이다. 기울기 유도는 io-mlc-c01 이 다룬다.
+  decidedBy: human
+  date: '2026-12-07'
 ---
 
 ## 문제

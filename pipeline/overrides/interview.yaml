@@ -2008,3 +2008,128 @@ boost-dl-019:
 
       모든 파라미터에 기울기가 흐르는지(기울기가 None 이거나 0 인 층이 없는지) 확인하고, 직접 만든 층은 수치 기울기와 비교합니다. 데이터 로더가 내놓는 입력과 라벨을 몇 개 직접 보고 증강이나 라벨 매핑 실수를 잡습니다. 마지막으로 짧은 학습으로 학습률 범위를 탐색하고, 단순한 베이스라인보다 나은지 확인한 뒤에 큰 학습을 돌립니다.
     maxScore: 10
+
+# 2026-12-07: 주인 결정(docs/MLE_RESEARCH.md §6). §6.2 의 9장은 숨기고, §6.3 의 5장은 고쳐 쓴다.
+# 원문은 MIT(verbatim)라 틀린 문장은 replace 로 바로잡고(카드에 '원문 오류를 바로잡았다' 표시),
+# 새 내용은 append(보강)로 분리한다. 작성 claude-opus-5-5, 다른 계열 검수 전.
+boost-dl-036:
+  hidden: {reason: "줄 수를 묻는 잡담(「MNIST MLP 를 numpy 로 만들면 몇 줄?」). 판단 기준이 없다. numpy 구현은 io-mlc-c01~c05 가 다룬다.", decidedBy: human, date: 2026-12-07}
+
+boost-dl-037:
+  hidden: {reason: "작성 시간을 묻는 잡담(「몇 시간 걸릴까?」). 답이 개인 경험이라 모범답안이 없다.", decidedBy: human, date: 2026-12-07}
+
+boost-dl-038:
+  hidden: {reason: "줄 수를 묻는 잡담(「Back Propagation 은 몇 줄?」). 해설 코드도 역전파가 아니라 수치 미분이다. 기울기 유도는 io-mlc-c01 이 다룬다.", decidedBy: human, date: 2026-12-07}
+
+boost-dl-039:
+  hidden: {reason: "줄 수를 묻는 잡담(「CNN 으로 바꾸면 얼마나 추가?」). 판단 기준이 없다.", decidedBy: human, date: 2026-12-07}
+
+boost-dl-040:
+  hidden: {reason: "작성 시간을 묻는 잡담(「TF·PyTorch 로 몇 시간?」). 답이 개인 경험이다.", decidedBy: human, date: 2026-12-07}
+
+boost-dl-042:
+  hidden: {reason: "앞 문항(MNIST 분류기)에 기대는 문맥 의존 문항(「마지막 레이어 부분에 대해서 설명」). 단독으로는 질문이 성립하지 않는다.", decidedBy: human, date: 2026-12-07}
+
+boost-dl-043:
+  hidden: {reason: "의도가 불분명한 문항(「BCE 로 학습하되 MSE 로 보고 싶다면?」). 해설이 '검증에서 MSE 를 계산한다' 한 줄이다.", decidedBy: human, date: 2026-12-07}
+
+boost-dl-009:
+  hidden: {reason: "볼츠만 머신. 현행 MLE 면접에서 거의 다루지 않고, 해설도 '분류나 선형 회귀 분석에 사용' 처럼 부정확하다.", decidedBy: human, date: 2026-12-07}
+
+boost-ml-025:
+  hidden: {reason: "정의형 키워드 카드(「feature vector 란?」). 2026-12-02 숨김 기준(정의형)과 같은 유형이다.", decidedBy: human, date: 2026-12-07}
+
+boost-dl-046:
+  author: {model: claude-opus-5-5, at: 2026-12-07}
+  replace:
+  - old: 보통 GPU로 올리는 것은 모델과 데이터셋이므로, <strong>(모델의 크기 + 데이터의 크기 × 배치 크기)</strong>로 학습시 필요한 메모리 크기를 계산할 수 있다.
+    new: 하지만 모델 가중치와 입력 배치만 세면 크게 모자란다. 학습에는 **가중치 + 기울기 + 옵티마이저 상태 + 활성값(역전파용으로 저장하는 중간 결과)** 이 모두 GPU 에 올라가고, 큰 모델에서는 뒤의 셋이 가중치보다 훨씬 크다. 아래 보강에서 항목별로 계산한다.
+  append: |-
+    **파라미터 수 $P$ 에 비례하는 부분** (파라미터당 바이트)
+
+    | 설정 | 가중치 | 기울기 | 옵티마이저 상태 | 합 |
+    |---|---|---|---|---|
+    | fp32 + SGD(모멘텀) | 4 | 4 | 4 | 16 |
+    | fp32 + Adam | 4 | 4 | 8 ($m$, $v$) | 16 |
+    | 혼합 정밀도(bf16) + Adam | 2 | 2 | 12 (fp32 마스터 가중치·$m$·$v$) | 16 |
+
+    예: 70억 파라미터를 혼합 정밀도 Adam 으로 학습하면 이 부분만 약 $7 \times 10^9 \times 16$ B $\approx 112$ GB 다.
+
+    **활성값**: 순전파 중간 결과를 역전파를 위해 저장한다. 배치 크기 × 시퀀스 길이(또는 이미지 크기) × 은닉 크기 × 층 수에 비례하고, 어텐션 점수 행렬을 저장하면 길이의 제곱에도 비례한다. 배치나 길이를 키울 때 늘어나는 것은 이 부분이다.
+
+    **기타**: CUDA 컨텍스트와 라이브러리 작업 공간(수백 MB~수 GB), 할당기의 단편화.
+
+    **줄이는 방법**: 혼합 정밀도, 활성 체크포인팅(활성값 일부만 저장하고 역전파 때 다시 계산), 그래디언트 누적(작은 배치로 큰 배치 효과), ZeRO·FSDP 로 가중치·기울기·옵티마이저 상태를 여러 GPU 에 나눠 저장, 8비트 옵티마이저, LoRA 처럼 학습하는 파라미터 수 줄이기. 실제 값은 `torch.cuda.max_memory_allocated()` 로 한 단계를 돌려 재는 것이 가장 정확하다.
+
+boost-dl-045:
+  author: {model: claude-opus-5-5, at: 2026-12-07}
+  replace:
+  - old: Pytorch의 경우 `torch.nn.DataParallel`을 사용하여 여러 개의 GPU를 사용할 수 있다.
+    new: Pytorch의 경우 `torch.nn.DataParallel`을 사용하여 여러 개의 GPU를 사용할 수 있다. 다만 PyTorch 문서는 한 노드 안에서도 `DataParallel` 대신 `DistributedDataParallel`(DDP)을 권한다. 아래 절차는 `DataParallel` 기준이고, DDP 는 보강에 정리했다.
+  append: |-
+    **`DataParallel` 의 한계**: 한 프로세스가 여러 스레드로 GPU 를 돌린다. 매 단계 GPU 0 이 모델을 다른 GPU 에 복제하고 출력과 기울기를 모으므로 GPU 0 에 메모리와 일이 몰리고, 파이썬 GIL 때문에 GPU 가 늘수록 효율이 떨어진다. 여러 노드로도 확장할 수 없다.
+
+    **`DistributedDataParallel`(DDP)**: GPU 마다 프로세스 하나를 띄워(`torchrun --nproc_per_node=2 train.py`) 각자 모델 사본을 갖고, `DistributedSampler` 로 데이터를 나눠 받는다. 역전파 중에 층별 기울기를 all-reduce 로 평균해 통신과 계산을 겹치므로 모든 GPU 의 가중치가 같게 유지된다.
+
+    ```python
+    import os
+
+    import torch
+    import torch.distributed as dist
+    from torch.nn.parallel import DistributedDataParallel as DDP
+    from torch.utils.data.distributed import DistributedSampler
+
+    dist.init_process_group("nccl")                 # torchrun 이 rank·world size 를 환경 변수로 넘긴다
+    local_rank = int(os.environ["LOCAL_RANK"])
+    torch.cuda.set_device(local_rank)
+    model = DDP(model.to(local_rank), device_ids=[local_rank])
+    sampler = DistributedSampler(dataset)          # 에폭마다 sampler.set_epoch(epoch)
+    ```
+
+    **모델이 GPU 한 장에 안 들어갈 때**: DDP 는 GPU 마다 모델 전체를 두므로 해결하지 못한다. 가중치·기울기·옵티마이저 상태를 나눠 저장하는 FSDP(ZeRO), 층 안의 행렬을 나누는 텐서 병렬, 층을 나누는 파이프라인 병렬을 쓴다.
+
+    **유효 배치**: GPU 2개에 GPU 당 배치 32 면 유효 배치는 64 다. 학습률을 함께 조정한다.
+
+boost-dl-003:
+  author: {model: claude-opus-5-5, at: 2026-12-07}
+  append: |-
+    위 비교는 **TensorFlow 1.x** 기준이다. 지금은 두 프레임워크의 차이가 많이 줄었다.
+
+    - **TensorFlow 2.x**(2019~)는 즉시 실행(eager execution)이 기본이라 PyTorch 처럼 코드를 쓰는 즉시 실행되고 세션·placeholder 가 없다. 성능이 필요하면 `@tf.function` 으로 함수를 그래프로 추적해 컴파일한다. 고수준 API 는 Keras 다.
+    - **PyTorch 2.x** 도 반대 방향으로 와서, `torch.compile` 로 동적 코드를 그래프로 잡아 최적화한다. 배포용으로는 `torch.export` 나 ONNX 로 그래프를 내보낸다.
+    - 그래서 "정적 vs 동적" 은 이제 프레임워크의 차이라기보다 **같은 프레임워크 안의 두 실행 모드**(즉시 실행으로 개발·디버깅, 그래프 컴파일로 속도·배포)의 차이다.
+    - 실제 선택 기준은 생태계다. 연구 코드와 최신 모델 구현(Hugging Face 등)은 PyTorch 비중이 크고, TensorFlow 는 TF Serving·TFLite·TF.js 같은 배포 도구가 강점이다. 그래프 컴파일 중심의 JAX 도 대규모 학습에서 쓰인다.
+
+boost-dl-030:
+  author: {model: claude-opus-5-5, at: 2026-12-07}
+  replace:
+  - old: 추론 시에는 학습 데이터 전체에 대한 평균과 분산을 계산하여 적용을 해야 한다.
+    new: 추론 시에는 학습 중에 이동 평균(running mean·running variance)으로 쌓아 둔 평균과 분산을 고정해 적용해야 한다(원 논문은 학습 데이터 전체의 통계를 쓰는 방식으로 설명하지만, 구현은 이동 평균으로 근사한다).
+  append: |-
+    **코드(PyTorch)**: 추론 전에 반드시 `model.eval()` 을 호출한다. 이것이 `BatchNorm` 층이 배치 통계 대신 `running_mean`·`running_var` 를 쓰게 하고, 드롭아웃도 끈다. 학습을 재개할 때는 `model.train()` 으로 되돌린다.
+
+    ```python
+    model.eval()
+    with torch.no_grad():          # 기울기 계산을 끈다(메모리 절약). eval() 과는 별개다
+        pred = model(x)
+    ```
+
+    **주의할 점**
+
+    - `torch.no_grad()` 만 쓰고 `eval()` 을 빼면 BN 이 여전히 배치 통계를 써서, 같은 입력도 함께 들어온 배치에 따라 출력이 달라진다. 배치 크기 1 이면 분산이 0 에 가까워 결과가 크게 틀어진다.
+    - 이동 평균은 학습 데이터 분포의 통계다. 운영 입력 분포가 다르면 성능이 떨어지며, 이때 대상 도메인 데이터로 통계만 다시 추정하기도 한다.
+    - 미세조정 때 BN 통계를 동결할지는 boost-dl-028 의 꼬리질문에서 다룬다.
+
+boost-dl-041:
+  author: {model: claude-opus-5-5, at: 2026-12-07}
+  prompt: "이미지 분류(예: MNIST)에 CNN 대신 MLP 를 써도 잘 될까요? 두 구조의 차이를 귀납 편향(inductive bias) 관점에서 설명하세요."
+  replace:
+  - old: 반면 MLP 는 모두 Fully connected 구조이므로 이미지의 특징을 이해하는데 픽셀마다 위치를 고려할 수 없게된다.
+    new: 반면 MLP 는 모두 Fully connected 구조라서 이웃한 픽셀이 서로 관련 있다는 지역성과, 같은 패턴은 위치가 달라도 같은 특징이라는 사실을 구조에 담지 못한다. 픽셀마다 다른 가중치를 쓰므로 위치 정보 자체는 있지만, 위치가 조금만 바뀐 같은 숫자도 따로 배워야 한다.
+  - old: 따라서 MNIST 분류기에서 MLP 를 사용하면 CNN 을 사용했을 때보다 성능이 낮다.
+    new: 따라서 MNIST 분류기에서 MLP 를 사용하면 CNN 을 사용했을 때보다 대체로 성능이 낮다.
+  append: |-
+    - **MNIST 에서는 MLP 도 꽤 잘 된다**: 은닉층 몇 개짜리 MLP 도 테스트 정확도 98% 안팎이 나온다. CNN 은 99% 이상이다. 숫자가 가운데 정렬된 작은 흑백 이미지라 MLP 의 약점이 덜 드러난다.
+    - **CNN 의 귀납 편향**: 작은 필터로 이웃 픽셀만 보는 지역성, 같은 필터를 모든 위치에 쓰는 가중치 공유(파라미터가 크게 줄어든다), 그 결과 입력이 이동하면 특징 맵도 같이 이동하는 이동 등변성이다. 풀링을 더하면 작은 이동에 덜 민감해진다.
+    - **이미지가 커지면 차이가 커진다**: 224×224×3 입력을 은닉 1,000개 층에 완전 연결하면 그 층만 가중치가 약 1.5억 개다. 같은 크기의 합성곱 층은 필터 크기와 채널 수에만 비례한다.
+    - **반론**: 귀납 편향이 약한 구조도 데이터가 아주 많으면 따라잡는다. 비전 트랜스포머와 MLP-Mixer 는 패치 단위로 나눈 뒤 큰 데이터로 학습해 CNN 과 비슷하거나 나은 성능을 냈다. 데이터가 적을수록 CNN 의 귀납 편향이 유리하다.

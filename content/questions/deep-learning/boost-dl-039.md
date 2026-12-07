@@ -14,7 +14,11 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  at: '2026-12-07'
+hidden:
+  reason: 줄 수를 묻는 잡담(「CNN 으로 바꾸면 얼마나 추가?」). 판단 기준이 없다.
+  decidedBy: human
+  date: '2026-12-07'
 ---
 
 ## 문제

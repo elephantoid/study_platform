@@ -14,7 +14,11 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  at: '2026-12-07'
+hidden:
+  reason: 의도가 불분명한 문항(「BCE 로 학습하되 MSE 로 보고 싶다면?」). 해설이 '검증에서 MSE 를 계산한다' 한 줄이다.
+  decidedBy: human
+  date: '2026-12-07'
 ---
 
 ## 문제

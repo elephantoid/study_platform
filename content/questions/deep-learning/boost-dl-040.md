@@ -14,7 +14,11 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  at: '2026-12-07'
+hidden:
+  reason: 작성 시간을 묻는 잡담(「TF·PyTorch 로 몇 시간?」). 답이 개인 경험이다.
+  decidedBy: human
+  date: '2026-12-07'
 ---
 
 ## 문제
