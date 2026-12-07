@@ -378,17 +378,46 @@ def _write_sheet(rows: list[dict], d: Path) -> None:
 
 
 def audit_metrics(audit_dir: Path, filled: Path) -> dict:
-    """Owner's O/X vs the model labels: error rate of agreed labels (Wilson CI) and disputed resolution."""
+    """Owner's O/X vs the model labels: error rate of agreed labels (Wilson CI) and disputed resolution.
+
+    The filled sheet may be partial (e.g. only the disputed cards, same card IDs as sheet.md): cards without
+    a label are skipped and counted. When the model labels exist (auto/combined.json), the metrics are
+    recomputed with the owner's labels replacing the model labels on the audited cards ("ownerCorrected").
+    """
     key = json.loads((audit_dir / "key.json").read_text())["items"]
     owner = {k: ("X" if v == "P" else v) for k, v in sample.read_labels(filled).items()}
+    unknown = sorted(set(owner) - set(key))
+    if unknown:
+        raise ValueError(f"cards not in audit/key.json: {unknown[:5]}")
     agreed = [(owner[a], it["model"]) for a, it in key.items() if a in owner and it["outcome"] == "agreed"]
     disputed = [(owner[a], it) for a, it in key.items() if a in owner and it["outcome"] == "disputed"]
     wrong = sum(o != m for o, m in agreed)
     lo, hi = sample.wilson(wrong, len(agreed))
-    return {
+    out = {
+        "audited": len(owner), "ofCards": len(key),
+        "notAudited": {o: sum(1 for a, it in key.items() if a not in owner and it["outcome"] == o) for o in ("agreed", "disputed")},
         "agreedAudited": len(agreed), "agreedWrong": wrong,
-        "agreedErrorRate": round(wrong / len(agreed), 4) if agreed else None, "ci95": [round(lo, 4), round(hi, 4)],
+        "agreedErrorRate": round(wrong / len(agreed), 4) if agreed else None,
+        "ci95": [round(lo, 4), round(hi, 4)] if agreed else None,
         "disputedAudited": len(disputed),
         "disputedOwnerSidedWithFirst": sum(o == it["first"] for o, it in disputed),
         "disputedOwnerSidedWithVerifier": sum(o == it["second"] for o, it in disputed),
+        "disputedOwnerAgreedWithFinal": sum(o == it["model"] for o, it in disputed if it.get("model")),
     }
+    sheet_dir = audit_dir.parent
+    skey_items = json.loads((sheet_dir / "key.json").read_text())["items"] if (sheet_dir / "key.json").exists() else {}
+    if skey_items:  # the pipeline's own decision on the same sentence: kept = O, dropped = X
+        pipe = [(o, "O" if skey_items[it["sid"]]["status"] == "kept" else "X") for o, it in disputed if it["sid"] in skey_items]
+        out["disputedOwnerAgreedWithPipeline"] = sum(o == p for o, p in pipe)
+        out["disputedOwnerLabels"] = dict(Counter(o for o, _ in disputed))
+    comb, skey = sheet_dir / "auto" / "combined.json", sheet_dir / "key.json"
+    if comb.exists() and skey.exists():
+        labels = dict(json.loads(comb.read_text())["final"])
+        changed = 0
+        for a, lab in owner.items():
+            sid = key[a]["sid"]
+            changed += labels.get(sid) != lab
+            labels[sid] = lab
+        out["ownerCorrected"] = {"basis": "model labels with the owner's audited cards replacing them",
+                                 "labelsChanged": changed, "metrics": sample.metrics(json.loads(skey.read_text()), labels)}
+    return out

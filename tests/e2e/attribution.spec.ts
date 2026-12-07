@@ -15,11 +15,16 @@ for (const path of PAGES) {
     await page.goto(path);
     const badges = page.getByTestId("attribution-badge");
     await expect(badges.first()).toBeVisible();
-    for (const b of await badges.all()) {
-      await expect(b).toHaveAttribute("data-license", /.+/);
-      const href = (await b.getAttribute("href")) ?? (await b.locator("a").first().getAttribute("href"));
-      expect(href).toMatch(/^https:\/\//);
-    }
+    // 배지가 수백 개라 한 번에 검사한다(배지마다 왕복하면 카드 500장 이상에서 시간 초과).
+    const bad = await badges.evaluateAll((els) =>
+      els
+        .filter((b) => {
+          const href = b.getAttribute("href") ?? b.querySelector("a")?.getAttribute("href") ?? "";
+          return !b.getAttribute("data-license") || !/^https:\/\//.test(href);
+        })
+        .map((b) => b.outerHTML.slice(0, 160))
+    );
+    expect(bad).toEqual([]);
   });
 }
 

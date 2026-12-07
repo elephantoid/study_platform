@@ -12,7 +12,7 @@
 |---|---|
 | 기본 주소 | `http://127.0.0.1:8080` (컨테이너는 `0.0.0.0:8080`) |
 | 형식 | `application/json; charset=utf-8`. 모든 응답에 `X-Content-Type-Options: nosniff` |
-| 인증 | 없음. 단, `STUDY_API_TOKEN` 을 설정하면 **쓰기 요청**(`POST`)에 `Authorization: Bearer <token>` 이 필요하다 (§4.5) |
+| 인증 | 없음. 단, `STUDY_API_TOKEN` 을 설정하면 모든 `POST`(`/api/review/{id}`, `/api/attempts`)에 `Authorization: Bearer <token>` 이 필요하다 (§4.5) |
 | 정렬 | 카드는 `id` 오름차순. 응답이 실행마다 같다 |
 
 ### 1.1 오류 형식 (CONTRACT §4)
@@ -41,10 +41,11 @@
 콘텐츠가 하나라도 잘못되면 서버는 뜨지 않고 모든 오류를 로그에 남긴 뒤 종료 코드 1로 끝난다. 검사 항목은 `pipeline/study_pipeline/check.py` 와 같다.
 
 - `content/schema.json` (Draft 2020-12) 로 `sources.yaml`·`topics.yaml`·노트·문항 frontmatter 검증. `format` 은 Python 쪽과 같게 검사하지 않는다 (두 검사기가 같은 결과를 내야 한다)
-- 파일 이름 = `id`, id 중복 금지, `topicId`·`sourceId`·`reviewTarget.noteId`·`reviewTarget.segmentId` 참조 무결성 (구간은 `pipeline/manifests/videos.json`)
+- 파일 이름 = `id`, id 중복 금지, `topicId`·`sourceId`·`reviewTarget.noteId`·`reviewTarget.segmentId`·`reviewTarget.cardId`(다른 concept 카드) 참조 무결성, `concept`·`mcq` 의 `## 해설` 필수 (구간은 `pipeline/manifests/videos.json`)
 - 본문은 `## 문제` 로 시작하고 `concept` 은 `## 해설` 필수, `link_only` 본문 600자 이하, `summary_link` 는 `segmentId` 필수
 - 스키마가 표현하지 못하는 계약: `followUps[].id = <cardId>-f<order>`, order 1·2·3 한 번씩 (CONTRACT §3, §4), `answerIndex < choices.length`
 - `content/` 안의 심볼릭 링크는 오류. 파일당 1 MiB 상한
+- `hidden` 이 있는 문항(CONTRACT §3)은 위 검사를 똑같이 거친 뒤 메모리에 올리지 않는다. 그래서 `GET /api/cards` 목록·`total`, `GET /api/cards/{id}`(`404 CARD_NOT_FOUND`), 복습 큐·통계, 토픽 `cardCounts` 어디에도 나오지 않는다. 숨기기 전에 쌓인 복습 기록은 지우지 않고 무시한다(콘텐츠에서 빠진 카드와 같다)
 - 자막 12단어 복사 검사는 하지 않는다. 원본 자막이 레포에 없어서다. `ingest check` 가 맡는다
 
 ## 2. 엔드포인트
@@ -78,7 +79,8 @@
 | `topic` | topic id | 카테고리. 상위 토픽을 주면 하위 토픽 카드까지 포함 (`cs-core` → `algorithm`, `network`, …) |
 | `source` | source id | `content/sources.yaml` 의 출처 (`boost-ai-tech-interview`, `cs329z-2026au`, …) |
 | `difficulty` | `basic` \| `intermediate` \| `advanced` | 난이도 |
-| `role` | `mle` \| `rs` \| `agent` \| `ds` | 직무 태그 |
+| `role` | `mle` \| `rs` \| `agent` \| `ds` \| `eip` | 직무 태그 (`eip` = 정보처리기사 필기 트랙) |
+| `standard` | `<examStandard>[,<examStandard>…]` (예: `eip-w-2027`) | 출제기준(쉼표로 여러 개). 그중 하나라도 태그(`examStandards`)로 가진 카드만 남긴다. 면접 카드는 빠진다. 알려진 값은 `pipeline/manifests/exams/` 의 manifest 다 (CONTRACT §3.2) |
 | `status` | `draft` \| `reviewed` \| `published` | 검수 상태. 지금 콘텐츠는 전부 `draft` |
 | `limit` | 1–200, 기본 50 | 페이지 크기. 범위 밖이면 400 |
 | `offset` | 0 이상, 기본 0 | 건너뛸 개수 |
@@ -104,7 +106,7 @@
 | `explanationMd` | `concept` | 본문의 `## 해설` 이후 전부 (원문의 `##` 소제목 포함) |
 | `choices` | `mcq` | 보기. `answerIndex` 는 내보내지 않는다 (CONTRACT §4 와 같다. 채점 API 가 판정) |
 | `modelAnswerKo` | `open` | `rubric.modelAnswerKo`. GRADER R2: draft 문항은 AI 채점 대신 모범답안을 보여준다. UI 는 풀이 전에는 숨긴다 |
-| `reviewTarget` | 항상 | `{ noteId?, segment?: { id, lectureId, videoId, startSec } }`. 오답 시 이동할 곳. 구간은 manifest 에서 풀어 준다 |
+| `reviewTarget` | 항상 | `{ noteId?, segment?: { id, lectureId, videoId, startSec }, cardId? }`. 오답 시 이동할 곳. 구간은 manifest 에서 풀어 준다. `cardId` = 개념 카드 (eip, CONTRACT §3.2) |
 | `attribution` | 항상 | `{ sourceId, license, reuse, attribution, url }`. **출처·라이선스·원본 링크.** `url` 은 개념 노트 원문(`canonicalUrl`) → 강의 구간(`https://www.youtube.com/watch?v=<videoId>&t=<startSec>s`) → 출처 URL 순으로 정한다 |
 | `followUps` | 꼬리질문이 있는 카드 | **꼬리질문** `FollowUpItem` 정확히 3개, `order` 1→3 순. 각 `id` = `<cardId>-f<order>` |
 
@@ -188,6 +190,8 @@ PLAN M3 완료 기준: 카드 10개를 평가하면 `ReviewCard.due` 가 FSRS �
 | `newLimit` | 0–1000 | 이 요청의 새 카드 하루 한도. 없으면 `STUDY_NEW_CARDS_PER_DAY` |
 | `type` | `concept` \| `quiz` \| `open` \| `mcq` | 카드 종류 |
 | `topic` | topic id | 하위 토픽 포함 |
+| `role` | `mle` \| `rs` \| `agent` \| `ds` \| `eip` | 직무·시험 트랙 태그 (`eip` 만 주면 정보처리기사 카드만) |
+| `standard` | `<examStandard>[,…]` | `GET /api/cards` 와 같다 |
 
 ```json
 {
@@ -237,7 +241,7 @@ PLAN M3 완료 기준: 카드 10개를 평가하면 `ReviewCard.due` 가 FSRS �
   "tracked": 40, "totalReviews": 133 }
 ```
 
-`reviewedToday` 는 오늘 평가 횟수(같은 카드 여러 번 포함), `tracked` 는 한 번이라도 평가한 카드 수(현재 `content/` 에 있는 것만).
+`reviewedToday` 는 오늘 평가 횟수(같은 카드 여러 번 포함), `tracked` 는 한 번이라도 평가한 카드 수(현재 `content/` 에 있는 것만). stats 는 `role`·`standard` 필터를 받지 않는다. 수치는 언제나 전체 카드 기준이라, 필터를 건 `/api/review/queue` 와 나란히 보여 줄 때 범위가 다를 수 있다.
 
 ### 4.4 web 연결
 
@@ -255,7 +259,30 @@ web 은 `STUDY_API_URL` 이 있을 때만 이 API 로 복습한다. 브라우저
 
 ## 5. 채점 (GRADER.md)
 
-`server/src/grader.rs` 에 **결정적 부분만** 순수 함수로 구현했다. HTTP 로는 아직 열지 않는다.
+### `POST /api/attempts` (mcq, 결정적)
+
+본문은 `{ "questionId": "<id>", "answer": <보기 인덱스 0..n-1> }` 이고 다른 필드는 거부한다. 1 KiB 제한이 있고 `application/json` 이어야 한다. 아무것도 저장하지 않는다. `STUDY_API_TOKEN` 이 설정돼 있으면 다른 POST 와 같이 토큰이 필요하다(§4.5). FSRS 평가는 따로 `POST /api/review/{id}` 로 한다.
+
+mcq 의 `answerIndex` 와 `## 해설` 은 **이 응답에서만** 나온다. `GET /api/cards`·`GET /api/cards/{id}`·복습 큐·복습 상태 응답에는 없다(CONTRACT §3.2, `server/tests/attempts.rs` 가 응답 원문으로 검사한다).
+
+```json
+{ "questionId": "eip-db-q001", "score": 0, "maxScore": 1, "verdict": "fail",
+  "criteria": [], "deductions": [], "feedbackKo": "오답입니다. 정답은 3번입니다.",
+  "correct": false, "chosenIndex": 0, "correctIndex": 2, "explanationMd": "…", "suggestedRating": 1 }
+```
+
+| 오류 | 상태 | 경우 |
+|---|---|---|
+| `INVALID_BODY` | 400 | `answer` 가 정수 보기 인덱스가 아니거나 범위 밖, 필드 누락이나 추가, `concept` 카드(채점하지 않음) |
+| `INVALID_ID` / `CARD_NOT_FOUND` | 400 / 404 | `questionId` 형식이 틀렸거나 그런 카드가 없음 |
+| `GRADER_UNAVAILABLE` | 503 | `open` 카드. 모델 채점은 아직 연결하지 않았다 |
+| `UNSUPPORTED_MEDIA_TYPE` / `PAYLOAD_TOO_LARGE` | 415 / 413 | §4 와 같다 |
+
+`suggestedRating` 은 오답이면 1(Again), 정답이면 3(Good)이다. UI 는 오답일 때 Again 을 고정한다. 오답인데 Good 을 받으면 FSRS 안정도가 거짓이 되기 때문이다.
+
+### 서술형 채점 (open)
+
+`server/src/grader.rs` 에 **결정적 부분만** 순수 함수로 구현했다. HTTP 로는 아직 열지 않는다(`GRADER_UNAVAILABLE`).
 
 | 구현함 (GRADER.md) | 함수 |
 |---|---|
@@ -269,9 +296,8 @@ web 은 `STUDY_API_URL` 이 있을 때만 이 API 로 복습한다. 브라우저
 
 TODO (GRADER.md §6 순서상 아직 아님):
 - 모델 호출 (Haiku → Sonnet 캐스케이드, 구조화 출력), 결과 캐시 `(questionId, rubricHash, answerHash)` (D6)
-- `POST /api/attempts` `{ questionId, answer }` → `GradeResult`. 답안 1~3000자·`open` 여부 검증, 실패 시 `GRADER_UNAVAILABLE`
+- `open` 의 `POST /api/attempts` → `GradeResult`. 답안 1~3000자 검증
 - 꼬리질문 채점: GRADER.md 는 "같은 엔진에 `rubricKeywords`·`maxScore`" 라고만 한다. 항목 구조가 달라 결정 규칙이 아직 정의되지 않았다
-- `mcq` 채점 (`answerIndex` 비교). 지금 `mcq` 카드가 0개다
 
 ## 6. 범위 밖 (CONTRACT §4 에 있지만 아직 구현하지 않음)
 
@@ -279,6 +305,6 @@ TODO (GRADER.md §6 순서상 아직 아님):
 |---|---|
 | `GET /api/roles/:roleId/dashboard` | 강의 데이터가 서버에 없다. `dueCount` 는 이제 `GET /api/review/stats` 로 얻을 수 있다 |
 | `GET /api/lectures/:id` | `content/lectures/` 가 아직 없다 (AG 담당) |
-| `POST /api/attempts` | §5 |
+| `POST /api/attempts` (open) | §5. mcq 는 구현됨 |
 
 CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards/:id` 다. 응답은 `QuestionView` 의 상위 집합이라 UI 는 경로만 바꾸면 된다. 경로를 하나로 맞추는 일은 공용 파일인 CONTRACT 변경 PR 로 한다.

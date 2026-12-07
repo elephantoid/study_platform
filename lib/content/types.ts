@@ -4,8 +4,35 @@
  * 파일 로더(lib/content/load.ts)와 Rust API 클라이언트(lib/content/api.ts)가 같은 모양을 만들고, lib/content/source.ts 가 STUDY_API_URL 로 둘 중 하나를 고른다.
  */
 
-export type RoleId = "mle" | "rs" | "agent" | "ds";
-export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds"];
+/** 면접 직무 4개 + 시험 트랙 eip(정보처리기사 필기)·cim(투자자산운용사)·cca(신용분석사). 주인 결정 2026-12-02. */
+export type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca";
+export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds", "eip", "cim", "cca"];
+/** 모의고사 구조(manifest examSpec)가 있는 시험 트랙. cim·cca 는 trackSpec 만 있어(과목별 문항 수가 달라 모의고사 미지원) 일반 대시보드를 쓴다 (CONTRACT §3.2·§3.4). */
+export const EXAM_TRACKS: RoleId[] = ["eip"];
+
+/** pipeline/manifests/exams/<standard>.json 의 examSpec (schema `$defs/examSpec`). */
+export type ExamSpec = {
+  track: RoleId;
+  rootTopic: string;
+  name: string;
+  subjects: number;
+  questionsPerSubject: number;
+  minutes: number;
+  subjectPassRatio: number;
+  averagePassRatio: number;
+  choiceCount: number;
+};
+
+/** 화면 표시 이름. 서버 로더(load.ts)와 대시보드 컴포넌트가 함께 쓴다. */
+export const ROLE_NAMES: Record<RoleId, string> = {
+  agent: "Agent Engineer",
+  mle: "ML Engineer",
+  rs: "Research Scientist",
+  ds: "Data Scientist",
+  eip: "정보처리기사 필기",
+  cim: "투자자산운용사",
+  cca: "신용분석사",
+};
 
 export type ContentStatus = "draft" | "reviewed" | "published";
 export type Reuse = "verbatim" | "summary_link" | "link_only";
@@ -48,10 +75,10 @@ export type CardView = {
   roles: RoleId[];
   status: ContentStatus;
   promptMd: string;
-  explanationMd?: string; // concept
+  explanationMd?: string; // concept (mcq 해설은 답 제출 뒤 채점 응답으로만 온다)
   choices?: string[]; // mcq. answerIndex 는 서버에만 있다
   modelAnswerKo?: string; // open. UI 는 풀이 전에는 숨긴다
-  reviewTarget: { noteId?: string; segment?: SegmentRef };
+  reviewTarget: { noteId?: string; segment?: SegmentRef; cardId?: string }; // cardId: 오답 시 볼 개념 카드 (eip)
   attribution: Attribution;
   followUps?: [FollowUpItem, FollowUpItem, FollowUpItem];
 };

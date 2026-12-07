@@ -13,7 +13,7 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-11-25'
+  at: '2026-12-02'
 followUps:
 - id: boost-algo-021-f1
   order: 1
@@ -62,7 +62,7 @@ followUps:
 
 ## 문제
 
-Kruskal
+Kruskal 알고리즘은 최소 신장 트리를 어떻게 만드나요? 사이클을 어떻게 피하는지, 시간 복잡도와 그리디인데도 최적인 이유를 설명하세요.
 
 ## 해설
 
@@ -124,3 +124,7 @@ def kruskal(n, edges):              # edges: (가중치, u, v), 정점 0..n-1
             break
     return mst, total               # len(mst) < n - 1 이면 연결 그래프가 아니다
 ```
+
+---
+
+_문제 문장은 검수에서 면접 질문으로 고쳐 썼다. 원문 제목: 「Kruskal」_

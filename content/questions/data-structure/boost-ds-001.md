@@ -14,6 +14,10 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1
   at: '2026-11-15'
+hidden:
+  reason: 정의형 키워드 카드(「linked list」). 질문형 카드 jbee-ds-001(Array vs Linked List)·gyoogle-ds-001 과 내용이 겹친다.
+  decidedBy: human
+  date: '2026-12-02'
 ---
 
 ## 문제
