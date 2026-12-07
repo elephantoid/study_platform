@@ -50,6 +50,7 @@ COPY --from=build /app/public ./public
 # STUDY_API_URL 이 없을 때(파일 모드) 카드 페이지가 요청 때 읽는다. 읽기 전용 root 소유.
 COPY --from=build /app/content ./content
 COPY --from=build /app/pipeline/manifests/videos.json ./pipeline/manifests/videos.json
+COPY --from=build /app/pipeline/manifests/exams ./pipeline/manifests/exams
 RUN mkdir -p .next/cache && chown 1000:1000 .next/cache
 USER 1000:1000
 EXPOSE 3000

@@ -7,6 +7,32 @@
 /** 면접 직무 4개 + 시험 트랙 eip(정보처리기사 필기)·cim(투자자산운용사)·cca(신용분석사). 주인 결정 2026-12-02. */
 export type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca";
 export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds", "eip", "cim", "cca"];
+/** 모의고사 구조(manifest examSpec)가 있는 시험 트랙. cim·cca 는 trackSpec 만 있어(과목별 문항 수가 달라 모의고사 미지원) 일반 대시보드를 쓴다 (CONTRACT §3.2·§3.3). */
+export const EXAM_TRACKS: RoleId[] = ["eip"];
+
+/** pipeline/manifests/exams/<standard>.json 의 examSpec (schema `$defs/examSpec`). */
+export type ExamSpec = {
+  track: RoleId;
+  rootTopic: string;
+  name: string;
+  subjects: number;
+  questionsPerSubject: number;
+  minutes: number;
+  subjectPassRatio: number;
+  averagePassRatio: number;
+  choiceCount: number;
+};
+
+/** 화면 표시 이름. 서버 로더(load.ts)와 대시보드 컴포넌트가 함께 쓴다. */
+export const ROLE_NAMES: Record<RoleId, string> = {
+  agent: "Agent Engineer",
+  mle: "ML Engineer",
+  rs: "Research Scientist",
+  ds: "Data Scientist",
+  eip: "정보처리기사 필기",
+  cim: "투자자산운용사",
+  cca: "신용분석사",
+};
 
 export type ContentStatus = "draft" | "reviewed" | "published";
 export type Reuse = "verbatim" | "summary_link" | "link_only";

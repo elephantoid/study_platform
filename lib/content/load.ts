@@ -21,7 +21,8 @@ import type {
   SlideStudyUnit,
   Topic,
 } from "./types";
-import { isQuizType } from "./types";
+import { isQuizType, ROLE_NAMES } from "./types";
+import type { McqKey } from "./grade";
 
 /**
  * content/ 를 서버에서만 읽어 API.md 모양으로 만든다. 클라이언트 번들에는 들어가지 않는다 ("server-only").
@@ -33,15 +34,6 @@ const ROOT = process.cwd();
 const CONTENT = path.join(ROOT, "content");
 const MANIFEST = path.join(ROOT, "pipeline", "manifests", "videos.json");
 
-const ROLE_NAMES: Record<RoleId, string> = {
-  agent: "Agent Engineer",
-  mle: "ML Engineer",
-  rs: "Research Scientist",
-  ds: "Data Scientist",
-  eip: "정보처리기사 필기",
-  cim: "투자자산운용사",
-  cca: "신용분석사",
-};
 
 type Front = Record<string, unknown>;
 type Source = { id: string; url: string; license: string; reuse: Attribution["reuse"]; attribution: string };
@@ -52,6 +44,8 @@ type Store = {
   topics: Topic[];
   notes: Map<string, { canonicalUrl: string }>;
   cards: Map<string, CardView>;
+  /** mcq 정답·해설. 카드 응답(CardView)에는 싣지 않고 채점(gradeMcq)에서만 쓴다 (CONTRACT §3.2). */
+  mcqKeys: Map<string, McqKey>;
   lectures: Map<string, RawLecture>;
 };
 
@@ -135,6 +129,8 @@ function store(): Store {
   }
 
   const cards = new Map<string, CardView>();
+  const mcqKeys = new Map<string, McqKey>(); // 숨긴 카드는 채점 대상도 아니다
+  const seenIds = new Set<string>(); // 숨김 카드 포함 전체 검증 집합
   for (const f of walk(path.join(CONTENT, "questions"))) {
     const { front, body } = splitFront(fs.readFileSync(f, "utf8"));
     const source = sources.get(str(front.sourceId));
@@ -177,7 +173,15 @@ function store(): Store {
       },
       ...(followUps?.length === 3 ? { followUps: followUps as CardView["followUps"] } : {}),
     };
+    // CONTRACT §3 hidden: 서버와 같이 검사(출처·중복 id)를 모두 거친 뒤 노출 단계에서만 뺀다.
+    // 그래서 목록·단건·토픽 수·강의 문항 어디에도 나오지 않는다. 형식 검사는 ingest check 가 한다.
+    if (seenIds.has(card.id)) throw new Error(`${f}: duplicate id ${card.id}`);
+    seenIds.add(card.id);
+    if (front.hidden) continue;
     cards.set(card.id, card);
+    if (type === "mcq" && explanationMd !== undefined && typeof front.answerIndex === "number" && Array.isArray(front.choices)) {
+      mcqKeys.set(card.id, { answerIndex: front.answerIndex, choiceCount: front.choices.length, explanationMd });
+    }
   }
 
   const topics: Topic[] = rawTopics.map((t) => ({ ...t, cardCounts: { concept: 0, quiz: 0 } }));
@@ -191,7 +195,7 @@ function store(): Store {
     }
   }
 
-  cache = { sources, topics, notes, cards, lectures };
+  cache = { sources, topics, notes, cards, mcqKeys, lectures };
   return cache;
 }
 
@@ -199,6 +203,11 @@ function store(): Store {
 
 export function getCard(id: string): CardView | null {
   return store().cards.get(id) ?? null;
+}
+
+/** 파일 모드의 mcq 정답 키. 서버 액션(app/questions/actions.ts)만 부른다. */
+export function mcqKey(id: string): McqKey | null {
+  return store().mcqKeys.get(id) ?? null;
 }
 
 export function listCards(): CardSummary[] {
@@ -317,14 +326,21 @@ export function listLectures(): LectureSummary[] {
 /** 사용자 상태(dueCount·숙련도)는 백엔드가 없어 0 이다. 나머지는 content/ 에서 계산한다. */
 export function getDashboard(role: RoleId): Dashboard {
   const { topics, cards, sources } = store();
+  // 말단 토픽만 보인다(면접 트리는 2단계, 시험 트리는 시험 → 과목 → 주요항목 3단계). 카드 수는 이미 하위 합계다.
+  const parents = new Set(topics.map((t) => t.parentId).filter(Boolean));
+  const parentOf = new Map(topics.map((t) => [t.id, t.parentId]));
+  const under = (id: string, root: string) => {
+    for (let t: string | undefined = id; t; t = parentOf.get(t)) if (t === root) return true;
+    return false;
+  };
   const leaf = topics
-    .filter((t) => t.parentId && t.roles[role] && t.cardCounts.concept + t.cardCounts.quiz > 0)
+    .filter((t) => t.parentId && !parents.has(t.id) && t.roles[role] && t.cardCounts.concept + t.cardCounts.quiz > 0)
     .sort((a, b) => (b.roles[role] ?? 0) - (a.roles[role] ?? 0) || a.name.localeCompare(b.name));
   return {
     role: { id: role, name: ROLE_NAMES[role] },
     dueCount: 0,
     topics: leaf.map((t) => {
-      const srcIds = [...new Set([...cards.values()].filter((c) => c.topicId === t.id).map((c) => c.sourceId))].sort();
+      const srcIds = [...new Set([...cards.values()].filter((c) => under(c.topicId, t.id)).map((c) => c.sourceId))].sort();
       return {
         id: t.id,
         name: t.name,

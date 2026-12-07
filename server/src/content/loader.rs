@@ -19,8 +19,8 @@ use serde_json::Value;
 
 use super::Store;
 use super::model::{
-    Attribution, Card, CardType, NoteFront, QuestionFront, Reuse, ReviewTarget, SegmentRef, Source,
-    Topic, TopicFront, TypeCounts,
+    Attribution, Card, CardType, ExamSpec, NoteFront, QuestionFront, Reuse, ReviewTarget,
+    SegmentRef, Source, Topic, TopicFront, TrackSpec, TypeCounts,
 };
 use super::schema::{Schemas, violations};
 
@@ -76,6 +76,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
     let topics = load_topics(&content_dir.join("topics.yaml"), &schemas, &mut errs)?;
     let topic_paths = topic_paths(&topics, &mut errs);
     let segments = load_manifest(manifest, &mut errs)?;
+    let exams = load_exams(manifest, &schemas, &topics, &mut errs)?;
 
     let known = Known {
         sources: &sources,
@@ -102,7 +103,12 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
         notes.insert(front.id.clone(), front);
     }
 
-    let mut cards: Vec<Card> = Vec::new();
+    // Two sets (CONTRACT §3 `hidden`): `validated` holds every card that passed every check,
+    // hidden or not; `exposed` is what the store serves. Checks run on `validated` first so a
+    // hidden card can never skip one. Cross-card checks added later (e.g. a card that points at
+    // another card) must resolve against `validated` and reject an exposed card that points at
+    // a hidden one; only the final split below may look at `hidden`.
+    let mut validated: Vec<(Card, bool)> = Vec::new();
     let mut seen = HashSet::new();
     for doc in docs(content_dir, "questions", &mut errs)? {
         let Some(q) = doc.typed::<QuestionFront>(&schemas.question, &mut errs) else {
@@ -112,6 +118,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             errs.push(format!("{}: duplicate id {}", doc.rel, q.id));
             continue;
         }
+        let hidden = q.hidden.is_some();
         let before = errs.len();
         check_common(
             &doc,
@@ -122,6 +129,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             &known,
             &mut errs,
         );
+        check_exam(&doc.rel, &q, &topic_paths, &exams, &mut errs);
         let card = build_card(
             &doc,
             q,
@@ -132,19 +140,26 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
             &mut errs,
         );
         if errs.len() == before {
-            cards.extend(card);
+            validated.extend(card.map(|c| (c, hidden)));
         }
     }
-    check_card_targets(&cards, &mut errs);
+    check_card_targets(&validated, &mut errs);
 
     if !errs.is_empty() {
         return Err(LoadError::Invalid(errs));
     }
+    // Hidden cards never reach the store, so every route (list, single card 404, review queue
+    // and stats, topic counts) leaves them out at once.
+    let cards: Vec<Card> = validated
+        .into_iter()
+        .filter_map(|(c, hidden)| (!hidden).then_some(c))
+        .collect();
     let topic_views = topic_views(&topics, &cards);
     Ok(Store::new(
         cards,
         topic_views,
         sources.into_keys().collect(),
+        exams.into_iter().map(|(s, e)| (s, e.spec)).collect(),
     ))
 }
 
@@ -264,6 +279,194 @@ struct ManifestVideo {
 struct ManifestSegment {
     id: String,
     start_sec: u64,
+}
+
+/// An exam standard: its spec and the 세세항목 refs (`s.i.d.x` → 주요항목 topic id).
+pub(crate) struct Exam {
+    pub track: TrackSpec,
+    pub spec: Option<ExamSpec>,
+    pub refs: HashMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct ExamManifest {
+    standard: String,
+    #[serde(rename = "examSpec", default)]
+    exam_spec: Option<Value>,
+    #[serde(rename = "trackSpec", default)]
+    track_spec: Option<Value>,
+    subjects: Vec<ExamSubject>,
+}
+
+#[derive(Deserialize)]
+struct ExamSubject {
+    no: u32,
+    items: Vec<ExamItem>,
+}
+
+#[derive(Deserialize)]
+struct ExamItem {
+    no: u32,
+    #[serde(rename = "topicId")]
+    topic_id: String,
+    details: Vec<ExamDetail>,
+}
+
+#[derive(Deserialize)]
+struct ExamDetail {
+    no: u32,
+    subs: Vec<ExamSub>,
+}
+
+#[derive(Deserialize)]
+struct ExamSub {
+    no: u32,
+}
+
+/// `exams/*.json` next to the lecture manifest (`pipeline/manifests/exams/`). Same rules as
+/// `ingest check`: the examSpec must match the schema and its root topic must exist. A
+/// missing directory means no exam tracks; any exam card then fails (fail closed).
+fn load_exams(
+    manifest: &Path,
+    schemas: &Schemas,
+    topics: &[TopicFront],
+    errs: &mut Vec<String>,
+) -> Result<HashMap<String, Exam>, LoadError> {
+    let mut out = HashMap::new();
+    let Some(dir) = manifest.parent().map(|p| p.join("exams")) else {
+        return Ok(out);
+    };
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Ok(out);
+    };
+    let mut paths: Vec<_> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    paths.sort();
+    for path in paths {
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let m: ExamManifest = match serde_json::from_str(&read(&path)?) {
+            Ok(m) => m,
+            Err(e) => {
+                errs.push(format!("exams/{name}: {e}"));
+                continue;
+            }
+        };
+        let (track, spec) = match (m.exam_spec, m.track_spec) {
+            (Some(v), None) => {
+                let Some(spec) = typed::<ExamSpec>(
+                    v,
+                    &schemas.exam_spec,
+                    &format!("exams/{name} examSpec"),
+                    errs,
+                ) else {
+                    continue;
+                };
+                let track = TrackSpec {
+                    track: spec.track,
+                    root_topic: spec.root_topic.clone(),
+                    name: spec.name.clone(),
+                    choice_count: spec.choice_count,
+                };
+                (track, Some(spec))
+            }
+            (None, Some(v)) => {
+                let Some(track) = typed::<TrackSpec>(
+                    v,
+                    &schemas.track_spec,
+                    &format!("exams/{name} trackSpec"),
+                    errs,
+                ) else {
+                    continue;
+                };
+                (track, None)
+            }
+            _ => {
+                errs.push(format!(
+                    "exams/{name}: declare exactly one of examSpec and trackSpec"
+                ));
+                continue;
+            }
+        };
+        if !topics.iter().any(|t| t.id == track.root_topic) {
+            errs.push(format!(
+                "exams/{name}: rootTopic {} is not a topic",
+                track.root_topic
+            ));
+        }
+        let mut refs = HashMap::new();
+        for s in &m.subjects {
+            for i in &s.items {
+                for d in &i.details {
+                    for x in &d.subs {
+                        refs.insert(
+                            format!("{}.{}.{}.{}", s.no, i.no, d.no, x.no),
+                            i.topic_id.clone(),
+                        );
+                    }
+                }
+            }
+        }
+        out.insert(m.standard, Exam { track, spec, refs });
+    }
+    Ok(out)
+}
+
+/// Exam-track rules the schema cannot express (CONTRACT §3.2, same as `ingest check`).
+fn check_exam(
+    rel: &str,
+    q: &QuestionFront,
+    topic_paths: &HashMap<String, Vec<String>>,
+    exams: &HashMap<String, Exam>,
+    errs: &mut Vec<String>,
+) {
+    let path = topic_paths.get(&q.topic_id);
+    let mut seen = HashSet::new();
+    for e in exams.values() {
+        let track = e.track.track;
+        if !seen.insert(track) {
+            continue;
+        }
+        let in_tree = path.is_some_and(|p| p.contains(&e.track.root_topic));
+        if q.roles.contains(&track) != in_tree {
+            errs.push(format!(
+                "{rel}: role {} and a topic under {} go together",
+                serde_json::to_value(track)
+                    .unwrap_or_default()
+                    .as_str()
+                    .unwrap_or("?"),
+                e.track.root_topic
+            ));
+        }
+    }
+    for std in &q.exam_standards {
+        let Some(e) = exams.get(std) else {
+            errs.push(format!("{rel}: no exam manifest for {std}"));
+            continue;
+        };
+        if !q.roles.contains(&e.track.track) {
+            errs.push(format!(
+                "{rel}: examStandard {std} belongs to another track"
+            ));
+        }
+        if q.card_type == CardType::Mcq
+            && q.choices.as_ref().map_or(0, Vec::len) != e.track.choice_count
+        {
+            errs.push(format!(
+                "{rel}: {std} mcq needs exactly {} choices",
+                e.track.choice_count
+            ));
+        }
+        for r in &q.syllabus_refs {
+            if !e.refs.contains_key(r) {
+                errs.push(format!("{rel}: syllabusRef {r} not in {std}"));
+            }
+        }
+    }
 }
 
 /// Segment id → lecture/video/start. The manifest is the source of truth for ids
@@ -428,26 +631,31 @@ struct Known<'a> {
 }
 
 /// `reviewTarget.cardId` must name another concept card (same rule as `ingest check`).
-fn check_card_targets(cards: &[Card], errs: &mut Vec<String>) {
-    let concept: HashMap<&str, bool> = cards
+/// Resolved against every validated card so a target that is only hidden is reported as
+/// hidden, not missing; an exposed card may not point at a hidden one (it would link to a 404).
+fn check_card_targets(cards: &[(Card, bool)], errs: &mut Vec<String>) {
+    let concept: HashMap<&str, (bool, bool)> = cards
         .iter()
-        .map(|c| (c.id.as_str(), c.card_type == CardType::Concept))
+        .map(|(c, hidden)| (c.id.as_str(), (c.card_type == CardType::Concept, *hidden)))
         .collect();
-    for c in cards {
+    for (c, hidden) in cards {
         let Some(t) = c.review_target.card_id.as_deref() else {
             continue;
         };
         match concept.get(t) {
             None => errs.push(format!("{}: reviewTarget.cardId {t} not found", c.id)),
-            Some(false) => errs.push(format!(
+            Some((false, _)) => errs.push(format!(
                 "{}: reviewTarget.cardId {t} must be another concept card",
                 c.id
             )),
-            Some(true) if t == c.id => errs.push(format!(
+            Some(_) if t == c.id => errs.push(format!(
                 "{}: reviewTarget.cardId {t} must be another concept card",
                 c.id
             )),
-            Some(true) => {}
+            Some((true, true)) if !hidden => {
+                errs.push(format!("{}: reviewTarget.cardId {t} is hidden", c.id));
+            }
+            Some(_) => {}
         }
     }
 }
@@ -589,7 +797,9 @@ fn build_card(
         prompt_md,
         explanation_md,
         choices: q.choices,
+        answer_index: q.answer_index,
         rubric: q.rubric,
+        exam_standards: q.exam_standards,
         follow_ups,
     })
 }

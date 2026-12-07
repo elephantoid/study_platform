@@ -43,13 +43,31 @@ def test_eip_needs_exam_standard_tags(drop):
 @pytest.mark.parametrize("bad", [
     {"roles": ["eip", "mle"]},                       # not mixed with interview roles
     {"type": "open", "rubric": {}},                   # concept or mcq only
-    {"choices": ["a", "b", "c"]},                     # exactly 4 choices
     {"reviewTarget": {"noteId": "n1"}},               # a wrong answer goes to a concept card
     {"syllabusRefs": ["2.2.2"]},                      # 세세항목 depth
     {"examStandards": ["eip-w-2026"]},                # closed list
 ])
 def test_eip_rules(bad):
     assert errors("question", {**MCQ, **bad})
+
+
+def test_concept_review_target_is_optional_but_mcq_needs_a_concept_card():
+    # 주인 결정 2026-12-02 (AG 추천): 시험 트랙 reviewTarget.cardId 는 mcq 만 필수
+    concept = {k: v for k, v in CONCEPT.items() if k != "reviewTarget"}
+    assert errors("question", concept) == []
+    assert errors("question", {k: v for k, v in MCQ.items() if k != "reviewTarget"}) != []
+    assert errors("question", {**MCQ, "reviewTarget": {"noteId": "n1"}}) != []
+    interview = {"id": "q1", "topicId": "t", "sourceId": "s", "type": "concept", "difficulty": "basic",
+                 "roles": ["mle"], "status": "draft", "generation": GEN}
+    assert errors("question", interview) != []  # 면접 카드는 여전히 reviewTarget 필수
+
+
+def test_exam_spec_schema():
+    spec = json.loads((MANIFEST_DIR / "exams" / "eip-w-2027.json").read_text())["examSpec"]
+    assert errors("examSpec", spec) == []
+    assert spec["choiceCount"] == 4 and spec["questionsPerSubject"] == 20 and spec["minutes"] == 120
+    assert errors("examSpec", {**spec, "track": "nope"})
+    assert errors("examSpec", {k: v for k, v in spec.items() if k != "choiceCount"})
 
 
 def test_eip_has_no_follow_ups():
@@ -113,7 +131,7 @@ def test_check_accepts_linked_cards(monkeypatch, tmp_path):
     _write(root, {**CONCEPT, "id": "eip-db-c002", "reviewTarget": {"cardId": "eip-db-c001"}}, BODY)
     _write(root, MCQ, BODY)
     errs, warns = run(monkeypatch, root)
-    assert errs == [] and warns == []
+    assert errs == [] and [w for w in warns if "card missing" not in w] == []
 
 
 @pytest.mark.parametrize("front,body,expect", [
@@ -122,6 +140,7 @@ def test_check_accepts_linked_cards(monkeypatch, tmp_path):
     (MCQ, "## 문제\n\nQ\n", "mcq question needs a '## 해설'"),
     ({**MCQ, "syllabusRefs": ["2.2.2.9"]}, BODY, "syllabusRef 2.2.2.9 not in eip-w-2027"),
     ({**MCQ, "topicId": "algorithm"}, BODY, "role eip and a topic under eip-written go together"),
+    ({**MCQ, "choices": ["a", "b", "c"]}, BODY, "eip-w-2027 mcq needs exactly 4 choices"),
 ])
 def test_check_rejects(monkeypatch, tmp_path, front, body, expect):
     root = _content(tmp_path)
@@ -133,6 +152,16 @@ def test_check_rejects(monkeypatch, tmp_path, front, body, expect):
     assert any(expect in e for e in errs), errs
 
 
+def test_exposed_card_may_not_target_a_hidden_concept(monkeypatch, tmp_path):
+    hidden = {"reason": "r", "decidedBy": "human", "date": "2026-12-02"}
+    root = _content(tmp_path)
+    _write(root, {**CONCEPT, "reviewTarget": {"cardId": "eip-db-c002"}, "hidden": hidden}, BODY)
+    _write(root, {**CONCEPT, "id": "eip-db-c002", "reviewTarget": {"cardId": "eip-db-c001"}, "hidden": hidden}, BODY)
+    _write(root, MCQ, BODY)
+    errs, _ = run(monkeypatch, root)
+    assert [e for e in errs if "reviewTarget" in e] == ["questions/eip-w-db-sql-use/eip-db-q001.md: reviewTarget.cardId eip-db-c001 is hidden"], errs
+
+
 def test_check_warns_on_ref_outside_topic(monkeypatch, tmp_path):
     root = _content(tmp_path)
     _write(root, {**CONCEPT, "reviewTarget": {"cardId": "eip-db-c002"}}, BODY)
@@ -142,5 +171,31 @@ def test_check_warns_on_ref_outside_topic(monkeypatch, tmp_path):
 
 
 def test_manifest_is_names_only():
-    t = json.loads((MANIFEST_DIR / "eip-w-2027.json").read_text())
+    t = json.loads((MANIFEST_DIR / "exams" / "eip-w-2027.json").read_text())
     assert t["verifiedAgainstOriginal"] is False  # 주인 확인 전 (공단 HWP 원문 미대조)
+
+
+def test_started_subject_must_cover_every_item():
+    fronts = [{**MCQ, "syllabusRefs": ["2.2.2.4"]}, {**CONCEPT, "syllabusRefs": ["2.2.2.4"]}]
+    gaps = check.coverage_gaps("eip-w-2027", fronts)
+    assert len(gaps) == 54  # the other 54 세세항목 of 2과목; subjects 1·3·4 are not started
+    assert all(" 2." in g for g in gaps)
+    assert "eip-w-2027 2.2.2.4" not in " ".join(gaps)
+
+
+def test_db_subject_is_fully_covered():
+    fronts = [check.split_front(p.read_text())[0] for p in (CONTENT / "questions").rglob("eip-*.md")]
+    cov = check.coverage("eip-w-2027", fronts)
+    db = {r: n for r, n in cov.items() if r.startswith("2.")}
+    assert len(db) == 55
+    assert all(n["concept"] >= 1 and n["mcq"] >= 1 for n in db.values()), [r for r, n in db.items() if not (n["concept"] and n["mcq"])]
+    assert check.coverage_gaps("eip-w-2027", fronts) == []
+
+
+def test_eip_coverage_cli_reads_the_exams_manifest(capsys):
+    from study_pipeline import cli
+
+    assert cli.main(["eip-coverage"]) == 0
+    out = capsys.readouterr().out
+    assert "2과목 데이터베이스 구축: 세세항목 55/55 완료" in out
+    assert out.count("과목 ") == 4

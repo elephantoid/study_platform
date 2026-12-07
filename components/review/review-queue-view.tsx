@@ -11,12 +11,19 @@ import { AuthGateBanner } from "@/components/common/auth-gate-banner";
 import { Markdown } from "@/components/common/markdown";
 import { useDemoSession } from "@/components/layout/demo-session";
 import { SelfRating } from "@/components/questions/self-rating";
+import { McqSolve } from "@/components/questions/mcq-solve";
+import type { McqGradeResult } from "@/lib/content/grade";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
 /** dueLabel 은 서버에서 만든 문자열이다 (서버·브라우저 시간대 차이로 하이드레이션이 어긋나지 않게). */
-export type ReviewItem = { dueLabel: string; topicName: string; card: CardView; state?: ReviewState };
+export type ReviewItem = {
+  dueLabel: string;
+  topicName: string;
+  card: CardView;
+  state?: ReviewState;
+};
 
 const STATE_LABEL: Record<ReviewState, string> = {
   new: "새 카드",
@@ -59,22 +66,20 @@ export function ReviewQueueView({ demoItems }: { demoItems: ReviewItem[] }) {
   const [index, setIndex] = React.useState(0);
   const [answerShown, setAnswerShown] = React.useState(false);
   const [ratings, setRatings] = React.useState<Record<string, FsrsRating>>({});
+  const [graded, setGraded] = React.useState<Record<string, McqGradeResult>>({});
 
   const go = (i: number) => {
     setIndex(i);
     setAnswerShown(false);
   };
   const pos = Math.min(index, items.length - 1);
+  const g = items.length ? graded[items[pos].card.id] : undefined;
 
   return (
     <div className="space-y-6">
       <Header subtitle="떠올려 본 뒤 정답을 펼치고 FSRS 1–4 로 자가 평가합니다." />
-      <p
-        data-testid="review-file-mode-notice"
-        className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 sm:text-sm"
-      >
-        복습 기록 저장은 복습 API(서버, <code>STUDY_API_URL</code>)에 연결했을 때만 됩니다. 지금은 파일 모드라 아래 큐는
-        저장되지 않는 데모입니다.
+      <p data-testid="review-file-mode-notice" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 sm:text-sm">
+        복습 기록 저장은 복습 API(서버, <code>STUDY_API_URL</code>)에 연결했을 때만 됩니다. 지금은 파일 모드라 아래 큐는 저장되지 않는 데모입니다.
       </p>
 
       {!isLoggedIn && <AuthGateBanner actionLabel="FSRS 복습" />}
@@ -84,9 +89,19 @@ export function ReviewQueueView({ demoItems }: { demoItems: ReviewItem[] }) {
       ) : (
         <>
           <CardNav done={items.map((i) => Boolean(ratings[i.card.id]))} position={pos} onSelect={go} />
-          <ReviewCard item={items[pos]} position={pos} total={items.length} answerShown={answerShown} onToggleAnswer={() => setAnswerShown((v) => !v)}>
+          <ReviewCard
+            item={items[pos]}
+            position={pos}
+            total={items.length}
+            answerShown={answerShown}
+            onToggleAnswer={() => setAnswerShown((v) => !v)}
+            onMcqGraded={(r) => setGraded((p) => (p[r.questionId] ? p : { ...p, [r.questionId]: r }))}
+            mcqGraded={graded[items[pos].card.id]}
+          >
             <SelfRating
-              disabled={!answerShown}
+              disabled={items[pos].card.type === "mcq" ? !g : !answerShown}
+              allowed={g && !g.correct ? [1] : undefined}
+              note={g && !g.correct ? "오답이라 평점은 1 · Again 으로 고정됩니다." : undefined}
               value={ratings[items[pos].card.id] ?? null}
               onRate={(r) => setRatings((p) => ({ ...p, [items[pos].card.id]: r }))}
             />
@@ -108,18 +123,31 @@ export function ReviewQueueView({ demoItems }: { demoItems: ReviewItem[] }) {
  * API 모드: 서버(docs/API.md §4)가 고른 오늘의 큐. 평가는 Server Action 으로 저장되고 다음 복습 시각은 서버가 정한다.
  * 혼자 쓰는 앱이라 로그인이 없다 (단일 사용자).
  */
-export function LiveReviewView({ items, stats }: { items: ReviewItem[]; stats: ReviewStats }) {
+export function LiveReviewView({ items, stats: initialStats }: { items: ReviewItem[]; stats: ReviewStats }) {
   const router = useRouter();
   const [index, setIndex] = React.useState(0);
   const [answerShown, setAnswerShown] = React.useState(false);
   const [results, setResults] = React.useState<Record<string, ReviewResult>>({});
+  const [graded, setGraded] = React.useState<Record<string, McqGradeResult>>({});
   const [pendingId, setPendingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [refreshing, startRefresh] = React.useTransition();
+  // 현황은 평가 응답에 실려 오는 서버 값으로 바꾼다. 서버가 다시 세지 못한 평가(unsynced)만 화면에서 빼고 더한다.
+  // "오늘 나중에 다시"는 학습 단계 시각을 서버만 알아 추정하지 않는다 (다음 동기화 때 맞춰진다).
+  const [stats, setStats] = React.useState(initialStats);
+  const [unsynced, setUnsynced] = React.useState<string[]>([]);
+  // router.refresh() 로 서버가 새 stats prop 을 주면(큐가 같아 key 가 그대로여도) 그 값으로 다시 맞춘다.
+  // effect 대신 렌더 중에 이전 prop 과 비교한다 (React 권장 패턴, 한 번 더 그리지 않는다).
+  const [prevInitial, setPrevInitial] = React.useState(initialStats);
+  if (prevInitial !== initialStats) {
+    setPrevInitial(initialStats);
+    setStats(initialStats);
+    setUnsynced([]);
+  }
 
   const rated = Object.values(results);
-  const ratedNew = items.filter((i) => i.state === "new" && results[i.card.id]).length;
-  const ratedDue = rated.length - ratedNew;
+  const unsyncedNew = items.filter((i) => i.state === "new" && unsynced.includes(i.card.id)).length;
+  const unsyncedDue = unsynced.length - unsyncedNew;
   const pos = Math.min(index, items.length - 1);
   const allDone = items.length > 0 && rated.length === items.length;
 
@@ -135,8 +163,17 @@ export function LiveReviewView({ items, stats }: { items: ReviewItem[]; stats: R
     setError(null);
     try {
       const res = await submitReview(card.id, r);
-      if (res.ok) setResults((p) => ({ ...p, [card.id]: res.result }));
-      else setError(res.message);
+      if (res.ok) {
+        setResults((p) => ({ ...p, [card.id]: res.result }));
+        if (res.stats) {
+          setStats(res.stats);
+          setUnsynced([]);
+        } else {
+          setUnsynced((p) => [...p, card.id]);
+        }
+      } else {
+        setError(res.message);
+      }
     } catch {
       setError("평가를 저장하지 못했습니다. 잠시 후 다시 시도하세요.");
     } finally {
@@ -146,6 +183,7 @@ export function LiveReviewView({ items, stats }: { items: ReviewItem[]; stats: R
 
   const current = items[pos];
   const result = current ? results[current.card.id] : undefined;
+  const g = current ? graded[current.card.id] : undefined;
 
   return (
     <div className="space-y-6" data-testid="review-live">
@@ -153,9 +191,9 @@ export function LiveReviewView({ items, stats }: { items: ReviewItem[]; stats: R
 
       <section aria-label="오늘 복습 현황" data-testid="review-stats" className="rounded-xl border border-slate-200 bg-white p-4">
         <dl className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
-          <Stat label="오늘 평가" value={stats.reviewedToday + rated.length} testId="review-reviewed-today" />
-          <Stat label="지금 복습할 카드" value={Math.max(0, stats.dueNow - ratedDue)} testId="review-due-now" />
-          <Stat label="남은 새 카드" value={Math.max(0, stats.newAvailable - ratedNew)} testId="review-new-left" />
+          <Stat label="오늘 평가" value={stats.reviewedToday + unsynced.length} testId="review-reviewed-today" />
+          <Stat label="지금 복습할 카드" value={Math.max(0, stats.dueNow - unsyncedDue)} testId="review-due-now" />
+          <Stat label="남은 새 카드" value={Math.max(0, stats.newAvailable - unsyncedNew)} testId="review-new-left" />
           <Stat label="오늘 나중에 다시" value={stats.laterToday} testId="review-later-today" />
         </dl>
         <p className="mt-2 text-center text-xs text-slate-500">
@@ -177,17 +215,26 @@ export function LiveReviewView({ items, stats }: { items: ReviewItem[]; stats: R
       ) : (
         <>
           <CardNav done={items.map((i) => Boolean(results[i.card.id]))} position={pos} onSelect={go} />
-          <ReviewCard item={current} position={pos} total={items.length} answerShown={answerShown} onToggleAnswer={() => setAnswerShown((v) => !v)}>
+          <ReviewCard
+            item={current}
+            position={pos}
+            total={items.length}
+            answerShown={answerShown}
+            onToggleAnswer={() => setAnswerShown((v) => !v)}
+            onMcqGraded={(r) => setGraded((p) => (p[r.questionId] ? p : { ...p, [r.questionId]: r }))}
+            mcqGraded={g}
+          >
             <SelfRating
-              disabled={!answerShown || pendingId !== null || Boolean(result)}
+              disabled={(current.card.type === "mcq" ? !g : !answerShown) || pendingId !== null || Boolean(result)}
+              allowed={g && !g.correct ? [1] : undefined}
+              note={g && !g.correct ? "오답이라 평점은 1 · Again 으로 고정됩니다." : undefined}
               value={result ? result.rating : null}
               onRate={(r) => void rate(current.card, r)}
               recordedMessage={
                 result ? (
                   <>
                     {" "}
-                    로 저장했습니다. 다음 복습:{" "}
-                    <strong data-testid="review-next-due">{formatDueAt(result.nextDue, stats.utcOffset)}</strong> (
+                    로 저장했습니다. 다음 복습: <strong data-testid="review-next-due">{formatDueAt(result.nextDue, stats.utcOffset)}</strong> (
                     {result.scheduledDays > 0 ? `${result.scheduledDays}일 뒤` : "오늘 다시"}, {STATE_LABEL[result.state]})
                   </>
                 ) : undefined
@@ -238,7 +285,11 @@ function CardNav({ done, position, onSelect }: { done: boolean[]; position: numb
           aria-current={i === position ? "true" : undefined}
           onClick={() => onSelect(i)}
           className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-            i === position ? "border-indigo-600 bg-indigo-600 text-white" : d ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-white text-slate-700"
+            i === position
+              ? "border-indigo-600 bg-indigo-600 text-white"
+              : d
+                ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                : "border-slate-200 bg-white text-slate-700"
           }`}
         >
           카드 #{i + 1} {d ? "✓" : ""}
@@ -254,12 +305,15 @@ function ReviewCard(props: {
   total: number;
   answerShown: boolean;
   onToggleAnswer: () => void;
+  onMcqGraded: (r: McqGradeResult) => void;
+  /** 이 카드의 첫 채점 결과. 상위에 보존해 다시 열어도 재제출되지 않는다 (AG 리뷰 #24 HIGH). */
+  mcqGraded?: McqGradeResult;
   children: React.ReactNode;
 }) {
   const { card } = props.item;
   const answer = card.type === "concept" ? card.explanationMd : card.modelAnswerKo;
   return (
-    <Card data-testid="review-card" data-card-id={card.id}>
+    <Card data-testid="review-card" data-card-id={card.id} data-card-state={props.item.state}>
       <CardHeader className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -269,7 +323,7 @@ function ReviewCard(props: {
             {props.item.state && <Badge variant="outline">{STATE_LABEL[props.item.state]}</Badge>}
             <Badge variant="outline">예정: {props.item.dueLabel}</Badge>
             <Badge variant="info">{props.item.topicName}</Badge>
-            <Badge variant="secondary">{card.type === "concept" ? "개념 카드" : "퀴즈 카드"}</Badge>
+            <Badge variant="secondary">{card.type === "concept" ? "개념 카드" : card.type === "mcq" ? "퀴즈 카드 · 객관식" : "퀴즈 카드"}</Badge>
             {card.status === "draft" && <Badge variant="warning">검수 전 (draft)</Badge>}
           </div>
           <Link href={`/questions/${card.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -280,16 +334,22 @@ function ReviewCard(props: {
       </CardHeader>
       <CardContent className="space-y-5">
         <AttributionBadge attribution={card.attribution} />
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <Button type="button" variant="outline" size="sm" onClick={props.onToggleAnswer} data-testid="toggle-answer-btn" aria-expanded={props.answerShown}>
-            {props.answerShown ? "정답 가리기" : "정답 확인하기"}
-          </Button>
-          {props.answerShown ? (
-            <div data-testid="review-answer">{answer ? <Markdown>{answer}</Markdown> : <p className="text-xs text-slate-500">등록된 정답이 없습니다.</p>}</div>
-          ) : (
-            <p className="text-xs text-slate-500">먼저 스스로 떠올린 뒤 정답을 확인하세요. 정답을 본 뒤에 평점을 고를 수 있습니다.</p>
-          )}
-        </div>
+        {card.type === "mcq" ? (
+          <McqSolve key={card.id} card={card} onGraded={props.onMcqGraded} graded={props.mcqGraded} />
+        ) : (
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <Button type="button" variant="outline" size="sm" onClick={props.onToggleAnswer} data-testid="toggle-answer-btn" aria-expanded={props.answerShown}>
+              {props.answerShown ? "정답 가리기" : "정답 확인하기"}
+            </Button>
+            {props.answerShown ? (
+              <div data-testid="review-answer">
+                {answer ? <Markdown>{answer}</Markdown> : <p className="text-xs text-slate-500">등록된 정답이 없습니다.</p>}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">먼저 스스로 떠올린 뒤 정답을 확인하세요. 정답을 본 뒤에 평점을 고를 수 있습니다.</p>
+            )}
+          </div>
+        )}
         {props.children}
       </CardContent>
     </Card>

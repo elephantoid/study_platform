@@ -50,9 +50,13 @@ def test_finance_mcq_must_say_whether_it_is_a_calculation():
     assert errors("question", {**CIM_MCQ, "calc": False}) == []
 
 
-@pytest.mark.parametrize("card,choices", [(CIM_MCQ, ["a", "b", "c", "d", "e"]), (CCA_MCQ, ["1", "2", "3", "4"])])
-def test_choice_count_per_track(card, choices):
-    assert errors("question", {**card, "choices": choices})
+def test_track_specs():
+    """cim·cca manifests carry a trackSpec (no mock-exam examSpec): choice count, root topic."""
+    for std, track, n in (("cim-2026", "cim", 4), ("cca-2027", "cca", 5)):
+        m = check.exam_manifests()[std]
+        assert "examSpec" not in m and errors("trackSpec", m["trackSpec"]) == []
+        assert check.track_spec(m) == {**m["trackSpec"], "track": track, "rootTopic": track, "choiceCount": n}
+    assert errors("trackSpec", {"track": "cim", "rootTopic": "cim", "name": "x", "choiceCount": 4, "minutes": 1})
 
 
 @pytest.mark.parametrize("bad", [
@@ -89,7 +93,8 @@ def test_topic_tree_matches_manifests():
         refs = check.syllabus(std)
         assert refs and all(check.under(topics, t, root) for t in refs.values())
         assert check.volatile_topics(std) <= set(refs.values())
-    assert check.TRACKS["cim"] == "cim" and check.TRACKS["cca"] == "cca"
+    tracks = check.exam_tracks()
+    assert tracks["cim"] == "cim" and tracks["cca"] == "cca"
 
 
 def _content(tmp_path):
@@ -131,7 +136,8 @@ def test_check_accepts_finance_cards(monkeypatch, tmp_path):
     cca_c2 = _clean({**CCA_MCQ, "id": "cca-fin-c002", "type": "concept", "calc": None, "choices": None,
                      "answerIndex": None, "reviewTarget": {"cardId": "cca-fin-c001"}})
     errs, warns = run(monkeypatch, tmp_path, CIM, CIM_MCQ, CCA_MCQ, cca_c2)
-    assert errs == [] and warns == [], errs
+    # coverage gaps (a started subject needs every 세세항목) are expected warnings for a synthetic sample
+    assert errs == [] and [w for w in warns if "card missing" not in w] == [], (errs, warns)
 
 
 @pytest.mark.parametrize("card,expect", [
@@ -139,6 +145,8 @@ def test_check_accepts_finance_cards(monkeypatch, tmp_path):
     ({**CIM_MCQ, "asOf": None}, "needs asOf"),
     ({**CIM_MCQ, "topicId": "cca-credit-fin"}, "role cim and a topic under cim go together"),
     ({**CIM_MCQ, "syllabusRefs": ["3.2.9.1"]}, "syllabusRef 3.2.9.1 not in cim-2026"),
+    ({**CIM_MCQ, "choices": ["a", "b", "c", "d", "e"]}, "cim-2026 mcq needs exactly 4 choices"),
+    ({**CCA_MCQ, "choices": ["1", "2", "3", "4"]}, "cca-2027 mcq needs exactly 5 choices"),
 ])
 def test_check_rejects(monkeypatch, tmp_path, card, expect):
     errs, _ = run(monkeypatch, tmp_path, CIM, _clean(card))

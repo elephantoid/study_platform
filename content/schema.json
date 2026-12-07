@@ -742,7 +742,6 @@
         "type",
         "difficulty",
         "roles",
-        "reviewTarget",
         "status",
         "generation"
       ],
@@ -814,6 +813,32 @@
         "status": {
           "$ref": "#/$defs/status"
         },
+        "hidden": {
+          "type": "object",
+          "description": "학습자 화면에서 숨긴다. 서버(/api/cards 목록·단건, 복습 큐·통계, 토픽 cardCounts)와 UI 로더가 이 카드를 뺀다. 파일은 지우지 않고 사유를 남긴다. 되돌리려면 이 필드를 지운다 (CONTRACT §3)",
+          "required": [
+            "reason",
+            "decidedBy",
+            "date"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "decidedBy": {
+              "enum": [
+                "human"
+              ],
+              "description": "숨김은 사람(주인)만 정한다"
+            },
+            "date": {
+              "$ref": "#/$defs/date"
+            }
+          }
+        },
         "generation": {
           "$ref": "#/$defs/generation"
         },
@@ -845,7 +870,7 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "출제기준 세세항목 번호 과목.주요항목.세부항목.세세항목. pipeline/manifests/<examStandard>.json 에 있어야 한다 (ingest check)"
+          "description": "출제기준 세세항목 번호 과목.주요항목.세부항목.세세항목. pipeline/manifests/exams/<examStandard>.json 에 있어야 한다 (ingest check)"
         },
         "basis": {
           "type": "array",
@@ -926,7 +951,7 @@
           }
         },
         {
-          "description": "시험 트랙(eip·cim·cca) 카드: 출제기준 태그 필수, 다른 직무와 섞지 않는다, 꼬리질문 없음, 오답 이동은 개념 카드 (CONTRACT §3.2·§3.3). 보기 수는 트랙별 규칙",
+          "description": "시험 트랙 카드(roles 에 examTrack): 출제기준 태그 필수, 다른 직무와 섞지 않는다, concept·mcq 만, 꼬리질문 없음, mcq 는 오답 시 볼 개념 카드(reviewTarget.cardId) 필수. 보기 수·루트 토픽·세세항목 번호는 manifest examSpec 으로 검사한다(ingest check, 서버 로더)",
           "if": {
             "required": [
               "roles"
@@ -934,11 +959,7 @@
             "properties": {
               "roles": {
                 "contains": {
-                  "enum": [
-                    "eip",
-                    "cim",
-                    "cca"
-                  ]
+                  "$ref": "#/$defs/examTrack"
                 }
               }
             }
@@ -957,17 +978,28 @@
                   "concept",
                   "mcq"
                 ]
-              },
-              "reviewTarget": {
-                "required": [
-                  "cardId"
-                ]
               }
             },
             "not": {
               "required": [
                 "followUps"
               ]
+            },
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "mcq"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reviewTarget": {
+                  "required": [
+                    "cardId"
+                  ]
+                }
+              }
             }
           },
           "else": {
@@ -1003,54 +1035,29 @@
           }
         },
         {
-          "description": "정보처리기사·투자자산운용사 mcq 는 4지선다 (투운사 선택지 수는 공식 미확인, docs/EXAMS_FINANCE.md §8.2)",
+          "description": "reviewTarget 은 시험 트랙 concept 카드를 뺀 모든 카드에 필수다(시험 트랙 concept 는 오답 이동 대상이 없다)",
           "if": {
-            "required": [
-              "roles"
-            ],
-            "properties": {
-              "roles": {
-                "contains": {
-                  "enum": [
-                    "eip",
-                    "cim"
-                  ]
+            "not": {
+              "required": [
+                "roles",
+                "type"
+              ],
+              "properties": {
+                "roles": {
+                  "contains": {
+                    "$ref": "#/$defs/examTrack"
+                  }
+                },
+                "type": {
+                  "const": "concept"
                 }
               }
             }
           },
           "then": {
-            "properties": {
-              "choices": {
-                "minItems": 4,
-                "maxItems": 4
-              }
-            }
-          }
-        },
-        {
-          "description": "신용분석사 mcq 는 5지선다 (한국금융연수원 자격정보, 2026-12-02 확인)",
-          "if": {
             "required": [
-              "roles"
-            ],
-            "properties": {
-              "roles": {
-                "contains": {
-                  "enum": [
-                    "cca"
-                  ]
-                }
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "choices": {
-                "minItems": 5,
-                "maxItems": 5
-              }
-            }
+              "reviewTarget"
+            ]
           }
         },
         {
@@ -1543,6 +1550,95 @@
         "cca-2027"
       ],
       "description": "카드가 유효한 출제기준. eip-w-2027 = 정보처리기사 필기 2027.1.1~2029.12.31, cim-2026 = 투자자산운용사 협회 표준교재 2026년판, cca-2027 = 신용분석사 2027년 시행 회차. 새 기준은 계약 변경 PR 로 추가한다"
+    },
+    "examTrack": {
+      "enum": [
+        "eip",
+        "cim",
+        "cca"
+      ],
+      "description": "시험 트랙인 roleId. 트랙마다 pipeline/manifests/exams/<examStandard>.json 이 구조를 정한다: eip 는 examSpec(모의고사 구조), cim·cca 는 trackSpec(트랙 부분만, 과목별 문항 수가 달라 examSpec 에 맞지 않는다, CONTRACT §3.3)"
+    },
+    "examSpec": {
+      "type": "object",
+      "description": "시험 구조 메타의 정본 (주인 결정 2026-12-02, AG 추천). UI·서버·검사기가 여기서 읽는다",
+      "required": [
+        "track",
+        "rootTopic",
+        "name",
+        "subjects",
+        "questionsPerSubject",
+        "minutes",
+        "subjectPassRatio",
+        "averagePassRatio",
+        "choiceCount"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/examTrack"
+        },
+        "rootTopic": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "questionsPerSubject": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "minutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "subjectPassRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "averagePassRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "choiceCount": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        }
+      }
+    },
+    "trackSpec": {
+      "type": "object",
+      "description": "examSpec 의 트랙 부분(track·rootTopic·name·choiceCount)만. 모의고사 구조가 examSpec 에 맞지 않는 시험(cim·cca)용. manifest 는 examSpec 과 trackSpec 중 하나만 둔다 (ingest check, 서버 로더)",
+      "required": [
+        "track",
+        "rootTopic",
+        "name",
+        "choiceCount"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/examTrack"
+        },
+        "rootTopic": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "choiceCount": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        }
+      }
     }
   }
 }

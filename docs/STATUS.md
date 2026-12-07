@@ -50,6 +50,19 @@
 - [ ] 비공개 CS329Z 6편: 공개되면 `ingest videos` 재실행으로 자동 편입
 - [ ] 강의 근거 검증 파이프라인: PR #11(근거 팩·검사)·#12(판정자)·#13(초안기·`lecture-run`·라벨 시트·모델 보조 라벨) 병합. 실측 CME295·CS329Z L01: 220문장 → kept 177 (`docs/LECTURE_PIPELINE.md` §실측). 렌더와 계약 변경(PR 4)으로 두 강의 파일을 파이프라인 렌더로 교체(draft). J2 `lecture-repair` 로 버린 문장 43건 중 36건 회수(kept 177 → 213, 각 약 15분 분량). 남은 것: 사람 감사 57건(주인, 선택), 고친 문장 정밀도 라벨, NotebookLM 초안 A/B(CS329Z L01, 주인 붙여넣기 대기), 강의 확대
 
+## 정보처리기사 필기 트랙 (eip, 2026-12-02~)
+
+근거·설계: `docs/EIP_RESEARCH.md`. 계약: `CONTRACT.md` §3.2. 시험: 2027 1회 필기 2027-02-12~03-02 (출제기준 2027.1.1~2029.12.31).
+
+- [x] PR 1 계약 (#18): roleId eip, examStandards·syllabusRefs, cardId, source kind original. **출제기준 HWP 원문 대조는 주인 확인 필요**
+- [x] PR 2 서버 mcq 채점 (#22): `POST /api/attempts`, `standard` 필터
+- [x] PR 3 2과목 데이터베이스 구축 (#23): 개념 56 + 4지선다 88 (세세항목 55/55, `ingest eip-coverage`). SQL 문제 7개는 SQLite 로 실행 검증(`tests/test_eip_sql.py`). critic: Codex gpt-6.2-sol 2회(지적 115 → 반영 후 재검수 22, 전부 반영) + 보조로 Sonnet 1회. Gemini 는 타임아웃·쿼터 소진으로 못 돌림. draft(사람 확인 대기)
+- [x] PR 4 mcq 풀이 UI·오답 시 Again 고정·eip 대시보드 (#24, 코드는 CC 작성, Codex 대행 재검토, 12-08 이후 AG 사후 확인)
+- [x] PR 5a 4과목 정보시스템 구축관리 (#25): 개념 26 + 4지선다 48 (세세항목 26/26). critic Codex gpt-6.2-sol 2회(54건 → 6건 반영). draft
+- [ ] PR 5b 3과목 프로그래밍 언어 활용: 개념 29 + 4지선다 60 (세세항목 29/29). C·Python 코드 문제는 실행, 계산 문제는 재계산으로 검증(`tests/test_eip_code.py`). critic Codex gpt-6.2-sol 2회(83건 → 5건 반영). draft
+- [ ] PR 5c 1과목 소프트웨어 개발: 개념 64 + 4지선다 107 (세세항목 64/64). 계산 문제(팬인·팬아웃, COCOMO, LOC, 순환 복잡도) 재계산 검증. critic Codex 1차 136건(133 반영) + 2차 P0/P1 7개 묶음(6건 반영), 요구사항·테스트 묶음 2차는 쿼터 회복 뒤. draft
+- [x] PR 6 모의고사 (#26): 과목당 20문항 × 4, 120분 타이머, 과락·평균 판정. 공식 구성이 아니거나 미응답이 있으면 판정하지 않는다
+
 ## 운영 메모
 
 - 원본 자막 62편: `~/.cache/study-platform/raw/yt/` (전부 yt-dlp, 직접 올린 자막 59 / 자동 3). repo 밖이며 commit 대상이 아니다.

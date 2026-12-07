@@ -37,7 +37,7 @@
 - { id: ml-systems, name: ML 시스템과 인프라, parentId: llm-agents, roles: { mle: 3, agent: 2 } }
 
 # --- 정보처리기사 필기 (시험 트랙 eip, 출제기준 2027.1.1~2029.12.31) ---
-# 과목 = 과락 단위(20문항), 주요항목 = 카드의 topicId. 트리 정본은 pipeline/manifests/eip-w-2027.json (docs/EIP_RESEARCH.md §2.4).
+# 과목 = 과락 단위(20문항), 주요항목 = 카드의 topicId. 트리 정본은 pipeline/manifests/exams/eip-w-2027.json (docs/EIP_RESEARCH.md §2.4).
 # 가중치는 전부 3 이다: 과목마다 20문항으로 같고, 주요항목별 출제 비율은 공표되지 않는다.
 - id: eip-written
   name: 정보처리기사 필기
@@ -68,7 +68,7 @@
 - { id: eip-w-ism-sys-sec, name: "시스템 보안 구축", parentId: eip-w-ism, roles: { eip: 3 } }
 
 # --- 투자자산운용사 (시험 트랙 cim, 협회 표준교재 2026년판) · 신용분석사 (시험 트랙 cca, 2027년 회차) ---
-# 주인 결정 2026-12-02. 트리 정본은 pipeline/manifests/cim-2026.json·cca-2027.json (CONTRACT §3.3).
+# 주인 결정 2026-12-02. 트리 정본은 pipeline/manifests/exams/cim-2026.json·cca-2027.json (CONTRACT §3.3).
 # 카드는 공개 repo 에 없다(비공개 오버레이). 이 트리는 이름만 담는다(교재 문장 없음).
 # 가중치: 투운사 세부과목 문항 수 8+ → 3, 5–7 → 2, ≤4 → 1. 신용분석사 배점 80+ → 3, 그 외 2. 과목·시험은 3.
 - id: cim

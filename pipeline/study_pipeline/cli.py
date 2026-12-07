@@ -23,10 +23,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ingest")
     ap.add_argument(
         "step",
-        choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "all",
+        choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "all", "eip-coverage",
                  # Lecture grounding (docs/LECTURE_PIPELINE.md). Deterministic, never part of `all`.
                  "lecture-pack", "lecture-check", "lecture-draft", "lecture-judge", "lecture-run",
-                 "lecture-regress", "lecture-sample", "lecture-label", "lecture-render", "lecture-repair"],
+                 "lecture-regress", "lecture-sample", "lecture-label", "lecture-render", "lecture-repair", "lecture-chunkjudge"],
     )
     ap.add_argument("--refresh", action="store_true", help="re-fetch videos / transcripts already fetched")
     ap.add_argument("--only", nargs="*", help="transcripts: limit to these lectureIds or sourceIds")
@@ -48,7 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sheet", help="lecture-label: a lecture-sample folder (with key.json)")
     ap.add_argument("--stage", choices=["label", "verify", "tiebreak", "report"], default="report",
                     help="lecture-label: label (cheap model) | verify (stronger model) | tiebreak (Opus on disputes) | report (no calls)")
-    ap.add_argument("--audit-labels", help="lecture-label: the owner's filled audit/sheet.md or .csv; prints the model labels' error rate")
+    ap.add_argument("--cached-only", action="store_true", help="lecture-chunkjudge: no calls; report the sentences both judges have answered (partial)")
+    ap.add_argument("--audit-labels", help="lecture-label: the owner's filled audit/sheet.md or .csv; prints the model labels' error rate. lecture-chunkjudge: also compares both judges with the owner on the audited cards")
     args = ap.parse_args(argv)
 
     if args.step.startswith("lecture-"):
@@ -62,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
             print("error:", e, file=sys.stderr)
         print(f"check: {len(errors)} errors, {len(warnings)} warnings")
         return 1 if errors else 0
+    if args.step == "eip-coverage":
+        return check.print_coverage("eip-w-2027")
     if args.step == "gate":
         paths = gate.transitions(args.base)
         if not paths:

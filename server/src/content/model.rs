@@ -72,6 +72,33 @@ pub struct Source {
     pub attribution: String,
 }
 
+/// `examSpec` of `pipeline/manifests/exams/<standard>.json` (CONTRACT §3.2): the exam's structure.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExamSpec {
+    pub track: RoleId,
+    pub root_topic: String,
+    pub name: String,
+    pub subjects: u32,
+    pub questions_per_subject: u32,
+    pub minutes: u32,
+    pub subject_pass_ratio: f64,
+    pub average_pass_ratio: f64,
+    pub choice_count: usize,
+}
+
+/// `trackSpec` of `pipeline/manifests/exams/<standard>.json`: the track part of an exam whose
+/// structure does not fit [`ExamSpec`] (cim·cca, CONTRACT §3.3). Every exam has one; for an
+/// `examSpec` manifest it is taken from the examSpec.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackSpec {
+    pub track: RoleId,
+    pub root_topic: String,
+    pub name: String,
+    pub choice_count: usize,
+}
+
 /// One entry of `content/topics.yaml`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,12 +133,22 @@ pub struct QuestionFront {
     pub choices: Option<Vec<String>>,
     pub answer_index: Option<usize>,
     pub rubric: Option<Rubric>,
+    /// Optional only for exam-track concept cards (schema enforces the rest).
+    #[serde(default)]
     pub review_target: ReviewTargetFront,
     pub status: Status,
+    /// `hidden: {reason, decidedBy, date}` (CONTRACT §3). Only its presence matters here: the
+    /// schema checks its shape and the loader leaves the card out of the store.
+    pub hidden: Option<serde::de::IgnoredAny>,
     pub follow_ups: Option<Vec<FollowUp>>,
+    /// Exam track only (CONTRACT §3.2); interview cards have neither.
+    #[serde(default)]
+    pub exam_standards: Vec<String>,
+    #[serde(default)]
+    pub syllabus_refs: Vec<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewTargetFront {
     pub note_id: Option<String>,
@@ -208,7 +245,11 @@ pub struct Card {
     /// The `## 해설` section. Required for concept and mcq cards; open cards have none.
     pub explanation_md: Option<String>,
     pub choices: Option<Vec<String>>,
+    /// mcq only. Server side: sent only in the `POST /api/attempts` result, never with the card.
+    pub answer_index: Option<usize>,
     pub rubric: Option<Rubric>,
+    /// `examStandards` (exam track). Empty for interview cards, which every standard filter keeps.
+    pub exam_standards: Vec<String>,
     pub review_target: ReviewTarget,
     pub attribution: Attribution,
     pub follow_ups: Option<Vec<FollowUp>>,

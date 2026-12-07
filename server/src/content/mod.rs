@@ -10,7 +10,7 @@ mod schema;
 use std::collections::HashMap;
 
 pub use loader::{LoadError, load};
-use model::{Card, Topic};
+use model::{Card, ExamSpec, Topic};
 
 #[derive(Debug)]
 pub struct Store {
@@ -19,6 +19,9 @@ pub struct Store {
     by_id: HashMap<String, usize>,
     topics: Vec<Topic>,
     source_ids: Vec<String>,
+    /// Exam standards from `pipeline/manifests/exams/` (sorted by standard), with the mock-exam
+    /// spec when the manifest has an `examSpec` (a `trackSpec`-only exam has none).
+    exams: Vec<(String, Option<ExamSpec>)>,
 }
 
 impl Store {
@@ -26,7 +29,9 @@ impl Store {
         mut cards: Vec<Card>,
         topics: Vec<Topic>,
         mut source_ids: Vec<String>,
+        mut exams: Vec<(String, Option<ExamSpec>)>,
     ) -> Self {
+        exams.sort_by(|a, b| a.0.cmp(&b.0));
         cards.sort_by(|a, b| a.id.cmp(&b.id));
         source_ids.sort();
         let by_id = cards
@@ -39,6 +44,7 @@ impl Store {
             by_id,
             topics,
             source_ids,
+            exams,
         }
     }
 
@@ -60,6 +66,20 @@ impl Store {
     #[must_use]
     pub fn has_topic(&self, id: &str) -> bool {
         self.topics.iter().any(|t| t.id == id)
+    }
+
+    /// Known exam standards (`$defs/examStandard` values that have a manifest).
+    #[must_use]
+    pub fn exam_standards(&self) -> Vec<&str> {
+        self.exams.iter().map(|(s, _)| s.as_str()).collect()
+    }
+
+    #[must_use]
+    pub fn exam_spec(&self, standard: &str) -> Option<&ExamSpec> {
+        self.exams
+            .iter()
+            .find(|(s, _)| s == standard)
+            .and_then(|(_, e)| e.as_ref())
     }
 
     #[must_use]
