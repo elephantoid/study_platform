@@ -1,4 +1,4 @@
-"""Finance exam tracks (cim 투자자산운용사, cca 신용분석사): schema and ingest check (CONTRACT §3.3).
+"""Finance exam tracks (cim 투자자산운용사, cca 신용분석사): schema and ingest check (CONTRACT §3.4).
 
 Cards here are synthetic. Real finance cards are Self-Owned and live only in the private overlay.
 """

@@ -88,7 +88,7 @@ pub struct ExamSpec {
 }
 
 /// `trackSpec` of `pipeline/manifests/exams/<standard>.json`: the track part of an exam whose
-/// structure does not fit [`ExamSpec`] (cim·cca, CONTRACT §3.3). Every exam has one; for an
+/// structure does not fit [`ExamSpec`] (cim·cca, CONTRACT §3.4). Every exam has one; for an
 /// `examSpec` manifest it is taken from the examSpec.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

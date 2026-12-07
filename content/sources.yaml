@@ -113,8 +113,17 @@
   attribution: "study_platform 자체 제작 (CC BY 4.0) · 한국산업인력공단 정보처리기사 필기 출제기준(2027.1.1~2029.12.31) 기반 · 실제 기출 아님"
   checkedAt: 2026-12-02
 
+# --- 면접 문항 자체 제작 (주인 결정 2026-12-07: 직무 공통, CC-BY-4.0) ---
+# 공개 면접 가이드는 주제 범위 판단에만 쓰고 문항 원문은 옮기지 않는다 (docs/MLE_RESEARCH.md §2.1). 카드 문장은 모두 새로 쓴다.
+- id: interview-original
+  url: https://github.com/elephantoid/study_platform
+  kind: original
+  license: CC-BY-4.0
+  reuse: verbatim
+  attribution: "study_platform 자체 제작 (CC BY 4.0) · 공개 면접 가이드의 주제 범위만 참고 · 실제 기출 아님"
+  checkedAt: 2026-12-07
 # --- 투자자산운용사·신용분석사 (자체 제작, 주인 결정 2026-12-02: Self-Owned, 비공개, 재배포 안 함) ---
-# 카드는 이 공개 repo 에 넣지 않는다. 비공개 오버레이(STUDY_PRIVATE_CONTENT_DIR)에만 있고, ingest check·서버가 공개 쪽 사용을 막는다 (CONTRACT §3.3).
+# 카드는 이 공개 repo 에 넣지 않는다. 비공개 오버레이(STUDY_PRIVATE_CONTENT_DIR)에만 있고, ingest check·서버가 공개 쪽 사용을 막는다 (CONTRACT §3.4).
 # 기출·교재 원문·요약은 쓰지 않는다. url 은 시험범위를 공고한 공식 페이지다 (근거 표시).
 - id: cim-original
   url: https://license.kofia.or.kr/examInfo/examInfo.do

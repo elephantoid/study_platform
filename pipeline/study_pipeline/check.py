@@ -78,7 +78,7 @@ def exam_manifests() -> dict[str, dict]:
 
     examSpec = full mock-exam structure (eip). trackSpec = its track part only (track, rootTopic, name,
     choiceCount) for exams whose structure does not fit examSpec, e.g. cim·cca with per-subject question
-    counts (CONTRACT §3.3). A manifest declares exactly one of them."""
+    counts (CONTRACT §3.4). A manifest declares exactly one of them."""
     out = {}
     for p in sorted((MANIFEST_DIR / "exams").glob("*.json")):
         try:

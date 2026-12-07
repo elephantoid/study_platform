@@ -19,7 +19,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 | `app/`, `components/`, `lib/demo/` | AG | 화면, UI 컴포넌트, 데모 세션 데이터 |
 | `content/sources.yaml`, `content/topics.yaml` | 공용 | 계약 변경 PR 로만 고친다 |
 | `content/schema.json`, `docs/CONTRACT.md` | 공용 | 계약 변경 PR 로만 고친다 |
-| 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR` (repo 밖) | CC (주인 비공개 저장소) | `Self-Owned` 카드·계산 spec. 공개 repo 에 넣지 않는다 (§3.3) |
+| 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR` (repo 밖) | CC (주인 비공개 저장소) | `Self-Owned` 카드·계산 spec. 공개 repo 에 넣지 않는다 (§3.4) |
 | `docs/` (그 외) | CC | 계획 문서 정본 |
 
 ## 2. 브랜치·PR
@@ -69,7 +69,11 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - **출제기준 필터**: 카드 목록과 복습 큐는 `standard=<a>[,<b>…]` 로 거른다(주인 결정 2026-12-02, AG 추천). 목록 중 하나라도 `examStandards` 로 가진 카드만 남고 면접 카드는 빠진다. 복습 큐는 `role` 로도 거른다(`role=eip`). 구기준 전용 카드는 만들지 않는다. 2026 이하 기준에서 신기준으로의 매핑은 `docs/EIP_RESEARCH.md` §2.3 에 있다.
 - 검수는 기존 §3 흐름 그대로다. 체크리스트에 "정답이 하나뿐인가(복수 정답·정답 없음)", "특정 기출과 지문이 같은가" 를 추가한다.
 
-## 3.3 시험 트랙 (cim 투자자산운용사, cca 신용분석사)
+## 3.3 자체 제작 면접 카드 (interview-original)
+
+주인 결정 2026-12-07. 레포·강의 소스로 메울 수 없는 면접 공백(ML 시스템 디자인, LLM 응용 등, `docs/MLE_RESEARCH.md`)은 CC 가 직접 쓴다. `sourceId: interview-original`(`kind: original`, CC-BY-4.0) 하나를 직무(mle·rs·agent·ds) 공통으로 쓴다. 공개 면접 가이드·후기는 주제 범위 판단에만 쓰고, 문항·해설 원문과 그 "변형"은 넣지 않는다. 흐름·검수·꼬리질문 규칙은 §3 그대로다(검수는 다른 계열).
+
+## 3.4 시험 트랙 (cim 투자자산운용사, cca 신용분석사)
 
 주인 결정 2026-12-02: 두 시험 모두 첫 회차 전 범위, 자체 작성 콘텐츠는 `Self-Owned`(비공개, 재배포 안 함), **공개 repo 에 올리지 않는다**. 근거와 설계는 `docs/EXAMS_FINANCE.md`. §3.2(eip)의 카드 규칙(트랙 단독 `roles`, `concept`·`mcq` 만, `examStandards`·`syllabusRefs`·`reviewTarget.cardId` 필수, 꼬리질문 없음, mcq `## 해설` 은 제출 뒤에만)을 그대로 따르고, 아래만 다르다.
 
@@ -98,7 +102,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 정본 구현은 Rust 서버 `server/` 이고 엔드포인트·필드는 `docs/API.md` 가 자세히 적는다 (PR #7). 문항 경로는 **`GET /api/cards/{id}`·`GET /api/cards`** 로 통일한다 (예전 `/api/questions/:id` 는 쓰지 않는다). 서버에 아직 없는 엔드포인트(대시보드·강의·채점, API.md §6)는 아래 타입이 정본이다. 복습은 서버에 구현됐고(API.md §4) 아래 타입은 그 응답의 요약이다. UI 는 서버를 호출하기 전까지 `lib/content/load.ts`(서버 전용)가 같은 모양을 `content/` 에서 만들고, `tests/parity/` 가 실제 서버 응답과 필드 단위로 비교한다 (CI `web` 의 `parity` job).
 
 ```ts
-type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca";   // 시험 트랙: eip 정보처리기사 필기 (§3.2), cim 투자자산운용사·cca 신용분석사 (§3.3)
+type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca";   // 시험 트랙: eip 정보처리기사 필기 (§3.2), cim 투자자산운용사·cca 신용분석사 (§3.4)
 type ContentStatus = "draft" | "reviewed" | "published";
 
 type Attribution = { sourceId: string; license: string; reuse: "verbatim" | "summary_link" | "link_only"; attribution: string; url: string };
