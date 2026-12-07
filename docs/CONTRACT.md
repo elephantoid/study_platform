@@ -19,6 +19,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 | `app/`, `components/`, `lib/demo/` | AG | 화면, UI 컴포넌트, 데모 세션 데이터 |
 | `content/sources.yaml`, `content/topics.yaml` | 공용 | 계약 변경 PR 로만 고친다 |
 | `content/schema.json`, `docs/CONTRACT.md` | 공용 | 계약 변경 PR 로만 고친다 |
+| 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR` (repo 밖) | CC (주인 비공개 저장소) | `Self-Owned` 카드·계산 spec. 공개 repo 에 넣지 않는다 (§3.4) |
 | `docs/` (그 외) | CC | 계획 문서 정본 |
 
 ## 2. 브랜치·PR
@@ -48,7 +49,41 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - 라이선스는 닫힌 목록이다. `verbatim` 은 허용 목록(`verbatimLicense`)의 라이선스만 쓸 수 있다 (fail closed).
 - 검수 체크리스트: 사실 오류 / 강의에서 말하지 않은 일반 지식이 섞였는가 ("보충(강의 밖)" 표기도 허용하지 않는다, 주인 결정 2026-12-01 ③) / 슬라이드 번호가 실제 덱과 맞는가 / `reviewTarget`·`segmentId` 가 실재하는가 / 타임스탬프가 영상 길이 안에 있는가 / 자막 원문이 섞였는가 / 슬라이드 문장이 그대로 옮겨졌는가 / `link_only` 소스 원문이 섞였는가 / 기존 문항과 중복되는가.
 - `followUps`(꼬리질문)는 선택 항목이며, 넣을 때는 정확히 3개다. 생성은 CC 문항 생성기가 한다. 개념 카드(`concept`)에도 둘 수 있다 (근거: PR #3 이 concept 11개에 붙였고 PR #7 API 가 그대로 내보낸다). 개념 카드의 꼬리질문은 해설을 펼친 뒤 채점 없는 자가 점검으로만 연다. 퀴즈 카드의 꼬리질문은 본 문항을 제출한 뒤 연다. 어느 쪽이든 `rubricKeywords`·`modelAnswerKo` 는 그 꼬리질문 답을 확정하기 전에는 화면에 보이지 않는다.
+- **문항 숨김 `hidden`** (주인 결정 2026-12-02). `hidden: {reason, decidedBy: human, date}` 가 있는 문항은 학습자에게 보이지 않는다. 서버는 검증만 하고 메모리에 올리지 않으며(목록·단건 404·복습 큐·통계·토픽 `cardCounts` 모두에서 빠진다), `lib/content` 로더도 같이 뺀다(`tests/parity/` 가 대조). 파일은 지우지 않고 사유를 남긴다. **로더 규칙**: 두 로더 모두 hidden 카드도 스키마·참조·중복 id·출처 등 모든 검사를 거친 **검증 집합**에 넣고, 마지막 노출 단계에서만 뺀다(검사 순서로 우회 불가). 카드끼리 가리키는 검사(예: 다른 카드를 복습 대상으로 지정)는 존재 확인을 검증 집합으로 하고, 노출 카드가 hidden 카드를 가리키면 오류다. 비공개 오버레이 등 다른 출처의 카드도 같은 두 집합 규칙을 따른다. 사유(`reason`)의 정본은 `pipeline/overrides/*.yaml` 이고 카드 파일은 그 결과다(`pipeline/tests/test_hidden.py` 가 일치와 '사유가 가리키는 카드는 숨김이 아님'을 검사). 결정은 사람만 하며(스키마가 `decidedBy: human` 으로 강제), 추출 카드는 `pipeline/overrides/*.yaml` 의 `hidden` 으로 넣어 재추출에도 남게 한다. 되돌리려면 필드를 지운다. `status`(검수 단계)와는 별개다.
 - `syllabus`·`slideRange`·`slideUnits`는 선택 항목이다. 강의계획서·슬라이드가 없는 재생목록(IBM)은 생략한다.
+
+## 3.2 시험 트랙 (eip, 정보처리기사 필기)
+
+주인 결정 2026-12-02 (트랙은 `roleId: eip`, 필기만, 자체 제작 콘텐츠는 CC-BY-4.0). 근거와 설계는 `docs/EIP_RESEARCH.md`.
+
+- **콘텐츠 소스**: `sources.yaml` 의 `eip-original` (`kind: original`, `reuse: verbatim`, `license: CC-BY-4.0`) 하나다. 국가기술자격 시험문제는 한국산업인력공단 저작물이고 공공누리 대상이 아니다. **기출 원문, 기억 복원 문제, 외부 사이트 문항·해설은 넣지 않는다.** 프롬프트에 외부 문항을 넣고 "변형"하는 것도 금지한다. 카드는 출제기준 세세항목과 표준 지식으로 새로 쓴다. `kind: original` 의 `attribution` 은 "실제 기출 아님" 을 포함해야 한다(스키마). 그러면 출처 배지(§5)에 그대로 나온다.
+- **토픽**: `eip-written`(시험) → 과목 4개(과락 단위) → 주요항목 20개. 카드의 `topicId` 는 주요항목이다. 트리의 정본은 `pipeline/manifests/exams/eip-w-2027.json` 이다. 항목 **명칭만** 담았고, 공단 원문(HWP)과 대조하기 전이다(`verifiedAgainstOriginal: false`, 주인 확인 필요).
+- **시험 구조(examSpec)**: 시험 트랙마다 `pipeline/manifests/exams/<examStandard>.json` 의 `examSpec` 이 정본이다(주인 결정 2026-12-02, AG 추천): 트랙 roleId, 루트 토픽, 과목 수, 과목당 문항 수, 시간, 과락 비율, 합격 평균 비율, 보기 수. 스키마 `$defs/examSpec` 이 형식을 정하고, 검사기·서버 로더·웹(대시보드·모의고사)이 여기서 읽는다. 새 시험은 manifest 하나와 `$defs/examTrack` 값 하나로 추가한다. 구조가 examSpec 에 맞지 않는 시험(과목별 문항 수가 다르거나 부별 합격 기준이 있는 cim·cca)은 `examSpec` 대신 그 트랙 부분만 담은 `trackSpec`(track·rootTopic·name·choiceCount, `$defs/trackSpec`)을 둔다. manifest 는 둘 중 하나만 갖는다. `trackSpec` 시험은 카드 검사(트랙·루트 토픽·보기 수·세세항목)는 같고 모의고사·시험 대시보드는 없다(웹 `EXAM_TRACKS` 는 examSpec 트랙만). 서버·웹 이미지는 `pipeline/manifests/exams/` 를 함께 싣는다.
+- **카드 규칙** (스키마 + `ingest check`, 서버 로더도 같은 결과를 낸다):
+  - 트랙 roleId(`examTrack`) 하나만 쓴다(면접 직무와 섞지 않는다). `roles` 에 트랙이 있는 것과 토픽이 그 트랙 `examSpec.rootTopic` 아래인 것은 함께 간다.
+  - `type` 은 `concept` 또는 `mcq` 다. mcq 는 보기 정확히 `examSpec.choiceCount`(eip 는 4)개와 `answerIndex` 를 가진다.
+  - `examStandards`(예: `[eip-w-2027]`)와 `syllabusRefs`(세세항목 번호 `과목.주요항목.세부항목.세세항목`, 예: `2.2.2.4`)는 필수다. 번호는 manifest 에 있어야 한다. 번호가 카드 토픽과 다른 주요항목이면 경고한다. eip 가 아닌 카드는 두 필드를 쓰지 않는다.
+  - mcq 는 `reviewTarget.cardId`(다른 `concept` 카드)가 필수다. 오답 뒤에 그 개념 카드로 보낸다. 시험 트랙 concept 카드는 `reviewTarget` 을 생략할 수 있다(주인 결정 2026-12-02, AG 추천).
+  - `followUps`(꼬리질문)는 쓰지 않는다. 4지선다 재인 시험이라 같은 세세항목의 mcq 여러 개가 그 역할을 한다.
+- **mcq 해설**: 모든 mcq 는 `## 해설`(보기별 정오 이유)이 필수다. 해설과 `answerIndex` 는 **답 제출 전 응답에 싣지 않는다.** 채점 응답(`POST /api/attempts`, mcq 는 결정적 채점)으로만 준다.
+- **출제기준 필터**: 카드 목록과 복습 큐는 `standard=<a>[,<b>…]` 로 거른다(주인 결정 2026-12-02, AG 추천). 목록 중 하나라도 `examStandards` 로 가진 카드만 남고 면접 카드는 빠진다. 복습 큐는 `role` 로도 거른다(`role=eip`). 구기준 전용 카드는 만들지 않는다. 2026 이하 기준에서 신기준으로의 매핑은 `docs/EIP_RESEARCH.md` §2.3 에 있다.
+- 검수는 기존 §3 흐름 그대로다. 체크리스트에 "정답이 하나뿐인가(복수 정답·정답 없음)", "특정 기출과 지문이 같은가" 를 추가한다.
+
+## 3.3 자체 제작 면접 카드 (interview-original)
+
+주인 결정 2026-12-07. 레포·강의 소스로 메울 수 없는 면접 공백(ML 시스템 디자인, LLM 응용 등, `docs/MLE_RESEARCH.md`)은 CC 가 직접 쓴다. `sourceId: interview-original`(`kind: original`, CC-BY-4.0) 하나를 직무(mle·rs·agent·ds) 공통으로 쓴다. 공개 면접 가이드·후기는 주제 범위 판단에만 쓰고, 문항·해설 원문과 그 "변형"은 넣지 않는다. 흐름·검수·꼬리질문 규칙은 §3 그대로다(검수는 다른 계열).
+
+## 3.4 시험 트랙 (cim 투자자산운용사, cca 신용분석사)
+
+주인 결정 2026-12-02: 두 시험 모두 첫 회차 전 범위, 자체 작성 콘텐츠는 `Self-Owned`(비공개, 재배포 안 함), **공개 repo 에 올리지 않는다**. 근거와 설계는 `docs/EXAMS_FINANCE.md`. §3.2(eip)의 카드 규칙(트랙 단독 `roles`, `concept`·`mcq` 만, `examStandards`·`syllabusRefs`·`reviewTarget.cardId` 필수, 꼬리질문 없음, mcq `## 해설` 은 제출 뒤에만)을 그대로 따르고, 아래만 다르다.
+
+- **보관 위치**: 카드(`questions/<topicId>/*.md`)와 계산 spec(`calc/<cardId>.yaml`)은 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR`(기본 `~/.local/share/study-platform/private`, repo 밖)에만 둔다. 공개 repo 에는 schema·출처 메타(`cim-original`·`cca-original`)·토픽 트리·범위 manifest·코드만 있다. `ingest check`·서버·`lib/content/load.ts` 가 같은 규칙으로 읽고, 오버레이 카드는 `Self-Owned` 출처만, 공개 카드는 `Self-Owned` 출처 금지다(오버레이 PR). 오버레이가 없으면 공개 콘텐츠만으로 동작한다.
+- **출처**: `license: Self-Owned` 는 `kind: original` 에만 쓴다(스키마). 기출·복원 기출·교재 문장·교재 요약은 넣지 않는다. 교재는 범위 확인(목차 수준)에만 쓴다.
+- **토픽·범위**: `cim`(과목 3, 세부과목 16) · `cca`(과목 4, 세부 7). 정본은 `pipeline/manifests/exams/cim-2026.json`·`cca-2027.json`(`trackSpec`, §3.2). 공식 원문은 과목·세부과목·문항 수(투운사)/배점(신용분석사)뿐이고, 단원 이하는 study_platform 이 나눈 학습 단위다(`verifiedAgainstOriginal: false`).
+- **보기 수**: `trackSpec.choiceCount` — `cca` mcq 5개(공식), `cim` mcq 4개(공식 미확인, 확인되면 manifest 변경).
+- **기준일**: manifest 의 `volatile` 세부과목(투운사 세제·금융상품·부동산상품·자본시장법규·협회규정, 신용분석사 회계 3개) 카드는 `basis`(1차 근거: 법령 조문·기준서·산식)와 `asOf`(확인일)가 필수다(`ingest check`). 트랙 밖 카드는 `basis`·`asOf`·`calc` 를 쓰지 않는다.
+- **계산 문제**: 투운사·신용분석사 mcq 는 `calc`(true/false)를 명시한다. `true` 면 오버레이 `calc/<cardId>.yaml` 이 정답을 다시 계산해야 한다(`ingest calc-verify`, 코드 실행 없는 산식 평가).
+- 검수는 §3 흐름 그대로다(`status: draft`, 다른 계열 + 사람). 검수자도 비공개 디렉터리를 공개 위치로 옮기지 않는다.
 
 ## 3.1 ID·본문 규칙
 
@@ -57,7 +92,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
   - YouTube 챕터가 있는 강의(54/62편)는 챕터 = 구간이다. 챕터가 없는 강의(CS329A 등)는 AG 가 구간을 나누고 `s01` 부터 번호를 매긴 뒤 manifest 반영 PR 을 CC 에 요청한다.
   - CC 는 아직 강의 파일이 없는 구간 ID 를 문항의 `reviewTarget.segmentId` 로 참조할 수 있다. `ingest check` 는 manifest 에 있으면 통과시키고 경고만 남긴다.
 - **문항 본문**: `## 문제` 로 시작한다. `concept` 은 `## 해설` 이 필수다. `open` 의 모범답안은 `rubric.modelAnswerKo` 에 둔다.
-- **개념 카드와 퀴즈 카드**: `type` 으로만 가른다. `concept` = 개념 카드(문제 + 해설). 채점하지 않으며 해설(`explanationMd`)을 펼친 뒤 FSRS 1–4 자가 평가만 한다. `open`·`mcq` = 퀴즈 카드(답을 내고 채점받는 카드). API 의 `type=quiz` 가 둘을 묶는다 (PR #7 `docs/API.md`). 채점(`POST /api/attempts`)이 없는 동안 UI 는 점수를 만들지 않고, draft 문항은 GRADER R2 대로 제출 뒤 모범답안만 보여 준다.
+- **개념 카드와 퀴즈 카드**: `type` 으로만 가른다. `concept` = 개념 카드(문제 + 해설). 채점하지 않으며 해설(`explanationMd`)을 펼친 뒤 FSRS 1–4 자가 평가만 한다. `open`·`mcq` = 퀴즈 카드(답을 내고 채점받는 카드). API 의 `type=quiz` 가 둘을 묶는다 (PR #7 `docs/API.md`). 채점(`POST /api/attempts`)은 mcq 만 있다(결정적). open 채점이 없는 동안 UI 는 점수를 만들지 않고, draft 문항은 GRADER R2 대로 제출 뒤 모범답안만 보여 준다.
 - **원본 자막 위치**: `~/.cache/study-platform/raw/yt/<lectureId>.json` (전체 cue) 과 `<lectureId>.md` (챕터별 30초 단위 압축본, LLM 입력용). `ingest transcripts` 가 만든다. 두 worktree 가 같은 경로를 공유하며, 어떤 경우에도 repo 에 commit 하지 않는다. `STUDY_RAW_DIR` 로 경로를 바꿀 수 있다.
 - **검증**: `cd pipeline && uv run ingest check`. 스키마, 참조 무결성(topic, source, note, segment), link_only 본문 길이, 구간 시각 범위, 파이프라인 강의 파일과 claims 원장의 일치(원장 스키마·판정 규칙 포함)를 검사한다. 0 errors 가 PR 조건이다.
 - **claims 원장**: `pipeline/manifests/claims/<lectureId>.json` 은 commit 한다. 한국어 문장·cue ID·인용 시각(초)·판정 결과만 있고 자막 원문은 없다(로컬 hook 이 12단어 복사를 검사). 자막·근거 팩·캐시·라벨 시트가 있는 `RAW_DIR/work/` 는 commit 하지 않는다.
@@ -67,7 +102,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 정본 구현은 Rust 서버 `server/` 이고 엔드포인트·필드는 `docs/API.md` 가 자세히 적는다 (PR #7). 문항 경로는 **`GET /api/cards/{id}`·`GET /api/cards`** 로 통일한다 (예전 `/api/questions/:id` 는 쓰지 않는다). 서버에 아직 없는 엔드포인트(대시보드·강의·채점, API.md §6)는 아래 타입이 정본이다. 복습은 서버에 구현됐고(API.md §4) 아래 타입은 그 응답의 요약이다. UI 는 서버를 호출하기 전까지 `lib/content/load.ts`(서버 전용)가 같은 모양을 `content/` 에서 만들고, `tests/parity/` 가 실제 서버 응답과 필드 단위로 비교한다 (CI `web` 의 `parity` job).
 
 ```ts
-type RoleId = "mle" | "rs" | "agent" | "ds";
+type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca";   // 시험 트랙: eip 정보처리기사 필기 (§3.2), cim 투자자산운용사·cca 신용분석사 (§3.4)
 type ContentStatus = "draft" | "reviewed" | "published";
 
 type Attribution = { sourceId: string; license: string; reuse: "verbatim" | "summary_link" | "link_only"; attribution: string; url: string };
@@ -119,15 +154,15 @@ type CardView = {
   id: string; topicId: string; sourceId: string; type: "concept" | "open" | "mcq";
   difficulty: "basic" | "intermediate" | "advanced"; roles: RoleId[]; status: ContentStatus;
   promptMd: string;                         // 본문 `## 문제` 구간
-  explanationMd?: string;                   // concept 만. `## 해설` 이후 전부
+  explanationMd?: string;                   // concept 만. `## 해설` 이후 전부. mcq 해설은 채점 응답으로만 (§3.2)
   choices?: string[];                       // mcq 만. answerIndex 는 내보내지 않는다
   modelAnswerKo?: string;                   // open 만. UI 는 제출 전에는 화면에 보이지 않는다
-  reviewTarget: { noteId?: string; segment?: { id: string; lectureId: string; videoId: string; startSec: number } };
+  reviewTarget: { noteId?: string; segment?: { id: string; lectureId: string; videoId: string; startSec: number }; cardId?: string }; // cardId: 오답 시 볼 개념 카드 (eip)
   attribution: Attribution;                 // url: 노트 canonicalUrl → 강의 구간(watch?v=…&t=…s) → 출처 URL
   followUps?: [FollowUpItem, FollowUpItem, FollowUpItem]; // order 1→3. concept·quiz 모두 가능 (§3)
 };
 
-// POST /api/attempts  body: { questionId: string; answer: string | number }   (서버 미구현. 퀴즈 카드만)
+// POST /api/attempts  body: { questionId: string; answer: string | number }   (mcq 만 구현: answer = 보기 인덱스. open 은 503 GRADER_UNAVAILABLE)
 type GradeResult = {
   questionId: string;
   score: number; maxScore: number;
@@ -137,6 +172,10 @@ type GradeResult = {
   feedbackKo: string;
   modelAnswerKo?: string;
   nextDue?: string;                         // RFC 3339, FSRS 결과
+  // mcq 만 (결정적 채점, score 0|1 / maxScore 1). 아래 둘은 카드 응답에 없고 여기서만 나온다 (§3.2)
+  correct?: boolean; chosenIndex?: number; correctIndex?: number;
+  explanationMd?: string;                   // mcq 의 `## 해설`
+  suggestedRating?: 1 | 3;                  // 오답 1(Again, UI 가 고정) / 정답 3(Good, 2·4 로 바꿀 수 있다)
 };
 
 // 복습 (FSRS, 단일 사용자 — 로그인 없음, 주인 결정 2026-12-01). 상세·오류·통계는 API.md §4
@@ -211,9 +250,10 @@ type LectureView = {
 ## 5. UI 불변식 (AG 가 지킨다)
 
 - 외부 콘텐츠를 렌더링하는 모든 곳에 `Attribution` 배지(출처·라이선스·원본 링크)를 둔다. M4 DOM 검사 대상이다.
+- 자체 제작 소스(`kind: original`, eip 카드)도 같은 배지를 단다. `attribution` 문자열에 "실제 기출 아님" 이 들어 있으므로(스키마), 그 문자열을 줄이지 말고 보인다.
 - NotebookLM이 만든 해설에는 "NotebookLM 생성" 표기를 붙인다 (`generatedBy`).
 - `status: draft` 강의 파일의 생성 콘텐츠(`summaryKo`, `syllabus`, `slideUnits`, `readingParagraphs`)는 학습자 화면에 보이지 않는다. 영상과 YouTube 챕터 이동만 남긴다. 검수를 통과한 `reviewed` 이상만 노출한다 (사용자 결정 2026-11-16). 가리는 곳은 데이터 로더다: draft 면 필드 자체를 빼서 HTML·RSC payload·JS 번들에 싣지 않는다. 개발 미리보기는 서버 전용 플래그 `STUDY_SHOW_DRAFT=1` 로만 켠다.
 - 강의 영상은 YouTube 임베드만 쓴다. 세그먼트를 클릭하면 `startSec` 로 이동한다.
 - 375px·1440px 에서 가로 스크롤이 없어야 한다.
-- 로그인·계정이 없는 단일 사용자 앱이다 (주인 결정 2026-12-01). 복습은 API 모드(`STUDY_API_URL`)에서 로그인 없이 저장하고, 파일 모드에서는 저장하지 않는 데모라고 화면에 밝힌다. 문항 화면의 답안 제출은 채점 API 가 생길 때까지 데모 로그인 뒤에 둔다.
+- 로그인·계정이 없는 단일 사용자 앱이다 (주인 결정 2026-12-01). 복습은 API 모드(`STUDY_API_URL`)에서 로그인 없이 저장하고, 파일 모드에서는 저장하지 않는 데모라고 화면에 밝힌다. 문항 화면의 답안 제출은 채점 API 가 생길 때까지 데모 로그인 뒤에 둔다. 4지선다(mcq)는 결정적 채점(§3.2)이라 로그인 없이 제출하고, 정답·해설은 채점 응답으로만 받는다. 오답이면 FSRS 평점을 Again(1)으로 고정한다.
 - 복습 큐도 카드 draft 를 숨기지 않고 `검수 전 (draft)` 배지를 단다 (문항 화면과 같다). draft 에서 빼는 것은 위 강의 생성 콘텐츠뿐이다.

@@ -75,3 +75,6 @@ coverage/
 *.db-shm
 *.sqlite
 *.sqlite3
+
+# 비공개 금융 콘텐츠 오버레이 (docs/EXAMS_FINANCE.md §10). 기본 위치는 repo 밖이고, repo 안에 둘 때는 이 경로만 쓴다
+/content-private
