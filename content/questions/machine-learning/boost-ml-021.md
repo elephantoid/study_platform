@@ -36,7 +36,7 @@ L1, L2 정규화에 대해 설명해주세요.
 L1 정규화는 특정 피쳐의 값이 매우 낮은 경우 (아웃라이어) 0에 수렴되는 특징이 있다. 특정 피쳐가 0이 되어 사라지는 것은 **feature selection** 과 동일하다고 볼 수 있다.
 
 $$
-Cost = \sum^N_{i=0} (y_i - \sum^M_{j=0} x_{ij}W_j)^2 + \lambda \sum^M_{j=0} |W_j|
+\mathrm{Cost} = \sum^N_{i=0} (y_i - \sum^M_{j=0} x_{ij}W_j)^2 + \lambda \sum^M_{j=0} |W_j|
 $$
 
 > **L2 정규화 (릿지 회귀)**
@@ -44,7 +44,7 @@ $$
 L2 정규화는 특정 웨이트의 값이 매우 낮아도 0에 수렴되지는 않고 가까워지는 특징이 있다. 이는 L1 정규화에 비해 강하지 않게 정규화를 실행하여 항상 선형 모델에 일반화 효과를 줄 수 있다.
 
 $$
-Cost = \sum^N_{i=0} (y_i - \sum^M_{j=0} x_{ij}W_j)^2 + \lambda \sum^M_{j=0} W_j^2
+\mathrm{Cost} = \sum^N_{i=0} (y_i - \sum^M_{j=0} x_{ij}W_j)^2 + \lambda \sum^M_{j=0} W_j^2
 $$
 
 loss 식에 람다 모델의 웨이트에 대한 L1 or L2 norm 을 더해줌으로써 모델의 일반화가 가능해진다.
@@ -62,16 +62,20 @@ Norm은 벡터의 크기를 나타내는 것으로 L1 Norm은 벡터의 절댓�
 - **L1 loss**
 
 $$
-L1LossFunction = \sum^n_{i=1} |y_{true} - y_{predicted}|
+\text{L1 Loss Function} = \sum^n_{i=1} |y_{\text{true}} - y_{\text{predicted}}|
 $$
 
 - L2 loss
 
 $$
-L2LossFunction = \sum^n_{i=1} (y_{true} - y_{predicted})^2
+\text{L2 Loss Function} = \sum^n_{i=1} (y_{\text{true}} - y_{\text{predicted}})^2
 $$
 
 **References**
 - [딥러닝 용어 정리, L1 Regularization, L2 Regularization 의 이해, 용도와 차이 설명 - 빛나는 나무](https://light-tree.tistory.com/125)
 - [L1, L2 Norm, Loss, Regularization? - 생각 정리](https://junklee.tistory.com/29)
 - [릿지회귀, 라쏘회귀, 엘라스틱넷 - 대학원생이 쉽게 설명해보기](https://hwiyong.tistory.com/93)
+
+---
+
+_검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있다._

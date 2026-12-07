@@ -14,6 +14,10 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1
   at: '2026-11-15'
+hidden:
+  reason: 정의형 키워드 카드(「binary tree」). 정의 위주이고 jbee-ds-003(Tree)·boost-ds-014(BST)가 이진 트리를 다룬다.
+  decidedBy: human
+  date: '2026-12-02'
 ---
 
 ## 문제

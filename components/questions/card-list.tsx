@@ -33,11 +33,17 @@ export function CardList({
   const topic = sp.get("topic") ?? "";
   const q = (sp.get("q") ?? "").trim().toLowerCase();
   const names = new Map(topics.map((t) => [t.id, t.name]));
+  const parent = new Map(topics.map((t) => [t.id, t.parentId]));
+  // 상위 토픽을 고르면 하위 토픽 카드까지 보인다 (API.md `topic` 과 같다: 과목 → 주요항목).
+  const inTopic = (id: string) => {
+    for (let t: string | undefined = id; t; t = parent.get(t)) if (t === topic) return true;
+    return false;
+  };
 
   const shown = cards.filter(
     (c) =>
       (kind === "all" || (kind === "quiz") === isQuizType(c.type)) &&
-      (!topic || c.topicId === topic) &&
+      (!topic || inTopic(c.topicId)) &&
       (!q || c.id.includes(q) || plain(c.promptMd).toLowerCase().includes(q))
   );
 
@@ -75,13 +81,12 @@ export function CardList({
             className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
           >
             <option value="">전체</option>
-            {topics
-              .filter((t) => t.parentId)
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
+            {/* 루트 토픽(예: eip-written)도 고를 수 있어야 그 링크로 들어왔을 때 선택이 보이고 해제할 수 있다 (AG 리뷰 #24) */}
+            {topics.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.parentId ? t.name : `[전체] ${t.name}`}
+              </option>
+            ))}
           </select>
         </label>
         {q && <Badge variant="outline">검색: {q}</Badge>}

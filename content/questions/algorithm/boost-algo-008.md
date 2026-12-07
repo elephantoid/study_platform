@@ -13,7 +13,7 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-11-25'
+  at: '2026-12-02'
 followUps:
 - id: boost-algo-008-f1
   order: 1
@@ -61,7 +61,7 @@ followUps:
 
 ## 문제
 
-Counting Sort
+계수 정렬(Counting Sort)은 비교 없이 어떻게 정렬하나요? 시간·공간 복잡도와 쓰기 어려운 경우를 설명하세요.
 
 ## 해설
 
@@ -133,3 +133,7 @@ $$
 
 - **복잡도**: 빈도를 세는 데 $O(N)$, 누적합에 $O(k)$, 결과를 채우는 데 $O(N)$으로 시간은 $O(N + k)$이다. 결과 배열 $N$과 카운트 배열 $k$로 공간도 $O(N + k)$이다. $k$가 $N$보다 훨씬 크면 메모리와 시간이 모두 낭비된다.
 - **안정성**: 누적합은 각 값이 놓일 **마지막** 자리를 가리킨다. 입력을 뒤에서부터 읽어 그 자리부터 채우면 같은 값의 원래 순서가 유지된다.
+
+---
+
+_문제 문장은 검수에서 면접 질문으로 고쳐 썼다. 원문 제목: 「Counting Sort」_

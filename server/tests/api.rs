@@ -8,7 +8,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use serde_json::Value;
+use serde_json::{Value, json};
 use study_server::content::{self, LoadError, Store};
 use tower::ServiceExt;
 
@@ -50,7 +50,7 @@ async fn get(store: Store, uri: &str) -> (StatusCode, Value) {
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
-/// `type:` of every question file, read independently of the loader.
+/// `type:` of every question file that is not hidden, read independently of the loader.
 fn types_on_disk() -> Vec<String> {
     fn walk(dir: &Path, out: &mut Vec<String>) {
         for e in fs::read_dir(dir).unwrap() {
@@ -59,6 +59,9 @@ fn types_on_disk() -> Vec<String> {
                 walk(&p, out);
             } else if p.extension().is_some_and(|x| x == "md") {
                 let text = fs::read_to_string(&p).unwrap();
+                if text.lines().any(|l| l.starts_with("hidden:")) {
+                    continue; // left out of the store (CONTRACT §3)
+                }
                 let t = text.lines().find_map(|l| l.strip_prefix("type: ")).unwrap();
                 out.push(t.trim().to_owned());
             }
@@ -88,9 +91,10 @@ fn real_content_loads_every_card_and_splits_concept_from_quiz() {
 }
 
 #[test]
-fn real_concept_cards_have_explanations_and_quiz_cards_do_not() {
+fn real_concept_and_mcq_cards_have_explanations_and_open_cards_do_not() {
+    // mcq explanations stay server side until an answer is submitted (CONTRACT §3.2).
     for c in real_store().cards() {
-        if c.card_type.is_quiz() {
+        if c.card_type == study_server::content::model::CardType::Open {
             assert!(c.explanation_md.is_none(), "{}", c.id);
         } else {
             assert!(
@@ -419,6 +423,50 @@ async fn follow_ups_are_served_in_order_with_the_card() {
     assert!(v.get("followUps").is_none());
 }
 
+const HIDDEN: &str = "hidden: { reason: r, decidedBy: human, date: 2026-12-02 }\n";
+
+#[tokio::test]
+async fn hidden_cards_are_left_out_of_every_route() {
+    let dir = fixture(
+        "hidden",
+        &[("c1", concept("c1", HIDDEN)), ("c2", concept("c2", ""))],
+    );
+    let (_, list) = get(load_fixture(&dir).unwrap(), "/api/cards").await;
+    assert_eq!(list["total"], 1);
+    assert_eq!(list["items"][0]["id"], "c2");
+    let (status, _) = get(load_fixture(&dir).unwrap(), "/api/cards/c1").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, topics) = get(load_fixture(&dir).unwrap(), "/api/topics").await;
+    let algo = topics["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "algorithm")
+        .unwrap();
+    assert_eq!(algo["cardCounts"]["concept"], 1);
+    let (_, queue) = get(load_fixture(&dir).unwrap(), "/api/review/queue").await;
+    let ids: Vec<_> = queue["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["questionId"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids, ["c2"]);
+}
+
+#[test]
+fn hidden_cards_are_still_validated() {
+    let bad = concept(
+        "c1",
+        "hidden: { reason: r, decidedBy: claude-code, date: 2026-12-02 }\n",
+    );
+    let e = errors(load_fixture(&fixture("hidden-bad", &[("c1", bad)])));
+    assert!(
+        e.contains("questions/algorithm/c1.md") && e.contains("decidedBy"),
+        "{e}"
+    );
+}
+
 #[test]
 fn follow_up_with_foreign_id_is_rejected() {
     let fus = format!(
@@ -555,4 +603,256 @@ fn prompt_heading_must_be_a_whole_line() {
     let bad = concept("c1", "").replace("## 문제\n", "## 문제점\n");
     let e = errors(load_fixture(&fixture("heading", &[("c1", bad)])));
     assert!(e.contains("'## 문제' line"), "{e}");
+}
+
+// ---------- exam track (eip, 정보처리기사 필기) ----------
+
+fn eip(id: &str, card_type: &str, target: &str, extra: &str, body: &str) -> String {
+    format!(
+        "---
+id: {id}
+topicId: eip-w-db-sql-use
+sourceId: eip-original
+type: {card_type}
+difficulty: basic
+roles: [eip]
+examStandards: [eip-w-2027]
+syllabusRefs: ['2.2.2.4']
+reviewTarget: {{ cardId: {target} }}
+status: draft
+generation: {{ by: claude-code, model: test, at: 2026-12-02 }}
+{extra}---
+
+{body}"
+    )
+}
+
+const QA: &str = "## 문제\n\nQ?\n\n## 해설\n\nA.\n";
+const MCQ_EXTRA: &str = "choices: [a, b, c, d]\nanswerIndex: 1\n";
+
+#[tokio::test]
+async fn eip_cards_load_and_link_to_their_concept_card() {
+    let dir = fixture(
+        "eip-ok",
+        &[
+            ("e1", eip("e1", "concept", "e2", "", QA)),
+            ("e2", eip("e2", "concept", "e1", "", QA)),
+            ("q1", eip("q1", "mcq", "e1", MCQ_EXTRA, QA)),
+        ],
+    );
+    let (_, v) = get(load_fixture(&dir).unwrap(), "/api/cards/q1").await;
+    assert_eq!(v["reviewTarget"]["cardId"], "e1");
+    assert_eq!(v["roles"], json!(["eip"]));
+    assert_eq!(v["attribution"]["sourceId"], "eip-original");
+}
+
+#[test]
+fn eip_card_target_must_be_another_concept_card() {
+    let e = errors(load_fixture(&fixture(
+        "eip-target",
+        &[
+            ("e1", eip("e1", "concept", "q2", "", QA)),
+            ("q1", eip("q1", "mcq", "missing", MCQ_EXTRA, QA)),
+            ("q2", eip("q2", "mcq", "e1", MCQ_EXTRA, QA)),
+        ],
+    )));
+    assert!(e.contains("reviewTarget.cardId missing not found"), "{e}");
+    assert!(
+        e.contains("e1: reviewTarget.cardId q2 must be another concept card"),
+        "{e}"
+    );
+}
+
+#[test]
+fn exposed_card_may_not_target_a_hidden_concept_card() {
+    let hidden = "hidden: { reason: r, decidedBy: human, date: 2026-12-02 }\n";
+    let e = errors(load_fixture(&fixture(
+        "eip-target-hidden",
+        &[
+            ("e1", eip("e1", "concept", "e2", hidden, QA)),
+            ("e2", eip("e2", "concept", "e1", hidden, QA)),
+            ("q1", eip("q1", "mcq", "e1", MCQ_EXTRA, QA)),
+        ],
+    )));
+    // q1 is exposed and would link to a 404; the hidden pair may point at each other.
+    assert!(e.contains("q1: reviewTarget.cardId e1 is hidden"), "{e}");
+    assert!(
+        !e.contains("e1: reviewTarget") && !e.contains("e2: reviewTarget"),
+        "{e}"
+    );
+}
+
+#[test]
+fn mcq_without_explanation_is_rejected() {
+    let e = errors(load_fixture(&fixture(
+        "eip-no-expl",
+        &[
+            ("e1", eip("e1", "concept", "e2", "", QA)),
+            ("e2", eip("e2", "concept", "e1", "", QA)),
+            ("q1", eip("q1", "mcq", "e1", MCQ_EXTRA, "## 문제\n\nQ?\n")),
+        ],
+    )));
+    assert!(e.contains("mcq question needs a '## 해설' section"), "{e}");
+}
+
+#[test]
+fn eip_card_without_exam_standard_is_rejected() {
+    let bad = eip("q1", "mcq", "e1", MCQ_EXTRA, QA).replace("examStandards: [eip-w-2027]\n", "");
+    let e = errors(load_fixture(&fixture("eip-std", &[("q1", bad)])));
+    assert!(e.contains("examStandards"), "{e}");
+}
+
+#[test]
+fn eip_rules_from_the_exam_manifest_are_enforced() {
+    let e = errors(load_fixture(&fixture(
+        "eip-manifest",
+        &[
+            ("e1", eip("e1", "concept", "e2", "", QA)),
+            ("e2", eip("e2", "concept", "e1", "", QA)),
+            (
+                "q1",
+                eip(
+                    "q1",
+                    "mcq",
+                    "e1",
+                    "choices: [a, b, c]\nanswerIndex: 1\n",
+                    QA,
+                ),
+            ),
+            (
+                "q2",
+                eip("q2", "mcq", "e1", MCQ_EXTRA, QA).replace("'2.2.2.4'", "'2.2.2.9'"),
+            ),
+            (
+                "q3",
+                eip("q3", "mcq", "e1", MCQ_EXTRA, QA).replace("eip-w-db-sql-use", "algorithm"),
+            ),
+        ],
+    )));
+    assert!(
+        e.contains("q1.md: eip-w-2027 mcq needs exactly 4 choices"),
+        "{e}"
+    );
+    assert!(e.contains("syllabusRef 2.2.2.9 not in eip-w-2027"), "{e}");
+    assert!(
+        e.contains("role eip and a topic under eip-written go together"),
+        "{e}"
+    );
+}
+
+#[test]
+fn eip_concept_needs_no_review_target() {
+    let concept = eip("e1", "concept", "x", "", QA).replace("reviewTarget: { cardId: x }\n", "");
+    let dir = fixture("eip-concept-no-target", &[("e1", concept)]);
+    let store = load_fixture(&dir).unwrap();
+    assert!(store.card("e1").is_some());
+}
+
+// ---------- private overlay (docs/EXAMS_FINANCE.md §10) ----------
+
+/// The fixture plus a `Self-Owned` source `own` (`kind: original`). The license value and the
+/// source kind arrive with the exam contract PRs; until then the fixture's schema copy gets them
+/// so the loader rule can be tested on either side of those PRs.
+fn fixture_with_own_source(name: &str, questions: &[(&str, String)]) -> PathBuf {
+    let dir = fixture(name, questions);
+    let mut schema: Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("schema.json")).unwrap()).unwrap();
+    for (enum_at, value) in [
+        ("/$defs/license/enum", content::SELF_OWNED),
+        ("/$defs/verbatimLicense/enum", content::SELF_OWNED),
+        ("/$defs/source/properties/kind/enum", "original"),
+    ] {
+        let e = schema.pointer_mut(enum_at).unwrap().as_array_mut().unwrap();
+        if !e.iter().any(|v| v == value) {
+            e.push(value.into());
+        }
+    }
+    fs::write(dir.join("schema.json"), schema.to_string()).unwrap();
+    let mut sources = fs::read_to_string(dir.join("sources.yaml")).unwrap();
+    sources.push_str(
+        "\n- { id: own, url: https://example.com/own, kind: original, license: Self-Owned, reuse: verbatim, attribution: '자체 제작 · 실제 기출 아님', checkedAt: 2026-12-02 }\n",
+    );
+    fs::write(dir.join("sources.yaml"), sources).unwrap();
+    dir
+}
+
+fn private_dir(name: &str, questions: &[(&str, String)]) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "{name}-private-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir_all(dir.join("questions/algorithm")).unwrap();
+    for (id, text) in questions {
+        fs::write(dir.join(format!("questions/algorithm/{id}.md")), text).unwrap();
+    }
+    dir
+}
+
+fn own(id: &str) -> String {
+    concept(id, "").replace("sourceId: jbee-interview-beginner", "sourceId: own")
+}
+
+fn load_private(dir: &Path, private: &Path) -> Result<Store, LoadError> {
+    content::load_with_private(
+        dir,
+        &repo().join("pipeline/manifests/videos.json"),
+        Some(private),
+    )
+}
+
+#[tokio::test]
+async fn private_overlay_cards_are_served_with_public_ones() {
+    let dir = fixture_with_own_source("overlay", &[("c1", concept("c1", ""))]);
+    let private = private_dir("overlay", &[("p1", own("p1"))]);
+    let (_, list) = get(load_private(&dir, &private).unwrap(), "/api/cards").await;
+    assert_eq!(list["total"], 2);
+    let (status, v) = get(load_private(&dir, &private).unwrap(), "/api/cards/p1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(v["attribution"]["license"], content::SELF_OWNED);
+}
+
+#[tokio::test]
+async fn missing_private_dir_loads_public_content_only() {
+    let dir = fixture_with_own_source("overlay-none", &[("c1", concept("c1", ""))]);
+    let (_, list) = get(
+        load_private(&dir, &dir.join("no-such-dir")).unwrap(),
+        "/api/cards",
+    )
+    .await;
+    assert_eq!(list["total"], 1);
+}
+
+#[test]
+fn private_card_must_cite_a_self_owned_source() {
+    let dir = fixture_with_own_source("overlay-mit", &[("c1", concept("c1", ""))]);
+    let private = private_dir("overlay-mit", &[("p1", concept("p1", ""))]);
+    let e = errors(load_private(&dir, &private));
+    assert!(
+        e.contains(
+            "private:questions/algorithm/p1.md: private overlay cards must cite a Self-Owned source"
+        ),
+        "{e}"
+    );
+}
+
+#[test]
+fn self_owned_source_is_refused_in_public_content() {
+    let dir = fixture_with_own_source("overlay-leak", &[("c1", own("c1"))]);
+    let e = errors(load_fixture(&dir));
+    assert!(
+        e.contains("Self-Owned source own must not be used in public content/"),
+        "{e}"
+    );
+}
+
+#[test]
+fn private_id_may_not_shadow_a_public_card() {
+    let dir = fixture_with_own_source("overlay-dup", &[("c1", concept("c1", ""))]);
+    let private = private_dir("overlay-dup", &[("c1", own("c1"))]);
+    let e = errors(load_private(&dir, &private));
+    assert!(e.contains("duplicate id c1"), "{e}");
 }

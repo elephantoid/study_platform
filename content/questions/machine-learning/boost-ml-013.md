@@ -61,12 +61,16 @@ $$
 |      4811      |       no.4        | <U>계란</U>, 우유, <U>맥주, 기저귀</U> |
 |      8091      |       no.5        |         계란, 우유, 맥주, 콜라         |
 
-$$ P(Y) = \frac{n(Y)}{N} = \frac{n \\{ no.2, no.3, no.4 \\} }{N} = \frac{3}{5} = 0.6 $$
+$$ P(Y) = \frac{n(Y)}{N} = \frac{n(\{\text{no.2}, \text{no.3}, \text{no.4}\})}{N} = \frac{3}{5} = 0.6 $$
 
-- 지지도(Support) = $s(X→Y) = \frac{n(X\cup Y)}{N} = \frac{n \\{ no.2, no.4 \\} }{N} = \frac{2}{5} = 0.4$
-- 신뢰도(Confidence) = $c(X→Y) = \frac{n(X\cup Y)}{n(X)} = \frac{n \\{ no.2, no.4 \\} }{n \\{ no.2, no.4, no.5 \\} } = \frac{2}{3} = 0.6667$
-- 향상도(Lift) = $Lift(X→Y) = \frac{c(X→Y)}{s(Y)} = \frac{0.6667}{0.6} = 1.1111$
+- 지지도(Support) = $s(X→Y) = \frac{n(X\cup Y)}{N} = \frac{n(\{\text{no.2}, \text{no.4}\})}{N} = \frac{2}{5} = 0.4$
+- 신뢰도(Confidence) = $c(X→Y) = \frac{n(X\cup Y)}{n(X)} = \frac{n(\{\text{no.2}, \text{no.4}\})}{n(\{\text{no.2}, \text{no.4}, \text{no.5}\})} = \frac{2}{3} = 0.6667$
+- 향상도(Lift) = $\operatorname{Lift}(X→Y) = \frac{c(X→Y)}{s(Y)} = \frac{0.6667}{0.6} = 1.1111$
 
 **References**
 - [[R 연관규칙(Association Rule)] 지지도(support), 신뢰도(confidence), 향상도(lift), IS측도, 교차지지도 - R, Python 분석과 프로그래밍의 친구 (by R Friend)](https://rfriend.tistory.com/191)
 - [ADP 필기 올패키지 데이터 분석 전문가](https://search.shopping.naver.com/search/all?where=all&frm=NVSCTAB&query=ADP+%ED%95%84%EA%B8%B0+%EC%98%AC%ED%8C%A8%ED%82%A4%EC%A7%80+%EB%8D%B0%EC%9D%B4%ED%84%B0+%EB%B6%84%EC%84%9D+%EC%A0%84%EB%AC%B8%EA%B0%80)
+
+---
+
+_검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있다._

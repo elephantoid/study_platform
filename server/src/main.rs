@@ -48,7 +48,11 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), StartupError> {
     let cfg = Config::from_env()?;
-    let store = content::load(&cfg.content_dir, &cfg.manifest_path)?;
+    let store = content::load_with_private(
+        &cfg.content_dir,
+        &cfg.manifest_path,
+        cfg.private_content_dir.as_deref(),
+    )?;
     let quiz = store
         .cards()
         .iter()
