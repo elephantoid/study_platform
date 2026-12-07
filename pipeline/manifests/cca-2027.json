@@ -1,0 +1,450 @@
+{
+ "standard": "cca-2027",
+ "title": "신용분석사 시험범위 (2027년 시행 회차)",
+ "issuer": "한국금융연수원",
+ "url": "https://www.kbi.or.kr/platformWeb/Qual.do?cmd=openPage&pageName=qualInfo&p_iQlfn=01",
+ "transcribedFrom": "https://www.kbi.or.kr/platformWeb/Qual.do?cmd=openPage&pageName=qualInfo&p_iQlfn=01",
+ "transcribedAt": "2026-12-02",
+ "verifiedAgainstOriginal": false,
+ "note": "부·과목·세부내용·배점은 연수원 자격정보 원문. 문항 수는 공개되지 않아 배점(points)으로 가중한다. details·subs 는 study_platform 이 나눈 학습 단위이며 주요학습내용(CCA_contents.pdf)·교재 목차와 대조 전이다. 회계 단원은 공식 참고도서가 일반기업회계기준이므로 그 기준으로 잡았다. syllabusRefs = 과목.세부내용.단원.세부단원",
+ "format": {
+  "durationMin": 300,
+  "points": 500,
+  "choiceCount": 5,
+  "passRule": {
+   "subjectMinRatio": 0.4,
+   "groupAverages": [
+    {
+     "group": "1부",
+     "subjects": [
+      1,
+      2
+     ],
+     "minRatio": 0.6
+    },
+    {
+     "group": "2부",
+     "subjects": [
+      3,
+      4
+     ],
+     "minRatio": 0.6
+    }
+   ],
+   "partialPass": "한 부만 충족하면 그 부를 이후 연속 3회(2년 이내) 면제"
+  }
+ },
+ "subjects": [
+  {
+   "no": 1,
+   "name": "회계학 Ⅰ",
+   "part": "1부",
+   "topicId": "cca-acct1",
+   "points": 100,
+   "items": [
+    {
+     "no": 1,
+     "name": "기업회계기준",
+     "topicId": "cca-acct1-gaap",
+     "points": 100,
+     "volatile": true,
+     "details": [
+      {
+       "no": 1,
+       "name": "재무보고와 재무제표",
+       "subs": [
+        {
+         "no": 1,
+         "name": "재무회계 개념체계"
+        },
+        {
+         "no": 2,
+         "name": "재무제표의 작성과 표시"
+        }
+       ]
+      },
+      {
+       "no": 2,
+       "name": "자산",
+       "subs": [
+        {
+         "no": 1,
+         "name": "현금성자산과 금융자산"
+        },
+        {
+         "no": 2,
+         "name": "재고자산"
+        },
+        {
+         "no": 3,
+         "name": "유형자산(취득·감가상각·재평가·손상)"
+        },
+        {
+         "no": 4,
+         "name": "무형자산"
+        },
+        {
+         "no": 5,
+         "name": "투자부동산"
+        }
+       ]
+      },
+      {
+       "no": 3,
+       "name": "부채와 자본",
+       "subs": [
+        {
+         "no": 1,
+         "name": "금융부채와 사채"
+        },
+        {
+         "no": 2,
+         "name": "충당부채와 우발부채"
+        },
+        {
+         "no": 3,
+         "name": "자본과 자본조정"
+        }
+       ]
+      },
+      {
+       "no": 4,
+       "name": "수익·비용",
+       "subs": [
+        {
+         "no": 1,
+         "name": "수익 인식"
+        },
+        {
+         "no": 2,
+         "name": "종업원급여"
+        },
+        {
+         "no": 3,
+         "name": "법인세회계(이연법인세)"
+        }
+       ]
+      },
+      {
+       "no": 5,
+       "name": "회계변경과 오류수정",
+       "subs": [
+        {
+         "no": 1,
+         "name": "회계정책·추정의 변경"
+        },
+        {
+         "no": 2,
+         "name": "오류수정"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "no": 2,
+   "name": "회계학 Ⅱ",
+   "part": "1부",
+   "topicId": "cca-acct2",
+   "points": 100,
+   "items": [
+    {
+     "no": 1,
+     "name": "기업결합회계",
+     "topicId": "cca-acct2-combination",
+     "points": 50,
+     "volatile": true,
+     "details": [
+      {
+       "no": 1,
+       "name": "사업결합",
+       "subs": [
+        {
+         "no": 1,
+         "name": "취득법과 영업권"
+        },
+        {
+         "no": 2,
+         "name": "염가매수차익"
+        }
+       ]
+      },
+      {
+       "no": 2,
+       "name": "연결재무제표",
+       "subs": [
+        {
+         "no": 1,
+         "name": "지배력과 연결 범위"
+        },
+        {
+         "no": 2,
+         "name": "연결 절차와 비지배지분"
+        },
+        {
+         "no": 3,
+         "name": "내부거래 제거"
+        },
+        {
+         "no": 4,
+         "name": "연결 현금흐름"
+        }
+       ]
+      },
+      {
+       "no": 3,
+       "name": "지분법",
+       "subs": [
+        {
+         "no": 1,
+         "name": "지분법 적용과 손익 인식"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "no": 2,
+     "name": "특수회계",
+     "topicId": "cca-acct2-special",
+     "points": 50,
+     "volatile": true,
+     "details": [
+      {
+       "no": 1,
+       "name": "외화와 파생상품",
+       "subs": [
+        {
+         "no": 1,
+         "name": "외화환산"
+        },
+        {
+         "no": 2,
+         "name": "파생상품과 위험회피회계"
+        }
+       ]
+      },
+      {
+       "no": 2,
+       "name": "기타 특수회계",
+       "subs": [
+        {
+         "no": 1,
+         "name": "리스"
+        },
+        {
+         "no": 2,
+         "name": "건설형 공사계약"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "no": 3,
+   "name": "신용분석",
+   "part": "2부",
+   "topicId": "cca-credit",
+   "points": 200,
+   "items": [
+    {
+     "no": 1,
+     "name": "재무분석",
+     "topicId": "cca-credit-fin",
+     "points": 70,
+     "volatile": false,
+     "details": [
+      {
+       "no": 1,
+       "name": "재무비율 분석",
+       "subs": [
+        {
+         "no": 1,
+         "name": "수익성"
+        },
+        {
+         "no": 2,
+         "name": "안정성"
+        },
+        {
+         "no": 3,
+         "name": "활동성"
+        },
+        {
+         "no": 4,
+         "name": "성장성·생산성"
+        }
+       ]
+      },
+      {
+       "no": 2,
+       "name": "손익구조 분석",
+       "subs": [
+        {
+         "no": 1,
+         "name": "레버리지 분석(영업·재무·결합)"
+        },
+        {
+         "no": 2,
+         "name": "손익분기점 분석"
+        },
+        {
+         "no": 3,
+         "name": "듀폰 분해"
+        }
+       ]
+      },
+      {
+       "no": 3,
+       "name": "부실 예측",
+       "subs": [
+        {
+         "no": 1,
+         "name": "부실 징후와 예측 모형"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "no": 2,
+     "name": "현금흐름분석",
+     "topicId": "cca-credit-cf",
+     "points": 80,
+     "volatile": false,
+     "details": [
+      {
+       "no": 1,
+       "name": "현금흐름표",
+       "subs": [
+        {
+         "no": 1,
+         "name": "직접법과 간접법"
+        },
+        {
+         "no": 2,
+         "name": "활동별 현금흐름의 해석"
+        }
+       ]
+      },
+      {
+       "no": 2,
+       "name": "현금흐름 분석",
+       "subs": [
+        {
+         "no": 1,
+         "name": "현금흐름 비율"
+        },
+        {
+         "no": 2,
+         "name": "운전자본과 현금순환주기"
+        },
+        {
+         "no": 3,
+         "name": "이익의 질과 발생액"
+        },
+        {
+         "no": 4,
+         "name": "현금흐름과 상환능력"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "no": 3,
+     "name": "시장환경분석",
+     "topicId": "cca-credit-market",
+     "points": 50,
+     "volatile": false,
+     "details": [
+      {
+       "no": 1,
+       "name": "거시환경",
+       "subs": [
+        {
+         "no": 1,
+         "name": "경기·금리·환율과 기업 실적"
+        }
+       ]
+      },
+      {
+       "no": 2,
+       "name": "산업분석",
+       "subs": [
+        {
+         "no": 1,
+         "name": "산업 구조와 경쟁"
+        },
+        {
+         "no": 2,
+         "name": "산업 수명주기와 위험"
+        }
+       ]
+      },
+      {
+       "no": 3,
+       "name": "비재무 요인",
+       "subs": [
+        {
+         "no": 1,
+         "name": "경영진·지배구조·사업 위험"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "no": 4,
+   "name": "종합신용평가",
+   "part": "2부",
+   "topicId": "cca-rating",
+   "points": 100,
+   "items": [
+    {
+     "no": 1,
+     "name": "신용평가 종합사례",
+     "topicId": "cca-rating-case",
+     "points": 100,
+     "volatile": false,
+     "details": [
+      {
+       "no": 1,
+       "name": "신용평가 체계",
+       "subs": [
+        {
+         "no": 1,
+         "name": "신용등급과 부도율"
+        },
+        {
+         "no": 2,
+         "name": "재무·비재무 평가 결합"
+        }
+       ]
+      },
+      {
+       "no": 2,
+       "name": "종합 사례",
+       "subs": [
+        {
+         "no": 1,
+         "name": "사례 기업 분석과 등급 판단"
+        },
+        {
+         "no": 2,
+         "name": "여신 의사결정"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

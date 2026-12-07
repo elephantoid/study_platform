@@ -2,8 +2,9 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
-from . import audit, check, extract_interview, extract_notes, gate, repos, sources, transcripts, youtube
+from . import audit, calcverify, check, extract_interview, extract_notes, gate, repos, sources, transcripts, youtube
 from .config import MANIFEST_DIR, PRIVATE_CONTENT
 from .failguard import Aborted, FailGuard
 from .lecture import cli as lecture_cli
@@ -23,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ingest")
     ap.add_argument(
         "step",
-        choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "all", "eip-coverage",
+        choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "calc-verify", "all", "eip-coverage",
                  # Lecture grounding (docs/LECTURE_PIPELINE.md). Deterministic, never part of `all`.
                  "lecture-pack", "lecture-check", "lecture-draft", "lecture-judge", "lecture-run",
                  "lecture-regress", "lecture-sample", "lecture-label", "lecture-render", "lecture-repair", "lecture-chunkjudge"],
@@ -48,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sheet", help="lecture-label: a lecture-sample folder (with key.json)")
     ap.add_argument("--stage", choices=["label", "verify", "tiebreak", "report"], default="report",
                     help="lecture-label: label (cheap model) | verify (stronger model) | tiebreak (Opus on disputes) | report (no calls)")
+    ap.add_argument("--root", help="calc-verify: content root holding questions/ and calc/, default the private overlay STUDY_PRIVATE_CONTENT_DIR (docs/EXAMS_FINANCE.md §8)")
     ap.add_argument("--cached-only", action="store_true", help="lecture-chunkjudge: no calls; report the sentences both judges have answered (partial)")
     ap.add_argument("--audit-labels", help="lecture-label: the owner's filled audit/sheet.md or .csv; prints the model labels' error rate. lecture-chunkjudge: also compares both judges with the owner on the audited cards")
     args = ap.parse_args(argv)
@@ -62,6 +64,12 @@ def main(argv: list[str] | None = None) -> int:
         for e in errors:
             print("error:", e, file=sys.stderr)
         print(f"check: {len(errors)} errors, {len(warnings)} warnings")
+        return 1 if errors else 0
+    if args.step == "calc-verify":
+        errors, n = calcverify.verify(Path(args.root).expanduser() if args.root else PRIVATE_CONTENT)
+        for e in errors:
+            print("error:", e, file=sys.stderr)
+        print(f"calc-verify: {n} specs, {len(errors)} errors")
         return 1 if errors else 0
     if args.step == "eip-coverage":
         return check.print_coverage("eip-w-2027")
