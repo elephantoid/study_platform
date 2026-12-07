@@ -74,21 +74,30 @@ def manifest_segments() -> set[str]:
 
 @lru_cache(maxsize=None)
 def exam_manifests() -> dict[str, dict]:
-    """{examStandard: manifest} for every `pipeline/manifests/exams/*.json` that declares an `examSpec`."""
+    """{examStandard: manifest} for every `pipeline/manifests/exams/*.json` that declares an `examSpec` or a `trackSpec`.
+
+    examSpec = full mock-exam structure (eip). trackSpec = its track part only (track, rootTopic, name,
+    choiceCount) for exams whose structure does not fit examSpec, e.g. cim·cca with per-subject question
+    counts (CONTRACT §3.4). A manifest declares exactly one of them."""
     out = {}
     for p in sorted((MANIFEST_DIR / "exams").glob("*.json")):
         try:
             t = json.loads(p.read_text())
         except ValueError:
             continue
-        if isinstance(t, dict) and "examSpec" in t and "standard" in t:
+        if isinstance(t, dict) and ("examSpec" in t or "trackSpec" in t) and "standard" in t:
             out[t["standard"]] = t
     return out
 
 
+def track_spec(t: dict) -> dict:
+    """The track part every exam manifest has: examSpec, or trackSpec when there is no examSpec."""
+    return t.get("examSpec") or t["trackSpec"]
+
+
 def exam_tracks() -> dict[str, str]:
-    """{track roleId: root topic id} from the examSpecs (docs/CONTRACT.md §3.2)."""
-    return {t["examSpec"]["track"]: t["examSpec"]["rootTopic"] for t in exam_manifests().values()}
+    """{track roleId: root topic id} from the examSpecs and trackSpecs (docs/CONTRACT.md §3.2)."""
+    return {track_spec(t)["track"]: track_spec(t)["rootTopic"] for t in exam_manifests().values()}
 
 
 @lru_cache(maxsize=None)
@@ -104,6 +113,15 @@ def syllabus(standard: str) -> dict[str, str] | None:
         for d in i["details"]
         for x in d["subs"]
     }
+
+
+@lru_cache(maxsize=None)
+def volatile_topics(standard: str) -> frozenset[str]:
+    """Item topicIds marked `volatile` in an exam manifest: laws, tax, rules that get amended."""
+    t = exam_manifests().get(standard)
+    if t is None:
+        return frozenset()
+    return frozenset(i["topicId"] for s in t["subjects"] for i in s["items"] if i.get("volatile"))
 
 
 def coverage(standard: str, questions) -> dict[str, dict[str, int]]:
@@ -150,11 +168,15 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
         if t.get("parentId") and t["parentId"] not in topics:
             errors.append(f"topics.yaml {t['id']}: unknown parentId {t['parentId']}")
     sources = {s.id: s for s in load_sources()}
-    v_spec = jsonschema.Draft202012Validator({**schema, "$ref": "#/$defs/examSpec"})
     for std, t in exam_manifests().items():
-        errors += [f"manifest {std} examSpec: {e.message}" for e in v_spec.iter_errors(t["examSpec"])]
-        if t["examSpec"]["rootTopic"] not in topics:
-            errors.append(f"manifest {std}: examSpec.rootTopic {t['examSpec']['rootTopic']} is not a topic")
+        if ("examSpec" in t) == ("trackSpec" in t):
+            errors.append(f"manifest {std}: declare exactly one of examSpec and trackSpec")
+            continue
+        key = "examSpec" if "examSpec" in t else "trackSpec"
+        v_spec = jsonschema.Draft202012Validator({**schema, "$ref": f"#/$defs/{key}"})
+        errors += [f"manifest {std} {key}: {e.message}" for e in v_spec.iter_errors(t[key])]
+        if t[key].get("rootTopic") not in topics:
+            errors.append(f"manifest {std}: {key}.rootTopic {t[key].get('rootTopic')} is not a topic")
 
     docs: dict[str, dict[str, tuple[Path, dict, str]]] = {k: {} for k in KINDS}
     for kind in KINDS:
@@ -221,12 +243,16 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
                 for track, root in exam_tracks().items():
                     if (track in (f.get("roles") or [])) != under(topics, f.get("topicId"), root):
                         errors.append(f"{rel}: role {track} and a topic under {root} go together")
+                if any(f.get("topicId") in volatile_topics(std) for std in f.get("examStandards") or []):
+                    missing = [k for k in ("basis", "asOf") if not f.get(k)]
+                    if missing:
+                        errors.append(f"{rel}: topic {f.get('topicId')} is amended over time; needs {' and '.join(missing)}")
                 for std in f.get("examStandards") or []:
                     refs = syllabus(std)
                     if refs is None:
                         errors.append(f"{rel}: no syllabus manifest for {std}")
                         continue
-                    spec = exam_manifests()[std]["examSpec"]
+                    spec = track_spec(exam_manifests()[std])
                     if spec["track"] not in (f.get("roles") or []):
                         errors.append(f"{rel}: examStandard {std} belongs to track {spec['track']}")
                     if f.get("type") == "mcq" and len(f.get("choices") or []) != spec["choiceCount"]:

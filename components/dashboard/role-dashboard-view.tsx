@@ -55,7 +55,7 @@ export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { das
           </div>
         </div>
 
-        <nav aria-label="직무 선택" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <nav aria-label="직무 선택" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {ROLE_IDS.map((id) => {
             const active = id === dashboard.role.id;
             return (

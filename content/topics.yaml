@@ -66,3 +66,44 @@
 - { id: eip-w-ism-itpm, name: "IT프로젝트 정보시스템 구축관리", parentId: eip-w-ism, roles: { eip: 3 } }
 - { id: eip-w-ism-sw-sec, name: "소프트웨어 개발 보안 구축", parentId: eip-w-ism, roles: { eip: 3 } }
 - { id: eip-w-ism-sys-sec, name: "시스템 보안 구축", parentId: eip-w-ism, roles: { eip: 3 } }
+
+# --- 투자자산운용사 (시험 트랙 cim, 협회 표준교재 2026년판) · 신용분석사 (시험 트랙 cca, 2027년 회차) ---
+# 주인 결정 2026-12-02. 트리 정본은 pipeline/manifests/exams/cim-2026.json·cca-2027.json (CONTRACT §3.3).
+# 카드는 공개 repo 에 없다(비공개 오버레이). 이 트리는 이름만 담는다(교재 문장 없음).
+# 가중치: 투운사 세부과목 문항 수 8+ → 3, 5–7 → 2, ≤4 → 1. 신용분석사 배점 80+ → 3, 그 외 2. 과목·시험은 3.
+- id: cim
+  name: 투자자산운용사
+  roles: { cim: 3 }
+- { id: cim-s1, name: "1과목 금융상품 및 세제", parentId: cim, roles: { cim: 3 } }
+- { id: cim-s2, name: "2과목 투자운용 및 전략 Ⅱ 및 투자분석", parentId: cim, roles: { cim: 3 } }
+- { id: cim-s3, name: "3과목 직무윤리 및 법규/투자운용 및 전략Ⅰ 등", parentId: cim, roles: { cim: 3 } }
+- { id: cim-s1-tax, name: "세제관련 법규/세무전략", parentId: cim-s1, roles: { cim: 2 } }
+- { id: cim-s1-products, name: "금융상품", parentId: cim-s1, roles: { cim: 3 } }
+- { id: cim-s1-realestate, name: "부동산관련 상품", parentId: cim-s1, roles: { cim: 2 } }
+- { id: cim-s2-alt, name: "대안투자운용/투자전략", parentId: cim-s2, roles: { cim: 2 } }
+- { id: cim-s2-global, name: "해외증권투자운용/투자전략", parentId: cim-s2, roles: { cim: 2 } }
+- { id: cim-s2-analysis, name: "투자분석기법", parentId: cim-s2, roles: { cim: 3 } }
+- { id: cim-s2-risk, name: "리스크관리", parentId: cim-s2, roles: { cim: 3 } }
+- { id: cim-s3-ethics, name: "직무윤리", parentId: cim-s3, roles: { cim: 2 } }
+- { id: cim-s3-law, name: "자본시장 관련 법규", parentId: cim-s3, roles: { cim: 3 } }
+- { id: cim-s3-kofia-rules, name: "한국금융투자협회규정", parentId: cim-s3, roles: { cim: 1 } }
+- { id: cim-s3-equity, name: "주식투자운용/투자전략", parentId: cim-s3, roles: { cim: 2 } }
+- { id: cim-s3-bond, name: "채권투자운용/투자전략", parentId: cim-s3, roles: { cim: 2 } }
+- { id: cim-s3-deriv, name: "파생상품투자운용/투자전략", parentId: cim-s3, roles: { cim: 2 } }
+- { id: cim-s3-perf, name: "투자운용결과분석", parentId: cim-s3, roles: { cim: 1 } }
+- { id: cim-s3-macro, name: "거시경제", parentId: cim-s3, roles: { cim: 1 } }
+- { id: cim-s3-portfolio, name: "분산투자기법", parentId: cim-s3, roles: { cim: 2 } }
+- id: cca
+  name: 신용분석사
+  roles: { cca: 3 }
+- { id: cca-acct1, name: "1부 회계학 Ⅰ", parentId: cca, roles: { cca: 3 } }
+- { id: cca-acct2, name: "1부 회계학 Ⅱ", parentId: cca, roles: { cca: 3 } }
+- { id: cca-credit, name: "2부 신용분석", parentId: cca, roles: { cca: 3 } }
+- { id: cca-rating, name: "2부 종합신용평가", parentId: cca, roles: { cca: 3 } }
+- { id: cca-acct1-gaap, name: "기업회계기준", parentId: cca-acct1, roles: { cca: 3 } }
+- { id: cca-acct2-combination, name: "기업결합회계", parentId: cca-acct2, roles: { cca: 2 } }
+- { id: cca-acct2-special, name: "특수회계", parentId: cca-acct2, roles: { cca: 2 } }
+- { id: cca-credit-fin, name: "재무분석", parentId: cca-credit, roles: { cca: 2 } }
+- { id: cca-credit-cf, name: "현금흐름분석", parentId: cca-credit, roles: { cca: 3 } }
+- { id: cca-credit-market, name: "시장환경분석", parentId: cca-credit, roles: { cca: 2 } }
+- { id: cca-rating-case, name: "신용평가 종합사례", parentId: cca-rating, roles: { cca: 3 } }

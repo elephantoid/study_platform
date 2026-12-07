@@ -4,10 +4,10 @@
  * 파일 로더(lib/content/load.ts)와 Rust API 클라이언트(lib/content/api.ts)가 같은 모양을 만들고, lib/content/source.ts 가 STUDY_API_URL 로 둘 중 하나를 고른다.
  */
 
-/** 면접 직무 4개 + 시험 트랙 eip(정보처리기사 필기, 주인 결정 2026-12-02). */
-export type RoleId = "mle" | "rs" | "agent" | "ds" | "eip";
-export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds", "eip"];
-/** 시험 트랙인 roleId (schema `$defs/examTrack`). 구조는 manifest examSpec 이 정한다. */
+/** 면접 직무 4개 + 시험 트랙 eip(정보처리기사 필기)·cim(투자자산운용사)·cca(신용분석사). 주인 결정 2026-12-02. */
+export type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca";
+export const ROLE_IDS: RoleId[] = ["agent", "mle", "rs", "ds", "eip", "cim", "cca"];
+/** 모의고사 구조(manifest examSpec)가 있는 시험 트랙. cim·cca 는 trackSpec 만 있어(과목별 문항 수가 달라 모의고사 미지원) 일반 대시보드를 쓴다 (CONTRACT §3.2·§3.4). */
 export const EXAM_TRACKS: RoleId[] = ["eip"];
 
 /** pipeline/manifests/exams/<standard>.json 의 examSpec (schema `$defs/examSpec`). */
@@ -30,6 +30,8 @@ export const ROLE_NAMES: Record<RoleId, string> = {
   rs: "Research Scientist",
   ds: "Data Scientist",
   eip: "정보처리기사 필기",
+  cim: "투자자산운용사",
+  cca: "신용분석사",
 };
 
 export type ContentStatus = "draft" | "reviewed" | "published";

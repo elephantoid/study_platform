@@ -293,7 +293,7 @@ fn known_exam_standards_come_from_the_manifests() {
         .filter_map(Result::ok)
         .filter_map(|e| {
             let v: Value = serde_json::from_str(&fs::read_to_string(e.path()).ok()?).ok()?;
-            v.get("examSpec")?;
+            (v.get("examSpec").is_some() || v.get("trackSpec").is_some()).then_some(())?;
             Some(v["standard"].as_str()?.to_owned())
         })
         .collect();
@@ -301,6 +301,9 @@ fn known_exam_standards_come_from_the_manifests() {
     let store = real_store();
     assert_eq!(store.exam_standards(), on_disk);
     assert_eq!(store.exam_spec("eip-w-2027").unwrap().choice_count, 4);
+    // trackSpec-only exams (cim·cca) are known standards without a mock-exam spec.
+    assert!(store.exam_standards().contains(&"cim-2026"));
+    assert!(store.exam_spec("cim-2026").is_none());
 }
 
 #[tokio::test]

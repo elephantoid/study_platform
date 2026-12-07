@@ -19,8 +19,9 @@ pub struct Store {
     by_id: HashMap<String, usize>,
     topics: Vec<Topic>,
     source_ids: Vec<String>,
-    /// Exam standards with their spec, from `pipeline/manifests/exams/` (sorted by standard).
-    exams: Vec<(String, ExamSpec)>,
+    /// Exam standards from `pipeline/manifests/exams/` (sorted by standard), with the mock-exam
+    /// spec when the manifest has an `examSpec` (a `trackSpec`-only exam has none).
+    exams: Vec<(String, Option<ExamSpec>)>,
 }
 
 impl Store {
@@ -28,7 +29,7 @@ impl Store {
         mut cards: Vec<Card>,
         topics: Vec<Topic>,
         mut source_ids: Vec<String>,
-        mut exams: Vec<(String, ExamSpec)>,
+        mut exams: Vec<(String, Option<ExamSpec>)>,
     ) -> Self {
         exams.sort_by(|a, b| a.0.cmp(&b.0));
         cards.sort_by(|a, b| a.id.cmp(&b.id));
@@ -78,7 +79,7 @@ impl Store {
         self.exams
             .iter()
             .find(|(s, _)| s == standard)
-            .map(|(_, e)| e)
+            .and_then(|(_, e)| e.as_ref())
     }
 
     #[must_use]

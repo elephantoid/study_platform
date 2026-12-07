@@ -15,9 +15,11 @@
         "rs",
         "agent",
         "ds",
-        "eip"
+        "eip",
+        "cim",
+        "cca"
       ],
-      "description": "면접 직무 4개(mle·rs·agent·ds)와 시험 트랙(eip = 정보처리기사 필기). 주인 결정 2026-12-02"
+      "description": "면접 직무 4개(mle·rs·agent·ds)와 시험 트랙(eip = 정보처리기사 필기, cim = 투자자산운용사, cca = 신용분석사). 주인 결정 2026-12-02"
     },
     "status": {
       "enum": [
@@ -43,7 +45,8 @@
         "BSD-3-Clause",
         "CC-BY-4.0",
         "CC-BY-SA-4.0",
-        "YouTube-Standard"
+        "YouTube-Standard",
+        "Self-Owned"
       ],
       "description": "닫힌 목록. 새 라이선스는 계약 변경 PR 로 추가한다"
     },
@@ -53,7 +56,8 @@
         "Apache-2.0",
         "BSD-3-Clause",
         "CC-BY-4.0",
-        "CC-BY-SA-4.0"
+        "CC-BY-SA-4.0",
+        "Self-Owned"
       ]
     },
     "reviewGate": {
@@ -532,6 +536,23 @@
               }
             }
           }
+        },
+        {
+          "description": "Self-Owned = 주인만 쓰는 자체 제작물(비공개, 재배포 안 함). 카드는 공개 repo 가 아니라 비공개 오버레이에만 둔다 (CONTRACT §3.3)",
+          "if": {
+            "properties": {
+              "license": {
+                "const": "Self-Owned"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "original"
+              }
+            }
+          }
         }
       ]
     },
@@ -850,6 +871,50 @@
           "minItems": 1,
           "uniqueItems": true,
           "description": "출제기준 세세항목 번호 과목.주요항목.세부항목.세세항목. pipeline/manifests/exams/<examStandard>.json 에 있어야 한다 (ingest check)"
+        },
+        "basis": {
+          "type": "array",
+          "minItems": 1,
+          "description": "카드 내용의 1차 근거(법령 조문·회계기준 문단·표준 산식). 시험 트랙 카드만 (CONTRACT §3.3)",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "ref"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "statute",
+                  "regulation",
+                  "accounting-standard",
+                  "formula",
+                  "other"
+                ]
+              },
+              "ref": {
+                "type": "string",
+                "minLength": 1,
+                "description": "예: 자본시장과 금융투자업에 관한 법률 제9조"
+              },
+              "url": {
+                "$ref": "#/$defs/url"
+              },
+              "effectiveFrom": {
+                "$ref": "#/$defs/date",
+                "description": "그 조문·기준의 시행일"
+              }
+            }
+          }
+        },
+        "asOf": {
+          "$ref": "#/$defs/date",
+          "description": "작성자가 basis 를 확인한 날 (기준일). 개정되는 범위의 카드는 필수 (manifest volatile, ingest check)"
+        },
+        "calc": {
+          "type": "boolean",
+          "description": "계산 문제. true 면 비공개 오버레이 calc/<id>.yaml 로 정답을 다시 계산한다 (ingest calc-verify)"
         }
       },
       "allOf": [
@@ -949,6 +1014,21 @@
                   "required": [
                     "syllabusRefs"
                   ]
+                },
+                {
+                  "required": [
+                    "basis"
+                  ]
+                },
+                {
+                  "required": [
+                    "asOf"
+                  ]
+                },
+                {
+                  "required": [
+                    "calc"
+                  ]
                 }
               ]
             }
@@ -977,6 +1057,53 @@
           "then": {
             "required": [
               "reviewTarget"
+            ]
+          }
+        },
+        {
+          "description": "calc 는 mcq 만",
+          "if": {
+            "required": [
+              "calc"
+            ],
+            "properties": {
+              "calc": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "const": "mcq"
+              }
+            }
+          }
+        },
+        {
+          "description": "투운사·신용분석사 mcq 는 calc 를 명시한다 (true 면 calc/<id>.yaml 정답 재계산 필수, 빠뜨려 검사를 피할 수 없게)",
+          "if": {
+            "required": [
+              "roles",
+              "type"
+            ],
+            "properties": {
+              "roles": {
+                "contains": {
+                  "enum": [
+                    "cim",
+                    "cca"
+                  ]
+                }
+              },
+              "type": {
+                "const": "mcq"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "calc"
             ]
           }
         }
@@ -1418,15 +1545,19 @@
     },
     "examStandard": {
       "enum": [
-        "eip-w-2027"
+        "eip-w-2027",
+        "cim-2026",
+        "cca-2027"
       ],
-      "description": "카드가 유효한 출제기준. eip-w-2027 = 정보처리기사 필기 2027.1.1~2029.12.31. 새 기준은 계약 변경 PR 로 추가한다"
+      "description": "카드가 유효한 출제기준. eip-w-2027 = 정보처리기사 필기 2027.1.1~2029.12.31, cim-2026 = 투자자산운용사 협회 표준교재 2026년판, cca-2027 = 신용분석사 2027년 시행 회차. 새 기준은 계약 변경 PR 로 추가한다"
     },
     "examTrack": {
       "enum": [
-        "eip"
+        "eip",
+        "cim",
+        "cca"
       ],
-      "description": "시험 트랙인 roleId. 트랙마다 pipeline/manifests/exams/<examStandard>.json 의 examSpec 이 구조(과목·문항 수·시간·과락·보기 수·루트 토픽)를 정한다"
+      "description": "시험 트랙인 roleId. 트랙마다 pipeline/manifests/exams/<examStandard>.json 이 구조를 정한다: eip 는 examSpec(모의고사 구조), cim·cca 는 trackSpec(트랙 부분만, 과목별 문항 수가 달라 examSpec 에 맞지 않는다, CONTRACT §3.3)"
     },
     "examSpec": {
       "type": "object",
@@ -1474,6 +1605,33 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "choiceCount": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        }
+      }
+    },
+    "trackSpec": {
+      "type": "object",
+      "description": "examSpec 의 트랙 부분(track·rootTopic·name·choiceCount)만. 모의고사 구조가 examSpec 에 맞지 않는 시험(cim·cca)용. manifest 는 examSpec 과 trackSpec 중 하나만 둔다 (ingest check, 서버 로더)",
+      "required": [
+        "track",
+        "rootTopic",
+        "name",
+        "choiceCount"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/examTrack"
+        },
+        "rootTopic": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
         },
         "choiceCount": {
           "type": "integer",

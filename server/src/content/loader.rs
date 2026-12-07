@@ -20,7 +20,7 @@ use serde_json::Value;
 use super::Store;
 use super::model::{
     Attribution, Card, CardType, ExamSpec, NoteFront, QuestionFront, Reuse, ReviewTarget,
-    SegmentRef, Source, Topic, TopicFront, TypeCounts,
+    SegmentRef, Source, Topic, TopicFront, TrackSpec, TypeCounts,
 };
 use super::schema::{Schemas, violations};
 
@@ -283,15 +283,18 @@ struct ManifestSegment {
 
 /// An exam standard: its spec and the 세세항목 refs (`s.i.d.x` → 주요항목 topic id).
 pub(crate) struct Exam {
-    pub spec: ExamSpec,
+    pub track: TrackSpec,
+    pub spec: Option<ExamSpec>,
     pub refs: HashMap<String, String>,
 }
 
 #[derive(Deserialize)]
 struct ExamManifest {
     standard: String,
-    #[serde(rename = "examSpec")]
-    exam_spec: Value,
+    #[serde(rename = "examSpec", default)]
+    exam_spec: Option<Value>,
+    #[serde(rename = "trackSpec", default)]
+    track_spec: Option<Value>,
     subjects: Vec<ExamSubject>,
 }
 
@@ -353,18 +356,46 @@ fn load_exams(
                 continue;
             }
         };
-        let Some(spec) = typed::<ExamSpec>(
-            m.exam_spec,
-            &schemas.exam_spec,
-            &format!("exams/{name} examSpec"),
-            errs,
-        ) else {
-            continue;
+        let (track, spec) = match (m.exam_spec, m.track_spec) {
+            (Some(v), None) => {
+                let Some(spec) = typed::<ExamSpec>(
+                    v,
+                    &schemas.exam_spec,
+                    &format!("exams/{name} examSpec"),
+                    errs,
+                ) else {
+                    continue;
+                };
+                let track = TrackSpec {
+                    track: spec.track,
+                    root_topic: spec.root_topic.clone(),
+                    name: spec.name.clone(),
+                    choice_count: spec.choice_count,
+                };
+                (track, Some(spec))
+            }
+            (None, Some(v)) => {
+                let Some(track) = typed::<TrackSpec>(
+                    v,
+                    &schemas.track_spec,
+                    &format!("exams/{name} trackSpec"),
+                    errs,
+                ) else {
+                    continue;
+                };
+                (track, None)
+            }
+            _ => {
+                errs.push(format!(
+                    "exams/{name}: declare exactly one of examSpec and trackSpec"
+                ));
+                continue;
+            }
         };
-        if !topics.iter().any(|t| t.id == spec.root_topic) {
+        if !topics.iter().any(|t| t.id == track.root_topic) {
             errs.push(format!(
-                "exams/{name}: examSpec.rootTopic {} is not a topic",
-                spec.root_topic
+                "exams/{name}: rootTopic {} is not a topic",
+                track.root_topic
             ));
         }
         let mut refs = HashMap::new();
@@ -380,7 +411,7 @@ fn load_exams(
                 }
             }
         }
-        out.insert(m.standard, Exam { spec, refs });
+        out.insert(m.standard, Exam { track, spec, refs });
     }
     Ok(out)
 }
@@ -396,11 +427,11 @@ fn check_exam(
     let path = topic_paths.get(&q.topic_id);
     let mut seen = HashSet::new();
     for e in exams.values() {
-        let track = e.spec.track;
+        let track = e.track.track;
         if !seen.insert(track) {
             continue;
         }
-        let in_tree = path.is_some_and(|p| p.contains(&e.spec.root_topic));
+        let in_tree = path.is_some_and(|p| p.contains(&e.track.root_topic));
         if q.roles.contains(&track) != in_tree {
             errs.push(format!(
                 "{rel}: role {} and a topic under {} go together",
@@ -408,7 +439,7 @@ fn check_exam(
                     .unwrap_or_default()
                     .as_str()
                     .unwrap_or("?"),
-                e.spec.root_topic
+                e.track.root_topic
             ));
         }
     }
@@ -417,17 +448,17 @@ fn check_exam(
             errs.push(format!("{rel}: no exam manifest for {std}"));
             continue;
         };
-        if !q.roles.contains(&e.spec.track) {
+        if !q.roles.contains(&e.track.track) {
             errs.push(format!(
                 "{rel}: examStandard {std} belongs to another track"
             ));
         }
         if q.card_type == CardType::Mcq
-            && q.choices.as_ref().map_or(0, Vec::len) != e.spec.choice_count
+            && q.choices.as_ref().map_or(0, Vec::len) != e.track.choice_count
         {
             errs.push(format!(
                 "{rel}: {std} mcq needs exactly {} choices",
-                e.spec.choice_count
+                e.track.choice_count
             ));
         }
         for r in &q.syllabus_refs {

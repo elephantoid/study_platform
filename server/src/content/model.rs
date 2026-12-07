@@ -14,6 +14,10 @@ pub enum RoleId {
     Ds,
     /// Exam track: 정보처리기사 필기 (owner decision 2026-12-02).
     Eip,
+    /// Exam track: 투자자산운용사 (owner decision 2026-12-02, cards only in the private overlay).
+    Cim,
+    /// Exam track: 신용분석사 (owner decision 2026-12-02, cards only in the private overlay).
+    Cca,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +84,18 @@ pub struct ExamSpec {
     pub minutes: u32,
     pub subject_pass_ratio: f64,
     pub average_pass_ratio: f64,
+    pub choice_count: usize,
+}
+
+/// `trackSpec` of `pipeline/manifests/exams/<standard>.json`: the track part of an exam whose
+/// structure does not fit [`ExamSpec`] (cim·cca, CONTRACT §3.4). Every exam has one; for an
+/// `examSpec` manifest it is taken from the examSpec.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackSpec {
+    pub track: RoleId,
+    pub root_topic: String,
+    pub name: String,
     pub choice_count: usize,
 }
 
