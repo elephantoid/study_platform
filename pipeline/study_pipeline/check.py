@@ -5,13 +5,14 @@ Runs offline from committed files only (sources, topics, manifests, content) so 
 
 import json
 import re
+import subprocess
 from functools import lru_cache
 from pathlib import Path
 
 import jsonschema
 import yaml
 
-from .config import CONTENT, LECTURE_ID, MANIFEST_DIR, RAW_DIR, SCHEMA
+from .config import CONTENT, LECTURE_ID, MANIFEST_DIR, RAW_DIR, ROOT, SCHEMA, SELF_OWNED
 from .sources import load as load_sources
 
 KINDS = {"questions": "question", "notes": "studyNote", "lectures": "lecture"}
@@ -70,6 +71,18 @@ def manifest_segments() -> set[str]:
     if not p.exists():
         return set()
     return {s["id"] for e in json.loads(p.read_text()).values() for v in e["videos"].values() for s in v.get("segments") or []}
+
+
+def private_location_error(private: Path, repo: Path = ROOT) -> str | None:
+    """A private overlay inside the repo must be git-ignored, or its cards could be committed."""
+    try:
+        private.resolve().relative_to(repo.resolve())
+    except ValueError:
+        return None  # outside the repo (the default)
+    r = subprocess.run(["git", "check-ignore", "-q", str(private)], cwd=repo, capture_output=True, check=False)
+    if r.returncode == 0:
+        return None
+    return f"private overlay {private} is inside the repository but not git-ignored"  # fail closed, also without git
 
 
 @lru_cache(maxsize=None)
@@ -156,7 +169,8 @@ def under(topics: dict[str, dict], tid: str | None, root: str) -> bool:
     return False
 
 
-def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[list[str], list[str]]:
+def check(content: Path = CONTENT, require_transcripts: bool = False,
+          private: Path | None = None) -> tuple[list[str], list[str]]:
     schema = json.loads(SCHEMA.read_text())
     v = {k: jsonschema.Draft202012Validator({**schema, "$ref": f"#/$defs/{d}"}) for k, d in KINDS.items()}
     v_topic = jsonschema.Draft202012Validator({**schema, "$ref": "#/$defs/topic"})
@@ -179,9 +193,14 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
             errors.append(f"manifest {std}: {key}.rootTopic {t[key].get('rootTopic')} is not a topic")
 
     docs: dict[str, dict[str, tuple[Path, dict, str]]] = {k: {} for k in KINDS}
+    overlay = private is not None and (private / "questions").is_dir()
+    if overlay and (e := private_location_error(private)):
+        errors.append(e)
+        overlay = False
     for kind in KINDS:
-        for path in sorted((content / kind).rglob("*.md")):
-            rel = path.relative_to(content)
+        roots = [(content, "")] + ([(private, "private:")] if overlay and kind == "questions" else [])
+        for root, prefix, path in [(r, p, x) for r, p in roots for x in sorted((r / kind).rglob("*.md"))]:
+            rel = f"{prefix}{path.relative_to(root)}"
             try:
                 front, body = split_front(path.read_text())
             except ValueError as e:
@@ -201,6 +220,10 @@ def check(content: Path = CONTENT, require_transcripts: bool = False) -> tuple[l
     for kind, items in docs.items():
         for fid, (rel, f, body) in items.items():
             src = sources.get(f.get("sourceId"))
+            in_private = str(rel).startswith("private:")
+            if src is not None and in_private != (src.license == SELF_OWNED):
+                errors.append(f"{rel}: private overlay cards must cite a {SELF_OWNED} source" if in_private
+                              else f"{rel}: {SELF_OWNED} source {src.id} must not be used in public content/")
             if src is None:
                 errors.append(f"{rel}: unknown sourceId {f.get('sourceId')}")
             elif src.reuse == "link_only":

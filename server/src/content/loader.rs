@@ -64,9 +64,24 @@ fn read(path: &Path) -> Result<String, LoadError> {
     fs::read_to_string(path).map_err(io_err)
 }
 
+/// License of sources whose cards live only in the private overlay (owner decision 2026-12-02,
+/// `docs/EXAMS_FINANCE.md` §10). Such cards never enter the public `content/`.
+pub const SELF_OWNED: &str = "Self-Owned";
+
 /// Load and validate everything. `content_dir` holds `schema.json`, `sources.yaml`,
 /// `topics.yaml`, `notes/`, `questions/`; `manifest` is `pipeline/manifests/videos.json`.
 pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
+    load_with_private(content_dir, manifest, None)
+}
+
+/// [`load`] plus the private overlay: `private_dir/questions/**/*.md`, validated with the same
+/// rules against the public schema, sources and topics. A missing directory adds nothing.
+/// Overlay cards must cite a [`SELF_OWNED`] source and public cards must not.
+pub fn load_with_private(
+    content_dir: &Path,
+    manifest: &Path,
+    private_dir: Option<&Path>,
+) -> Result<Store, LoadError> {
     let schema: Value = serde_json::from_str(&read(&content_dir.join("schema.json"))?)
         .map_err(|e| LoadError::Schema(e.to_string()))?;
     let schemas = Schemas::compile(&schema).map_err(LoadError::Schema)?;
@@ -110,10 +125,14 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
     // a hidden one; only the final split below may look at `hidden`.
     let mut validated: Vec<(Card, bool)> = Vec::new();
     let mut seen = HashSet::new();
-    for doc in docs(content_dir, "questions", &mut errs)? {
+    for (doc, private) in question_docs(content_dir, private_dir, &mut errs)? {
         let Some(q) = doc.typed::<QuestionFront>(&schemas.question, &mut errs) else {
             continue;
         };
+        if let Some(e) = overlay_license_error(&doc.rel, private, &q.source_id, &sources) {
+            errs.push(e);
+            continue;
+        }
         if !seen.insert(q.id.clone()) {
             errs.push(format!("{}: duplicate id {}", doc.rel, q.id));
             continue;
@@ -161,6 +180,45 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
         sources.into_keys().collect(),
         exams.into_iter().map(|(s, e)| (s, e.spec)).collect(),
     ))
+}
+
+/// Public `questions/` then the private overlay's (`rel` prefixed `private:`), each tagged.
+fn question_docs(
+    content_dir: &Path,
+    private_dir: Option<&Path>,
+    errs: &mut Vec<String>,
+) -> Result<Vec<(Doc, bool)>, LoadError> {
+    let mut out: Vec<(Doc, bool)> = docs(content_dir, "questions", errs)?
+        .into_iter()
+        .map(|d| (d, false))
+        .collect();
+    if let Some(dir) = private_dir.filter(|d| d.join("questions").is_dir()) {
+        for mut d in docs(dir, "questions", errs)? {
+            d.rel = format!("private:{}", d.rel);
+            out.push((d, true));
+        }
+    }
+    Ok(out)
+}
+
+/// `Self-Owned` sources belong to the private overlay and only there.
+fn overlay_license_error(
+    rel: &str,
+    private: bool,
+    source_id: &str,
+    sources: &HashMap<String, Source>,
+) -> Option<String> {
+    let src = sources.get(source_id)?;
+    match (private, src.license == SELF_OWNED) {
+        (true, false) => Some(format!(
+            "{rel}: private overlay cards must cite a {SELF_OWNED} source"
+        )),
+        (false, true) => Some(format!(
+            "{rel}: {SELF_OWNED} source {} must not be used in public content/",
+            src.id
+        )),
+        _ => None,
+    }
 }
 
 /// Validate against `$defs/<name>`, then deserialize into the typed view.

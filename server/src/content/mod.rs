@@ -9,7 +9,7 @@ mod schema;
 
 use std::collections::HashMap;
 
-pub use loader::{LoadError, load};
+pub use loader::{LoadError, SELF_OWNED, load, load_with_private};
 use model::{Card, ExamSpec, Topic};
 
 #[derive(Debug)]

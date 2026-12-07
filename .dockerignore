@@ -54,3 +54,4 @@ Dockerfile
 .dockerignore
 docker-compose*.yml
 README*
+content-private

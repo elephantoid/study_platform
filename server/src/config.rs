@@ -16,6 +16,9 @@ pub const MIN_TOKEN_LEN: usize = 16;
 pub struct Config {
     /// `STUDY_CONTENT_DIR`, default `content`.
     pub content_dir: PathBuf,
+    /// `STUDY_PRIVATE_CONTENT_DIR`, default `$HOME/.local/share/study-platform/private`
+    /// (outside the repository). Private overlay of `questions/`; skipped when absent.
+    pub private_content_dir: Option<PathBuf>,
     /// `STUDY_MANIFEST_PATH`, default `pipeline/manifests/videos.json`.
     pub manifest_path: PathBuf,
     /// `HOST`, default `127.0.0.1`. The container image sets `0.0.0.0`.
@@ -154,6 +157,14 @@ impl Config {
 
         Ok(Self {
             content_dir: path("STUDY_CONTENT_DIR", "content"),
+            private_content_dir: get("STUDY_PRIVATE_CONTENT_DIR")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| {
+                    get("HOME")
+                        .filter(|h| !h.is_empty())
+                        .map(|h| PathBuf::from(h).join(".local/share/study-platform/private"))
+                }),
             manifest_path: path("STUDY_MANIFEST_PATH", "pipeline/manifests/videos.json"),
             host: parse("HOST", get("HOST"), IpAddr::from([127, 0, 0, 1]))?,
             port: parse("PORT", get("PORT"), 8080)?,
@@ -173,6 +184,7 @@ mod tests {
     fn defaults() {
         let c = Config::from_lookup(|_| None).unwrap();
         assert_eq!(c.content_dir, PathBuf::from("content"));
+        assert_eq!(c.private_content_dir, None);
         assert_eq!(
             c.manifest_path,
             PathBuf::from("pipeline/manifests/videos.json")
@@ -189,6 +201,7 @@ mod tests {
     fn overrides() {
         let c = Config::from_lookup(|k| match k {
             "STUDY_CONTENT_DIR" => Some("/app/content".into()),
+            "HOME" => Some("/home/u".into()),
             "HOST" => Some("0.0.0.0".into()),
             "PORT" => Some("3001".into()),
             "STUDY_DB_PATH" => Some("/data/study.db".into()),
@@ -199,6 +212,10 @@ mod tests {
         })
         .unwrap();
         assert_eq!(c.content_dir, PathBuf::from("/app/content"));
+        assert_eq!(
+            c.private_content_dir,
+            Some(PathBuf::from("/home/u/.local/share/study-platform/private"))
+        );
         assert_eq!(c.host, IpAddr::from([0, 0, 0, 0]));
         assert_eq!(c.port, 3001);
         assert_eq!(c.db_path, PathBuf::from("/data/study.db"));

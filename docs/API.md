@@ -134,6 +134,7 @@
 | 변수 | 기본값 | 내용 |
 |---|---|---|
 | `STUDY_CONTENT_DIR` | `content` | `schema.json`·`sources.yaml`·`topics.yaml`·`notes/`·`questions/` 가 있는 디렉터리 |
+| `STUDY_PRIVATE_CONTENT_DIR` | `$HOME/.local/share/study-platform/private` | 비공개 오버레이(`questions/` 만). 없으면 건너뛴다. 오버레이 카드는 `Self-Owned` 출처만, 공개 카드는 `Self-Owned` 출처 금지, id 중복 금지. 오류 위치는 `private:` 로 시작한다 (`docs/EXAMS_FINANCE.md` §10) |
 | `STUDY_MANIFEST_PATH` | `pipeline/manifests/videos.json` | 강의 구간 manifest (CONTRACT §3.1 정본) |
 | `HOST` | `127.0.0.1` | 바인드 주소. 컨테이너 이미지는 `0.0.0.0` |
 | `PORT` | `8080` | |
