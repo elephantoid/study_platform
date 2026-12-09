@@ -253,8 +253,11 @@ def test_supported_needs_a_quote_found_in_the_excerpt(pk, fake_ai):
 
 
 def test_quote_ok_is_word_for_word_across_adjacent_cues():
-    cues = [{"t": "An agent has five components,"}, {"t": "namely the model and tools."}]
+    cues = [{"id": "c0001", "t": "An agent has five components,"}, {"id": "c0002", "t": "namely the model and tools."},
+            {"id": "c0009", "t": "and memory as well."}]
     assert judge.quote_ok("five Components namely the model", cues)  # case, punctuation, line break ignored
+    assert not judge.quote_ok("the model and tools and memory", cues)  # crosses the gap c0002 -> c0009
+    assert not judge.quote_ok("에이전트 five components namely the", cues)  # non-Latin words are not stripped
     assert not judge.quote_ok("five parts namely the model", cues)  # one word changed
     assert not judge.quote_ok("the model", cues)  # too short to be evidence
     assert not judge.quote_ok("", cues)

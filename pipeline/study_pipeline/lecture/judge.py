@@ -302,15 +302,26 @@ def _norm_words(text: str) -> list[str]:
 
 
 def quote_ok(quote: str, cues: list[dict]) -> bool:
-    """The judge's quote is >= QUOTE_MIN_WORDS words and appears word for word in the excerpt.
+    """The judge's quote is >= QUOTE_MIN_WORDS English words and appears word for word in ONE contiguous
+    run of excerpt cues (it may cross adjacent cues, never a gap between two cited ranges).
 
-    Case, punctuation and line breaks are ignored (the quote may cross adjacent cues); nothing else is.
+    Case, punctuation and line breaks are ignored; nothing else is. A quote carrying non-Latin letters
+    (e.g. Korean words) is rejected rather than silently stripped down to its English words.
     """
+    if re.search(r"[^\x00-\x7f‘’“”–—…]", quote):
+        return False
     q = _norm_words(quote)
     if len(q) < QUOTE_MIN_WORDS:
         return False
-    hay = " " + " ".join(_norm_words(" ".join(c["t"] for c in cues))) + " "
-    return " " + " ".join(q) + " " in hay
+    runs, prev = [], None
+    for c in cues:
+        i = cue_index(c["id"]) if "id" in c else None
+        if not runs or i is None or prev is None or i != prev + 1:
+            runs.append([])
+        runs[-1].append(c["t"])
+        prev = i
+    needle = " " + " ".join(q) + " "
+    return any(needle in " " + " ".join(_norm_words(" ".join(r))) + " " for r in runs)
 
 
 # ---------------------------------------------------------------- cache
