@@ -448,9 +448,6 @@ def run(ledger: dict, pack: dict, runner: AiRunner, max_calls: int, judges=None,
                 errors[(c["id"], j.role)] = f"claim missing from reply ({_clip(reply.get('callId'))})"
                 continue
             fresh.add(key := cache_key(j, c, pack))
-            ans = parsed[c["id"]]
-            if ans["verdict"] == "supported":
-                ans["quoteOk"] = quote_ok(ans["quote"], excerpt_cues(pack, [c]))
             cache_put(key, {
                 "family": fam or "unknown", "model": reply.get("model", ""), "backend": reply.get("backend", ""),
                 "via": j.role, "promptId": PROMPT_ID, "callId": reply.get("callId"), **parsed[c["id"]]}, root)
@@ -469,6 +466,10 @@ def run(ledger: dict, pack: dict, runner: AiRunner, max_calls: int, judges=None,
                 errs.append(f"{j.role}: answered by {_clip(hit['backend'])}/{_clip(hit['model'])} ({hit['family']}), "
                             f"expected {j.family}"[:300])
                 continue
+            if hit.get("promptId") == PROMPT_ID and hit["verdict"] == "supported":
+                # Re-checked at every decision, never trusted from the cache: a rule change in quote_ok
+                # applies to old answers too, and a supported answer without a quote fails closed.
+                hit = {**hit, "quoteOk": quote_ok(hit.get("quote") or "", excerpt_cues(pack, [c]))}
             got.append(hit)
             stats.cached += key not in fresh
         decide(c, got, errs)
