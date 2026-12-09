@@ -14,7 +14,11 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  at: '2026-12-07'
+hidden:
+  reason: 앞 문항(MNIST 분류기)에 기대는 문맥 의존 문항(「마지막 레이어 부분에 대해서 설명」). 단독으로는 질문이 성립하지 않는다.
+  decidedBy: human
+  date: '2026-12-07'
 ---
 
 ## 문제

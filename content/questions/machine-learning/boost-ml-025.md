@@ -14,7 +14,11 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  at: '2026-12-07'
+hidden:
+  reason: 정의형 키워드 카드(「feature vector 란?」). 2026-12-02 숨김 기준(정의형)과 같은 유형이다.
+  decidedBy: human
+  date: '2026-12-07'
 ---
 
 ## 문제

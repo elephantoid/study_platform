@@ -14,7 +14,11 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  at: '2026-12-07'
+hidden:
+  reason: 볼츠만 머신. 현행 MLE 면접에서 거의 다루지 않고, 해설도 '분류나 선형 회귀 분석에 사용' 처럼 부정확하다.
+  decidedBy: human
+  date: '2026-12-07'
 ---
 
 ## 문제

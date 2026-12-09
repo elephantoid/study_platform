@@ -13,8 +13,8 @@ reviewTarget:
 status: draft
 generation:
   by: claude-code
-  model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  model: rule-based/extract_interview@1 + claude-opus-5-5
+  at: '2026-12-07'
 ---
 
 ## 문제
@@ -43,3 +43,16 @@ Tensorflow와 Pytorch의 가장 큰 차이점은 딥러닝을 구현하는 패�
 **References**
 - [PyTorch - 위키백과](https://ko.wikipedia.org/wiki/PyTorch)
 - [3. PyTorch VS TensorFlow - Dev](https://dev-jm.tistory.com/4)
+
+---
+
+### 보강
+
+_아래는 검수에서 덧붙인 내용이며 원문에 없다._
+
+위 비교는 **TensorFlow 1.x** 기준이다. 지금은 두 프레임워크의 차이가 많이 줄었다.
+
+- **TensorFlow 2.x**(2019~)는 즉시 실행(eager execution)이 기본이라 PyTorch 처럼 코드를 쓰는 즉시 실행되고 세션·placeholder 가 없다. 성능이 필요하면 `@tf.function` 으로 함수를 그래프로 추적해 컴파일한다. 고수준 API 는 Keras 다.
+- **PyTorch 2.x** 도 반대 방향으로 와서, `torch.compile` 로 동적 코드를 그래프로 잡아 최적화한다. 배포용으로는 `torch.export` 나 ONNX 로 그래프를 내보낸다.
+- 그래서 "정적 vs 동적" 은 이제 프레임워크의 차이라기보다 **같은 프레임워크 안의 두 실행 모드**(즉시 실행으로 개발·디버깅, 그래프 컴파일로 속도·배포)의 차이다.
+- 실제 선택 기준은 생태계다. 연구 코드와 최신 모델 구현(Hugging Face 등)은 PyTorch 비중이 크고, TensorFlow 는 TF Serving·TFLite·TF.js 같은 배포 도구가 강점이다. 그래프 컴파일 중심의 JAX 도 대규모 학습에서 쓰인다.

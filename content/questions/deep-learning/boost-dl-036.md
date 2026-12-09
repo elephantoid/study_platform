@@ -14,7 +14,11 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  at: '2026-12-07'
+hidden:
+  reason: 줄 수를 묻는 잡담(「MNIST MLP 를 numpy 로 만들면 몇 줄?」). 판단 기준이 없다. numpy 구현은 io-mlc-c01~c05 가 다룬다.
+  decidedBy: human
+  date: '2026-12-07'
 ---
 
 ## 문제
