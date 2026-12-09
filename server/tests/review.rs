@@ -11,6 +11,7 @@ use axum::http::{Request, StatusCode, header};
 use chrono::{DateTime, Duration, FixedOffset, TimeZone, Utc};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use study_server::content::model::RoleId;
 use study_server::content::{self, Store};
 use study_server::review::{Db, Rating, Review, Scheduler};
 use tower::ServiceExt;
@@ -194,6 +195,34 @@ async fn fresh_queue_offers_new_cards_in_id_order_up_to_the_daily_limit() {
     let (_, v) = app.get("/api/review/queue?limit=3&newLimit=50").await;
     assert_eq!(ids(&v).len(), 3);
     assert_eq!(v["newCount"], 50);
+}
+
+#[tokio::test]
+async fn role_queue_offers_new_cards_by_that_roles_topic_weight() {
+    let app = App::new("role-weight");
+    let weight = |topic: &str| -> u8 {
+        let t = app.store.topics().iter().find(|t| t.id == topic).unwrap();
+        t.roles.get(&RoleId::Mle).copied().unwrap_or(0)
+    };
+    let (s, v) = app
+        .get("/api/review/queue?role=mle&limit=200&newLimit=1000")
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    let items = v["items"].as_array().unwrap();
+    assert!(items.len() > 20, "{}", items.len());
+    let ws: Vec<u8> = items
+        .iter()
+        .map(|i| weight(i["topicId"].as_str().unwrap()))
+        .collect();
+    assert_eq!(ws[0], 3, "an mle queue starts with a core topic");
+    assert!(ws.windows(2).all(|w| w[0] >= w[1]), "{ws:?}");
+    // Within one weight the id order holds.
+    for pair in items.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        if weight(a["topicId"].as_str().unwrap()) == weight(b["topicId"].as_str().unwrap()) {
+            assert!(a["questionId"].as_str() < b["questionId"].as_str());
+        }
+    }
 }
 
 #[tokio::test]

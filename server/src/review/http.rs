@@ -157,7 +157,8 @@ pub async fn queue(
             })
             .filter(|c| role.is_none_or(|r| c.roles.contains(&r)))
             .filter(|c| in_standards(c, standards.as_deref()));
-        let plan = super::plan_queue(cards, &states, now, &day, new_left);
+        let cards = by_role_weight(cards, &store, role);
+        let plan = super::plan_queue(cards.into_iter(), &states, now, &day, new_left);
         Ok(QueueResponse {
             items: plan
                 .entries
@@ -181,6 +182,30 @@ pub async fn queue(
     })
     .await?;
     Ok(Json(body).into_response())
+}
+
+/// With a role, orders cards by that role's weight on the card's topic (`topics.yaml`, 3 first,
+/// a topic without the role last), keeping id order within a weight. The plan keeps this order
+/// for new cards, so a role queue starts with its core topics instead of whatever sorts first by
+/// id (`docs/API.md` §4). Without a role the id order is unchanged.
+fn by_role_weight<'a>(
+    cards: impl Iterator<Item = &'a Card>,
+    store: &Store,
+    role: Option<RoleId>,
+) -> Vec<&'a Card> {
+    let mut cards: Vec<&Card> = cards.collect();
+    if let Some(role) = role {
+        let weight: std::collections::HashMap<&str, u8> = store
+            .topics()
+            .iter()
+            .map(|t| (t.id.as_str(), t.roles.get(&role).copied().unwrap_or(0)))
+            .collect();
+        // Stable: equal weights stay in id order.
+        cards.sort_by_key(|c| {
+            std::cmp::Reverse(weight.get(c.topic_id.as_str()).copied().unwrap_or(0))
+        });
+    }
+    cards
 }
 
 // ---------- POST /api/review/{id} ----------
