@@ -42,7 +42,8 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - 검수자는 frontmatter 의 `review` 만 쓴다. 본문은 고치지 않고 `reasons` 에 적는다. 수정은 소유자가 한다.
 - `fail` 이면 소유자가 고친 뒤 `review` 를 지우고 다시 요청한다.
 - `published` 전환은 사람만 한다.
-- 스키마(`reviewGate`)가 기계적으로 막는 것: 검수 없는 `reviewed/published`, `fail` 판정의 승격, 생성자 본인의 검수(`generation.by == review.by`). 스키마로 막을 수 없는 "published 는 사람이 바꿨는가"는 `ingest gate` 가 검사한다.
+- 스키마(`reviewGate`)가 기계적으로 막는 것: 검수 없는 `reviewed/published`, `fail` 판정의 승격, 생성자 본인의 검수(`generation.by == review.by`). 도구는 계열이 아니므로(antigravity 는 Gemini 와 Claude 를 함께 낸다) `ingest check` 가 `generation.model`·`review.model` 이름으로 **모델 계열**(openai `gpt-`·`codex` / anthropic `claude-` / google `gemini-`·`notebooklm`)을 비교해 같은 계열 검수를 오류로 막는다. Codex 가 만든 것은 `by: codex`(모델은 OpenAI 이름이어야 한다)로 적고 Codex 는 그것을 검수할 수 없다(2026-12-10). mcq 는 해설의 `정답: ③` 이 `answerIndex` 와 같아야 한다(`ingest check`).
+- **기계 교차 검수로 reviewed** (주인 위임 2026-12-10, 강의 `lecture-publish` 와 같은 원칙): 생성 계열과 다른 계열이 자막 구간과 대조해 pass 한 카드는 `status: reviewed` 로 둔다. `review.reasons` 첫 줄에 "주인 위임 2026-12-10: 기계 교차 검수 통과를 주인 승인으로 갈음, 사람이 본문을 읽지 않음" 을 적고, 검증 계열과 근거(대조한 구간·결정적 검사)를 이어 적는다. `published` 는 여전히 사람만 바꾼다. 스키마로 막을 수 없는 "published 는 사람이 바꿨는가"는 `ingest gate` 가 검사한다.
   - 로컬: `.githooks/pre-commit` (`git config core.hooksPath .githooks`, 모든 worktree 공유) 이 테스트, `ingest check --require-transcripts`, `ingest gate` 를 돌린다. published 전환이 있으면 터미널(`/dev/tty`)에서 `publish` 를 입력해야 커밋된다. 에이전트 셸에는 터미널이 없어 거부된다.
   - GitHub: `.github/workflows/content.yml`. published 전환이 있는 PR 은 `publish-approved` 라벨이 없으면 실패한다.
   - 한계: `--no-verify` 나 라벨 직접 부착은 막지 못한다. 최종 관문은 사람의 병합이다. 이 장치는 전환을 눈에 띄게 만들 뿐이다.

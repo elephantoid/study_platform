@@ -61,7 +61,7 @@
       ]
     },
     "reviewGate": {
-      "description": "검수 게이트. reviewed/published 는 pass 검수가 있어야 하고, 검수자는 생성자와 달라야 한다 (생성자 5종 모두에 분기를 둔다). published 전환의 사람 승인은 CI 가 별도로 검사한다 (CONTRACT §3)",
+      "description": "검수 게이트. reviewed/published 는 pass 검수가 있어야 하고, 검수자는 생성자와 달라야 한다 (생성자 6종 모두에 분기를 둔다). published 전환의 사람 승인은 CI 가 별도로 검사한다 (CONTRACT §3)",
       "allOf": [
         {
           "if": {
@@ -118,7 +118,8 @@
                   "by": {
                     "enum": [
                       "antigravity",
-                      "human"
+                      "human",
+                      "codex"
                     ]
                   }
                 }
@@ -149,7 +150,8 @@
                   "by": {
                     "enum": [
                       "claude-code",
-                      "human"
+                      "human",
+                      "codex"
                     ]
                   }
                 }
@@ -180,7 +182,8 @@
                   "by": {
                     "enum": [
                       "claude-code",
-                      "antigravity"
+                      "antigravity",
+                      "codex"
                     ]
                   }
                 }
@@ -212,7 +215,8 @@
                   "by": {
                     "enum": [
                       "claude-code",
-                      "human"
+                      "human",
+                      "codex"
                     ]
                   }
                 }
@@ -248,6 +252,39 @@
               }
             }
           }
+        },
+        {
+          "description": "Codex(OpenAI) 생성물은 Codex 가 검수할 수 없다. 모델 계열이 같은 검수는 ingest check 가 model 이름으로 따로 막는다",
+          "if": {
+            "required": [
+              "generation",
+              "review"
+            ],
+            "properties": {
+              "generation": {
+                "properties": {
+                  "by": {
+                    "const": "codex"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "review": {
+                "properties": {
+                  "by": {
+                    "enum": [
+                      "claude-code",
+                      "antigravity",
+                      "human"
+                    ]
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -265,6 +302,7 @@
         "by": {
           "enum": [
             "claude-code",
+            "codex",
             "antigravity",
             "human"
           ]
@@ -301,6 +339,7 @@
         "by": {
           "enum": [
             "claude-code",
+            "codex",
             "antigravity",
             "human",
             "notebooklm",

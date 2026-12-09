@@ -19,6 +19,36 @@ KINDS = {"questions": "question", "notes": "studyNote", "lectures": "lecture"}
 LINK_ONLY_BODY_LIMIT = 600  # chars; link_only sources may carry a short summary plus links only
 QUOTE_WORDS = 12  # contract allows at most one quoted sentence; 12 identical words in a row is copying
 _WORD = re.compile(r"[a-z0-9']+")
+_ANSWER = re.compile(r"정답:\s*([①②③④⑤⑥])")
+CIRCLED = "①②③④⑤⑥"
+# Model family by name prefix. Tools (claude-code, antigravity) can front several families
+# (antigravity serves Gemini and Claude), so the cross-family rule (CONTRACT §3) compares models.
+FAMILIES = (("openai", ("gpt-", "codex")), ("anthropic", ("claude-",)), ("google", ("gemini-", "notebooklm")))
+
+
+def model_family(model: object) -> str | None:
+    m = str(model or "").strip().lower()
+    return next((fam for fam, prefixes in FAMILIES if m.startswith(prefixes)), None)
+
+
+def review_family_errors(front: dict) -> list[str]:
+    """Reviewer and generator must be different model families; `codex` must name an OpenAI model."""
+    gen, rev = front.get("generation") or {}, front.get("review") or {}
+    out = [f"{k}.by codex needs an OpenAI model, got {d.get('model')!r}"
+           for k, d in (("generation", gen), ("review", rev)) if d.get("by") == "codex" and model_family(d.get("model")) != "openai"]
+    a, b = model_family(gen.get("model")), model_family(rev.get("model"))
+    if a and a == b:
+        out.append(f"review model {rev.get('model')} is the same family ({a}) as generation model {gen.get('model')}")
+    return out
+
+
+def mcq_answer_error(front: dict, body: str) -> str | None:
+    """The explanation's '정답: ③' must agree with answerIndex (the grader uses answerIndex)."""
+    m = _ANSWER.search(body)
+    if front.get("type") != "mcq" or not m or not isinstance(front.get("answerIndex"), int):
+        return None
+    said = CIRCLED.index(m.group(1))
+    return None if said == front["answerIndex"] else f"explanation says 정답 {m.group(1)} but answerIndex is {front['answerIndex']}"
 
 
 @lru_cache(maxsize=None)
@@ -247,7 +277,10 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
             for tid in [f.get("topicId")] if kind != "lectures" else [t for s in f.get("segments") or [] for t in s.get("topicIds", [])]:
                 if tid and tid not in topics:
                     errors.append(f"{rel}: unknown topicId {tid}")
+            errors += [f"{rel}: {e}" for e in review_family_errors(f)]
             if kind == "questions":
+                if err := mcq_answer_error(f, body):
+                    errors.append(f"{rel}: {err}")
                 if not body.startswith("## 문제"):
                     errors.append(f"{rel}: body must start with '## 문제'")
                 if f.get("type") == "concept" and "\n## 해설" not in body:
