@@ -40,7 +40,7 @@ PROMPT_ID = "lecture-judge@3"
 QUOTE_MIN_WORDS = 4
 VERDICTS = ("supported", "partial", "unsupported", "contradicted")
 CONTEXT_SEC = 30
-MAX_BATCH = 8
+MAX_BATCH = 14  # 8 until 2026-12-10; 14 per call was measured in the chunk experiment (docs §실험), halves codex calls
 CALL_TIMEOUT_SEC = 600
 MAX_ATTEMPTS = 2  # one retry; failures cost no quota but must not loop
 
