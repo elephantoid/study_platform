@@ -132,7 +132,16 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
   - 형식: `## [구간 ID]` 머리줄 아래에 `- 문장 [c0412–c0419]` 줄을 쓴다. 범위는 `,`·`–`·`-`·`~` 로 여럿 적을 수 있다. JSON Lines 도 받는다. NotebookLM 각주 `[1]` 은 지운다.
   - 인용 없는 문장도 원장에 남겨 D1 에서 버린다. 챕터 머리줄이 없으면 첫 인용 cue 의 챕터로 넣는다.
   - `draft.family: google` 이므로 판정자는 Codex + Sonnet 이다.
-- **캐시:** 챕터 단위로 `work/draft-cache/` 에 둔다. 키는 (promptId, 초안기, 챕터 cue 텍스트, transcriptSha256)이다.
+- **캐시:** 호출 단위(챕터 묶음)로 `work/draft-cache/` 에 둔다. 키는 (promptId, 초안기, 묶음의 챕터 ID·cue 텍스트, transcriptSha256)이다.
+
+### `lecture-draft@2` (2026-12-10, CS329Z 확대)
+
+- **문체:** 교재식 서술체. 주어는 개념·방법·결과이고 "화자는 ~라고 말한다", "이 챕터는 ~를 다룬다" 를 금지한다. 기술 용어는 처음 나올 때 영어를 괄호로 병기한다. 문장은 혼자 읽혀야 한다("이것은" 금지). 근거 규칙(인용 1~3범위, 범위당 90초, 강의 밖 금지)은 @1 과 같다.
+- **챕터 묶음:** 연속 챕터를 강의 25분(`GROUP_SEC`)까지 한 호출에 넣는다. 머리줄 `## <챕터 ID> "제목" (summary 2, notes at most N)` 아래 cue 줄. 응답 항목에 `seg` 를 받아 챕터로 나누고, 없거나 묶음 밖이면 첫 인용 cue 의 챕터로 넣는다. 강의당 초안 호출이 14 → 3~5 회로 준다(agy-claude 가 가장 얕은 풀이라서).
+- **실측 결함과 대응:**
+  - 응답이 첫 챕터만 쓰고 끝남(L01 s01~s05 묶음, 유효 JSON). 문장이 0개인 챕터만 묶어 **한 번 더** 묻는다(보충 호출). 보충의 보충은 하지 않는다.
+  - 긴 응답 중 객체 하나가 깨짐(`"textKo":","cites"…`)·멀티바이트 절단(U+FFFD). 객체 단위로 나눠 해독되는 것만 살리고(`salvage`), U+FFFD 가 든 문장은 버린다. 추측해서 고치지 않는다.
+  - 일부 챕터를 캐시한 초안기가 있으면 그 초안기로 끝낸다(풀이 닫히면 ai-harness 가 같은 계열 claude-max 로 넘긴다). 다른 계열로 바꾸면 강의 전체를 다시 써야 하기 때문이다.
 
 ## 쿼터 순서: agy → codex → claude (주인 결정 2026-12-02)
 
@@ -433,6 +442,18 @@ uv run ingest lecture-chunkjudge --sheet ... --cached-only --audit-labels ...   
 - 나머지 72문장은 Gemini 리셋 후 `--max-calls 20` 로 이어 돌리면 캐시에서 재개된다(chunk 9 + 기준선 5 = 14호출). 위 권고가 바뀔 가능성은 낮다고 본다. 지금 결과의 방향(순효과 0)을 뒤집으려면 남은 65문장에서 회복이 손실보다 5건 이상 많아야 한다.
 - **쿼터 관측:** `ai stat` 의 agy-gemini 자기규율 상한(5시간 60, 주간 500)은 실제 벤더 한도보다 크다. 5시간 28/60, 주간 165.9/500 에서 벤더가 "개인 쿼터 소진, 129시간 후 리셋"을 반환했다. `ai stat` 은 이를 "1시간 닫힘"으로만 표시해 재시도가 반복된다(이번에 429 9회, 과금 없음). ai-harness 정책의 agy-gemini 주간 상한 하향과 리셋 시각 표시가 필요하다.
 
+## 교차 검수 `lecture-xreview@1` (P5, `study_pipeline/lecture/xreview.py`)
+
+```sh
+uv run ingest lecture-xreview --only <lid> --judged <run>/repaired.json --estimate
+uv run ingest lecture-xreview --only <lid> --judged <run>/repaired.json --max-calls 1   # 종료 코드 3 = HIGH 있음
+```
+
+- **왜:** 문장 판정자는 문장마다 인용 ±30초만 본다. 이웃 문장과 합쳐 생기는 오해, 강의 다른 곳과의 모순, 절 전체의 일반론(2026-11-16 검수 HIGH 15건의 유형)은 못 본다.
+- **방법:** 초안기와 다른 계열 1명(Sonnet 초안 → Codex sol high, Codex 초안 → Sonnet)이 kept 문장 전체를 **자막 전체**와 대조해 HIGH/MED/LOW 를 JSON 으로 낸다. 누락과 문체 취향은 보고하지 않는다. 회귀 라벨(`ddf2e2e.yaml`)에 그 강의의 HIGH 지적이 있으면 "다시 나오지 않았는지" 확인 목록으로 같이 준다.
+- **결과:** `work/<lid>/xreview/<key>.json` (문장 ID·심각도·한국어 이유, 자막 인용 없음). 고치지 않는다. HIGH 가 나오면 그 문장을 원장에서 버리거나 repair 로 다시 판정한다.
+- **공개 회귀 기준:** xreview HIGH 0. 이것은 사람 검수(`review.by: human`, 스키마 강제) 전에 통과해야 하는 기계 기준이고, 공개(`reviewed`) 자체는 여전히 사람만 바꾼다.
+
 ## 렌더 (`study_pipeline/lecture/render.py`, `ingest lecture-render`, PR 4)
 
 ```sh
@@ -440,6 +461,7 @@ uv run ingest lecture-render --only cs329z-2026au-l01 --judged ~/.cache/study-pl
 ```
 
 - **입력:** 판정까지 끝난 원장과 AG 가 만든 강의 파일 뼈대다. 뼈대가 없으면 렌더하지 않는다(결정 ⑥).
+  - 예외(2026-12-10): `--topics <topicId…>` 를 주면 videos 매니페스트(제목·영상·길이·YouTube 챕터)와 같은 출처의 기존 강의 파일(course·term)로 뼈대를 만든다(`render.shell`). 생성 문장은 없고, 모든 구간에 같은 topicIds 를 단다. AG 가 나중에 구간별 topicIds 를 다듬을 수 있다. YouTube 챕터가 없는 강의는 만들지 않는다.
 - **출력:**
   - `content/lectures/<course>/<lid>.md`
   - `pipeline/manifests/claims/<lid>.json`: 원장에 kept 문장마다 인용 시각 `evidenceSec` 을 붙인 것. commit 하며, 자막 원문은 없다.

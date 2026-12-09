@@ -13,6 +13,12 @@ from test_lecture import FIX, LID, S1, S2
 from test_lecture_judge import fake_ai  # noqa: F401  (fixture)
 
 
+@pytest.fixture(autouse=True)
+def one_chapter_per_call(monkeypatch):
+    """The tests below were written per chapter; grouping has its own tests (test_draft_groups_*)."""
+    monkeypatch.setattr(draft, "GROUP_SEC", 0)
+
+
 @pytest.fixture
 def pk():
     return pack.build(json.loads((FIX / f"{LID}.json").read_text()))
@@ -269,3 +275,57 @@ def test_drafter_keeps_a_fully_cached_route(pk, raw_dir, monkeypatch):
     draft.run(pk, judge.AiRunner(), max_calls=2)  # Sonnet drafts everything
     monkeypatch.setenv("FAKE_AI_STAT", "  agy-claude   5시간 24/24   주간 78/120\n  codex        5시간 0/40   주간 0/240")
     assert draft.choose(pk, judge.AiRunner()) == draft.DEFAULT_DRAFTER  # no new call needed, family unchanged
+
+
+# ---------------------------------------------------------------- lecture-draft@2 chapter groups
+
+
+def test_draft_groups_consecutive_chapters_within_limit(pk, monkeypatch):
+    monkeypatch.setattr(draft, "GROUP_SEC", 10**6)
+    assert [[s["id"] for s in g] for g in draft.groups(pk)] == [[S1, S2]]
+    monkeypatch.setattr(draft, "GROUP_SEC", 0)
+    assert [[s["id"] for s in g] for g in draft.groups(pk)] == [[S1], [S2]]
+
+
+def test_draft_group_prompt_has_chapter_headers_and_textbook_rule(pk):
+    p = draft.render_prompt(pk, draft.groups(pk, group_sec=10**6)[0])
+    assert f"## {S1} " in p and f"## {S2} " in p and "(summary 2, notes at most 3)" in p
+    assert "화자는" in p and "Textbook prose" in p and '"seg"' in p
+
+
+def test_split_items_prefers_own_seg_then_first_cite(pk):
+    grp = draft.groups(pk, group_sec=10**6)[0]
+    c2 = next(c["id"] for c in pk["cues"] if c["seg"] == S2)
+    items = [{"seg": S2, "kind": "note", "textKo": "a", "cites": []},
+             {"seg": "nope", "kind": "note", "textKo": "b", "cites": [{"from": c2, "to": c2}]},
+             {"kind": "note", "textKo": "c", "cites": []}]
+    per = draft.split_items(pk, grp, items)
+    assert [i["textKo"] for i in per[S2]] == ["a", "b"] and [i["textKo"] for i in per[S1]] == ["c"]
+    assert all("seg" not in i for i in per[S1] + per[S2])
+
+
+def test_draft_salvages_objects_around_a_broken_one():
+    bad = ('[{"seg":"x-s01","kind":"summary","textKo":"첫 문장이다.","cites":[{"from":"c0001","to":"c0002"}]},'
+           '{"seg":"x-s01","kind":"summary","textKo":","cites":[{"from":"c0003","to":"c0004"}]},'
+           '{"seg":"x-s01","kind":"note","textKo":"깨진 � 글자다.","cites":[]},'
+           '{"seg":"x-s02","kind":"note","textKo":"셋째 문장이다.","cites":[{"from":"c0005","to":"c0005"}]}]')
+    got = draft.parse_reply(bad)
+    assert [(i["seg"], i["textKo"]) for i in got] == [("x-s01", "첫 문장이다."), ("x-s02", "셋째 문장이다.")]
+
+
+def test_draft_asks_once_more_for_chapters_a_group_reply_skipped(pk, raw_dir, monkeypatch):
+    monkeypatch.setattr(draft, "GROUP_SEC", 10**6)
+    # The fake drafter cites only the first chapter of its prompt and sends no `seg` (a lazy group reply).
+    led, st = draft.run(pk, judge.AiRunner(), max_calls=3, at="2026-12-10")
+    assert led["draft"]["promptId"] == "lecture-draft@2" and ledger.validate(led) == []
+    assert raw_dir() == ["review", "review"]  # the group, then its skipped chapter alone
+    assert {c["segmentId"] for c in led["claims"] if c["cites"]} == {S1, S2} and not st.failedSegments
+    assert draft.plan(pk) == []
+    again, st2 = draft.run(pk, judge.AiRunner(), max_calls=0, at="2026-12-10")
+    assert again == led and len(raw_dir()) == 2
+
+
+def test_drafter_with_a_partial_cache_finishes_the_lecture(pk, raw_dir, monkeypatch):
+    draft.run(pk, judge.AiRunner(), max_calls=1, only={S1})  # Sonnet drafted one chapter
+    monkeypatch.setenv("FAKE_AI_STAT", "  agy-claude   5시간 24/24   주간 78/120\n  codex        5시간 0/40   주간 0/240")
+    assert draft.choose(pk, judge.AiRunner()) == draft.DEFAULT_DRAFTER  # not codex: that would re-draft S1

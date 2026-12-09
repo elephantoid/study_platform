@@ -27,14 +27,16 @@ def run_key(lecture_id: str, source: str, only: set[str] | None) -> str:
 def estimate(pk: dict, only: set[str] | None, drafter: draft.Drafter = draft.DEFAULT_DRAFTER,
              root: Path | None = None) -> dict:
     """Before any call. Cached chapters: exact judge batches still needed. Uncached: upper bound (sentence cap)."""
-    todo = {s["id"] for s in draft.plan(pk, drafter, only, root)}
+    groups = draft.plan(pk, drafter, only, root)
+    todo = {s["id"] for g in groups for s in g}
     cap = sum(draft.SUMMARY_SENTENCES + draft.note_cap(s) for s in draft.segments_of(pk, only) if s["id"] in todo)
     judge_calls = 2 * math.ceil(cap / judge.MAX_BATCH)
     done = {s["id"] for s in draft.segments_of(pk, only)} - todo
     if done:
-        led, _ = draft.run(pk, None, 0, drafter, only=done, root=root)  # cache only, no calls
+        led, _ = draft.run(pk, None, 0, drafter, only=only, root=root, cached_only=True)  # no calls
+        led["claims"] = [c for c in led["claims"] if c["segmentId"] in done]
         judge_calls += len(judge.plan(checks.run(led, pk), pk, segments=done, root=root))
-    return {"draft": len(todo), "judgeUpperBound": judge_calls, "total": len(todo) + judge_calls}
+    return {"draft": len(groups), "judgeUpperBound": judge_calls, "total": len(groups) + judge_calls}
 
 
 def summarize(judged: dict, checked: dict) -> dict:

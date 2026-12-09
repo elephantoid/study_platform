@@ -140,3 +140,18 @@ def test_render_refuses_kept_claims_without_evidence(led, shell):
     del led["claims"][0]["evidenceSec"]
     with pytest.raises(render.RenderError, match="evidenceSec"):
         render.render(shell, led, TITLES)
+
+
+def test_shell_from_manifest_has_no_generated_text():
+    from study_pipeline.lecture import render as r
+    man = {"src-2026au": {"videos": {"VID": {"lectureId": "src-2026au-l02", "title": "T", "durationSec": 100,
+                                              "hasCaptions": True, "segments": [
+                                                  {"id": "src-2026au-l02-s01", "startSec": 0, "endSec": 60, "title": "a"},
+                                                  {"id": "src-2026au-l02-s02", "startSec": 60, "endSec": 100, "title": "b"}]}}}}
+    sib = {"sourceId": "src-2026au", "course": "src", "term": "Autumn 2026"}
+    sh = r.shell("src-2026au-l02", ["ai-agents"], sib, man)
+    assert sh["lectureNo"] == 2 and sh["videoId"] == "VID" and sh["status"] == "draft"
+    assert [set(s) for s in sh["segments"]] == [{"id", "startSec", "endSec", "topicIds"}] * 2
+    man["src-2026au"]["videos"]["VID"]["segments"] = []
+    with pytest.raises(r.RenderError, match="no YouTube chapters"):
+        r.shell("src-2026au-l02", ["ai-agents"], sib, man)
