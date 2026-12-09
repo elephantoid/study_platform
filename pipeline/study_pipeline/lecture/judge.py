@@ -366,7 +366,12 @@ def run(ledger: dict, pack: dict, runner: AiRunner, max_calls: int, judges=None,
         raise BudgetError(f"{stats.estimate} calls needed > budget {max_calls}; raise --max-calls or narrow --segments")
     errors: dict[tuple[str, str], str] = {}
     fresh: set[str] = set()
+    closed: set[Judge] = set()  # judges whose pool answered "rate limit": skip their remaining batches
     for j, batch in batches:
+        if j in closed:
+            for c in batch:
+                errors[(c["id"], j.role)] = "pool closed (rate limit); not called"
+            continue
         if stats.failed >= (max_failures if max_failures is not None else max(max_calls, 1)):
             for c in batch:
                 errors[(c["id"], j.role)] = "failure cap reached; not called"
@@ -380,6 +385,12 @@ def run(ledger: dict, pack: dict, runner: AiRunner, max_calls: int, judges=None,
             except CallError as e:
                 stats.failed += 1
                 last = str(e)
+                if "rate limit" in last:
+                    # A vendor window is closed (seen 2026-12-10: Gemini 26 failures used the whole failure
+                    # cap and the other judge was never called). Stop asking this judge in this run; the
+                    # other judge goes on and its answers are cached for the next run.
+                    closed.add(j)
+                    break
                 continue
             stats.ok += 1
             stats.calls.append({"role": j.role, "backend": res.get("backend"), "model": res.get("model"),
