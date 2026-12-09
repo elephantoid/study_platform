@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .. import config
 from ..check import split_front
-from . import autolabel, checks, draft, judge, ledger, pack, paste, regress, render, repair, sample
+from . import autolabel, checks, draft, judge, ledger, pack, paste, regress, render, repair, sample, xreview
 from . import run as run_mod
 
 
@@ -180,7 +180,6 @@ def cmd_draft(args) -> int:
     except pack.PackError as e:
         print(f"lecture-draft: {e}", file=sys.stderr)
         return 1
-    d = pack.work_dir(lid)
     if args.notebooklm_prompt:
         p = pack.write(pk) / "notebooklm-prompt.txt"
         p.write_text(paste.NOTEBOOKLM_PROMPT)
@@ -215,7 +214,7 @@ def cmd_draft(args) -> int:
     if errs := ledger.validate(led):
         print("lecture-draft: produced an invalid ledger:\n  " + "\n  ".join(errs[:10]), file=sys.stderr)
         return 1
-    out = d / "draft"
+    out = pack.work_dir(lid) / "draft"
     out.mkdir(parents=True, exist_ok=True)
     dest = out / f"{hashlib.sha256(ledger.dump(led).encode()).hexdigest()[:12]}.json"
     dest.write_text(ledger.dump(led))
@@ -335,8 +334,23 @@ def cmd_render(args) -> int:
         print("lecture-render: --only <lectureId> --judged <judged.json> (one) are required", file=sys.stderr)
         return 2
     hits = sorted((config.CONTENT / "lectures").glob(f"*/{lid}.md"))
+    if not hits and args.topics:
+        # No AG shell yet: build one from source metadata (render.shell) next to a sibling of the same source.
+        sibs = sorted((config.CONTENT / "lectures").glob(f"*/{lid.rsplit('-l', 1)[0]}-l*.md"))
+        if not sibs:
+            print(f"lecture-render: no sibling lecture file of {lid} to take course/term from", file=sys.stderr)
+            return 1
+        try:
+            front = render.shell(lid, args.topics, split_front(sibs[0].read_text())[0])
+        except ValueError as e:
+            print(f"lecture-render: {e}", file=sys.stderr)
+            return 1
+        hits = [sibs[0].parent / f"{lid}.md"]
+        hits[0].write_text("---\n" + __import__("yaml").safe_dump(front, allow_unicode=True, sort_keys=False) + "---\n")
+        print(f"lecture-render: wrote a shell from the videos manifest, topics {args.topics}")
     if not hits:
-        print(f"lecture-render: no content/lectures/*/{lid}.md; AG creates the lecture shell first (decision 6)", file=sys.stderr)
+        print(f"lecture-render: no content/lectures/*/{lid}.md; AG creates the lecture shell first (decision 6), "
+              f"or pass --topics to build one from the videos manifest", file=sys.stderr)
         return 1
     try:
         led = ledger.load(Path(args.judged[0]))
@@ -488,7 +502,39 @@ def cmd_repair(args) -> int:
     return 0
 
 
+def cmd_xreview(args) -> int:
+    """P5: one reviewer of another family reads every kept sentence against the whole transcript."""
+    lid = _one_lecture(args.only)
+    if lid is None or not args.judged or len(args.judged) != 1:
+        print("lecture-xreview: --only <lectureId> --judged <judged.json|repaired.json> (one) are required", file=sys.stderr)
+        return 2
+    led, pk = ledger.load(Path(args.judged[0])), pack.load(lid)
+    rev = xreview.reviewer_for(led)
+    key = xreview.cache_key(rev, led, pk)
+    cached = xreview.out_path(lid, key).exists()
+    print(f"lecture-xreview {lid}: {len(xreview.kept(led))} kept sentences, reviewer {rev.expect} ({rev.family}); "
+          f"estimate {0 if cached else 1} call, budget {args.max_calls}")
+    if args.estimate:
+        return 0
+    if not cached and (args.max_calls < 1 or not _preflight(runner := judge.AiRunner(timeout=xreview.TIMEOUT_SEC))):
+        if args.max_calls < 1:
+            print("lecture-xreview: budget 0; pass --max-calls 1", file=sys.stderr)
+        return 1
+    try:
+        res = xreview.run(led, pk, None if cached else runner)
+    except judge.CallError as e:
+        print(f"lecture-xreview: {e}", file=sys.stderr)
+        return 1
+    print(f"  {res.reviewer}: HIGH {res.counts['HIGH']} / MED {res.counts['MED']} / LOW {res.counts['LOW']}"
+          f"{'' if res.called else ' (cached)'} -> {res.path}")
+    for f in res.findings:
+        print(f"  [{f['severity']}] {f['id'] or '?' + f['rawId']}: {f['why']}")
+    return 0 if res.counts["HIGH"] == 0 else 3
+
+
 def main(args) -> int:
+    if args.step == "lecture-xreview":
+        return cmd_xreview(args)
     if args.step == "lecture-pack":
         return cmd_pack(args.only)
     if args.step == "lecture-check":

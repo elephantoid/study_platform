@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
         choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "calc-verify", "all", "eip-coverage",
                  # Lecture grounding (docs/LECTURE_PIPELINE.md). Deterministic, never part of `all`.
                  "lecture-pack", "lecture-check", "lecture-draft", "lecture-judge", "lecture-run",
-                 "lecture-regress", "lecture-sample", "lecture-label", "lecture-render", "lecture-repair", "lecture-chunkjudge"],
+                 "lecture-regress", "lecture-sample", "lecture-label", "lecture-render", "lecture-repair", "lecture-chunkjudge", "lecture-xreview"],
     )
     ap.add_argument("--refresh", action="store_true", help="re-fetch videos / transcripts already fetched")
     ap.add_argument("--only", nargs="*", help="transcripts: limit to these lectureIds or sourceIds")
@@ -50,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--stage", choices=["label", "verify", "tiebreak", "report"], default="report",
                     help="lecture-label: label (cheap model) | verify (stronger model) | tiebreak (Opus on disputes) | report (no calls)")
     ap.add_argument("--root", help="calc-verify: content root holding questions/ and calc/, default the private overlay STUDY_PRIVATE_CONTENT_DIR (docs/EXAMS_FINANCE.md §8)")
+    ap.add_argument("--topics", nargs="*", help="lecture-render: topicIds for a shell built from the videos manifest when no lecture file exists")
     ap.add_argument("--cached-only", action="store_true", help="lecture-chunkjudge: no calls; report the sentences both judges have answered (partial)")
     ap.add_argument("--audit-labels", help="lecture-label: the owner's filled audit/sheet.md or .csv; prints the model labels' error rate. lecture-chunkjudge: also compares both judges with the owner on the audited cards")
     args = ap.parse_args(argv)

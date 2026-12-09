@@ -151,6 +151,29 @@ def dump(front: dict) -> str:
     return f"---\n{fm}---\n\n{BODY}"
 
 
+def shell(lecture_id: str, topic_ids: list[str], sibling: dict, manifest: dict | None = None) -> dict:
+    """A lecture shell built only from source metadata, for a lecture AG has not made a file for yet
+    (2026-12-10, CS329Z L02+): id/title/video/duration/chapters from the videos manifest, course/term
+    from a sibling lecture file of the same source, and the topics given on the command line for every
+    chapter. No generated text: render() fills that from kept claims. AG may refine topicIds later."""
+    if manifest is None:
+        manifest = json.loads((config.MANIFEST_DIR / "videos.json").read_text())
+    for src, e in manifest.items():
+        for vid, v in e.get("videos", {}).items():
+            if v.get("lectureId") != lecture_id:
+                continue
+            if not v.get("segments"):
+                raise RenderError(f"{lecture_id}: no YouTube chapters; the pipeline cannot segment it")
+            if sibling.get("sourceId") != src:
+                raise RenderError(f"sibling file is from {sibling.get('sourceId')}, not {src}")
+            return {"id": lecture_id, "sourceId": src, "course": sibling["course"], "term": sibling["term"],
+                    "title": v["title"], "lectureNo": int(lecture_id.rsplit("-l", 1)[1]), "videoId": vid,
+                    "durationSec": v["durationSec"], "hasCaptions": bool(v.get("hasCaptions")), "status": "draft",
+                    "segments": [{"id": x["id"], "startSec": x["startSec"], "endSec": x["endSec"],
+                                  "topicIds": list(topic_ids)} for x in v["segments"]]}
+    raise RenderError(f"{lecture_id}: not in the videos manifest")
+
+
 def ledger_path(lecture_id: str) -> Path:
     return config.ROOT / claims_ref(lecture_id)
 
