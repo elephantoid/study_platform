@@ -1,4 +1,4 @@
-import { test, expect, demoLogin } from "./fixtures";
+import { test, expect } from "./fixtures";
 
 const OPEN = "/questions/cs329z-2026au-l01-q01"; // open, draft, 꼬리질문 없음
 const CONCEPT = "/questions/boost-algo-004"; // concept, 꼬리질문 3개
@@ -9,16 +9,12 @@ test("없는 문항 id 는 다른 문항이 아니라 404", async ({ page }) => 
 });
 
 // 화면 기준 검사다. modelAnswerKo 는 API.md 의 공개 필드라 페이지 데이터(RSC props)에는 들어 있다 (재리뷰 N4).
-test("비로그인은 퀴즈 카드를 열람만 하고 모범답안이 화면에 보이지 않는다", async ({ page }) => {
+// 로그인 없이 답한다 (단일 사용자 앱, CONTRACT §5 2026-12-10 개정).
+test("퀴즈 카드: 로그인 없이 답하고, 제출 전에는 결과·모범답안이 없고, 제출 뒤에도 점수를 지어내지 않는다", async ({ page }) => {
   await page.goto(OPEN);
-  await expect(page.getByTestId("guest-auth-gate")).toBeVisible();
+  await expect(page.getByTestId("guest-auth-gate")).toHaveCount(0);
   await expect(page.getByTestId("model-answer")).toHaveCount(0);
   await expect(page.locator("main")).not.toContainText("기반 LLM 코어 위에");
-});
-
-test("퀴즈 카드: 제출 전에는 결과·모범답안이 없고, 제출 뒤에도 점수를 지어내지 않는다", async ({ page }) => {
-  await page.goto(OPEN);
-  await demoLogin(page);
   await expect(page.getByTestId("card-kind-badge")).toHaveAttribute("data-card-type", "open");
   await expect(page.locator("#main-open-answer")).toHaveValue("");
   await expect(page.getByTestId("answer-result-panel")).toHaveCount(0);
@@ -30,11 +26,23 @@ test("퀴즈 카드: 제출 전에는 결과·모범답안이 없고, 제출 뒤
   await expect(panel.getByTestId("grading-pending")).toContainText("draft");
   await expect(panel.getByTestId("model-answer")).toContainText("기반 LLM 코어 위에");
   await expect(panel).not.toContainText(/\d+\s*\/\s*10점|PASS|포함됨/);
+  await expect(panel.getByTestId("fsrs-rate-3")).toBeEnabled();
+});
+
+test("퀴즈 카드: 꼬리질문은 로그인 없이 제출 뒤에 열린다 (io-mlsd-q01)", async ({ page }) => {
+  await page.goto("/questions/io-mlsd-q01");
+  await expect(page.getByTestId("followup-questions-section")).toHaveCount(0);
+  await page.locator("#main-open-answer").fill("요구사항부터 확인한다");
+  await page.getByTestId("submit-main-answer-btn").click();
+  await expect(page.getByTestId("model-answer")).toBeVisible();
+  await expect(page.getByTestId("followup-questions-section")).toBeVisible();
+  await page.getByTestId("followup-input-1").fill("후보 생성과 랭킹");
+  await page.getByTestId("followup-submit-1").click();
+  await expect(page.getByTestId("followup-reveal-1")).toContainText("후보 생성");
 });
 
 test("개념 카드: 채점 없이 해설을 펼친 뒤에만 꼬리질문이 열린다", async ({ page }) => {
   await page.goto(CONCEPT);
-  await demoLogin(page);
   await expect(page.getByTestId("card-kind-badge")).toHaveAttribute("data-card-type", "concept");
   await expect(page.getByTestId("quiz-card-body")).toHaveCount(0);
   await expect(page.getByTestId("followup-questions-section")).toHaveCount(0);
