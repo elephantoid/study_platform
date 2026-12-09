@@ -1,0 +1,5 @@
+# 챕터 없는 강의의 수동 구간 (CONTRACT §3.1). lectureId -> [{startSec, title}], startSec 오름차순.
+# 각 구간은 다음 구간 시작에서 끝나고 마지막 구간은 영상 길이에서 끝난다. id 는 s01 부터 순번.
+# YouTube 챕터가 있는 강의는 챕터가 우선이라 여기 적지 않는다 (tests/test_segments.py 가 검사).
+# ingest scan · ingest transcripts · lecture-pack 이 모두 study_pipeline/segments.py 의 segments_for 로 읽는다.
+{}

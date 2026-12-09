@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .. import config
 from ..config import LECTURE_ID
+from ..segments import segments_for
 
 PACK_VERSION = "lecture-pack@1"
 CUE_ID = re.compile(r"c(\d{4,})")
@@ -44,19 +45,22 @@ def transcript_sha256(cues: list[dict]) -> str:
     return hashlib.sha256(_canonical([[c["s"], c["e"], c["t"]] for c in cues])).hexdigest()
 
 
-def build(raw: dict) -> dict:
-    """Pure function: raw transcript dict -> pack dict. Same input, same output (no clock, no randomness)."""
+def build(raw: dict, manual: dict | None = None) -> dict:
+    """Raw transcript dict -> pack dict. Same input, same output (no clock, no randomness).
+
+    A raw transcript of a chapterless lecture has no segments; its split comes from the manual split
+    file (`segments.segments_for`, the same function `ingest scan` uses). Pass `manual` to pin it."""
     lid = raw.get("lectureId", "")
     if not LECTURE_ID.fullmatch(lid):
         raise PackError(f"bad lectureId {lid!r}")
     cues = raw.get("cues") or []
     if not cues:
         raise PackError(f"{lid}: transcript has no cues")
-    segs = raw.get("segments") or []
+    segs = raw.get("segments") or segments_for(lid, None, raw.get("durationSec"), manual)
     if not segs:
         # Chapterless lectures need AG to split segments first (CONTRACT §3.1); a claim without a
         # segment cannot be range-checked (D2), so refuse instead of inventing one segment.
-        raise PackError(f"{lid}: no segments (no YouTube chapters); AG must split segments first (CONTRACT §3.1)")
+        raise PackError(f"{lid}: no segments (no YouTube chapters); add a manual split to pipeline/overrides/segments.yaml (CONTRACT §3.1)")
     segs = sorted(segs, key=lambda s: s["startSec"])
     for a, b in zip(segs, segs[1:]):
         if a["endSec"] > b["startSec"]:
