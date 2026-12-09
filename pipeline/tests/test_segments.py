@@ -68,6 +68,10 @@ def test_pack_uses_manual_split_for_chapterless_raw():
         pack.build({**copy.deepcopy(raw), "durationSec": None}, manual=SPLIT)
     got = pack.build(raw, manual=SPLIT)
     assert got == want
+    # An edited split wins over the segments a raw transcript recorded earlier.
+    raw["segments"] = want["segments"]
+    edited = {LID: [{"startSec": 0, "title": "Logistics"}, {"startSec": 30, "title": "More logistics"}, {"startSec": 60, "title": "Attention"}]}
+    assert [s["id"] for s in pack.build(raw, manual=edited)["segments"]] == [f"{LID}-s01", f"{LID}-s02", f"{LID}-s03"]
 
 
 def test_scan_uses_manual_split(monkeypatch):

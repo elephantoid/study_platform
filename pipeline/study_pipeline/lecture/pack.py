@@ -56,8 +56,10 @@ def build(raw: dict, manual: dict | None = None) -> dict:
     cues = raw.get("cues") or []
     if not cues:
         raise PackError(f"{lid}: transcript has no cues")
+    # The manual split file is the source of truth for chapterless lectures, so it wins over segments a
+    # raw transcript recorded before the split was edited (raw files are not re-downloaded on every edit).
     try:
-        segs = raw.get("segments") or segments_for(lid, None, raw.get("durationSec"), manual)
+        segs = segments_for(lid, None, raw.get("durationSec"), manual) or raw.get("segments") or []
     except SegmentError as e:
         raise PackError(str(e)) from e
     if not segs:
