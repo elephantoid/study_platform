@@ -141,3 +141,15 @@ test("연관규칙 예시의 거래 집합은 중괄호로 그려진다 (boost-m
   await expect(explanation.locator(".katex-html", { hasText: "{no.2,no.3,no.4}" }).first()).toBeVisible();
   await expect(explanation.locator(".katex-html .newline")).toHaveCount(0);
 });
+
+// 회귀(2026-12-10 E2E 점검): 직무 대시보드의 "퀴즈 카드 풀기"가 다른 트랙(정보처리기사·금융) 카드까지 930장을 보였다.
+test("직무 대시보드의 퀴즈 카드 풀기는 그 직무 카드만 보인다 (mle)", async ({ page }) => {
+  await page.goto("/roles/mle");
+  await page.getByRole("link", { name: "퀴즈 카드 풀기" }).click();
+  await expect(page).toHaveURL(/role=mle/);
+  await expect(page.getByTestId("card-list-role")).toHaveValue("mle");
+  const rows = page.locator("main li");
+  await expect(rows.first()).toBeVisible();
+  await expect(page.locator("main li a[href^='/questions/eip-']")).toHaveCount(0);
+  await expect(page.locator("main li a[href^='/questions/cim-'], main li a[href^='/questions/cca-']")).toHaveCount(0);
+});

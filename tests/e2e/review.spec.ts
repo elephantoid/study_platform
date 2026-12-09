@@ -75,6 +75,14 @@ test.describe("API 모드 (FSRS 저장)", () => {
     expect(errors).toEqual([]);
   });
 
+  test("직무 대시보드의 복습 큐 열기는 그 직무 큐로 간다 (mle)", async ({ page }) => {
+    await page.goto("/roles/mle");
+    await page.getByRole("link", { name: "복습 큐 열기" }).click();
+    await expect(page).toHaveURL(/\/review\?role=mle/);
+    await expect(page.getByTestId("review-role-scope").getByRole("link", { name: "ML Engineer" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("[data-testid=review-card][data-card-id^='eip-']")).toHaveCount(0);
+  });
+
   test("평가하면 서버가 정한 다음 복습일이 보이고, 새로고침해도 진도가 남는다", async ({ page }) => {
     await page.goto("/review");
     const card = page.getByTestId("review-card");

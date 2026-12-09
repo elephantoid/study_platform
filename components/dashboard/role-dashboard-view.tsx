@@ -46,7 +46,7 @@ export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { das
           </div>
           {/* 이 화면의 주 행동은 아래 "복습 큐 열기" 하나다. 나머지 이동은 보조 버튼으로 둔다. */}
           <div className="flex flex-wrap gap-x-2 gap-y-3">
-            <Link href="/questions?type=quiz" className={`${buttonVariants({ variant: "outline", size: "sm" })} ${HIT_44}`}>
+            <Link href={`/questions?type=quiz&role=${dashboard.role.id}`} className={`${buttonVariants({ variant: "outline", size: "sm" })} ${HIT_44}`}>
               퀴즈 카드 풀기
             </Link>
             <Link href="/lectures" className={`${buttonVariants({ variant: "outline", size: "sm" })} ${HIT_44}`}>
@@ -86,7 +86,7 @@ export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { das
               {dueCount}개
             </span>
           </h2>
-          <Link href="/review" className={`${buttonVariants({ variant: "primary", size: "default" })} ${HIT_44}`}>
+          <Link href={`/review?role=${dashboard.role.id}`} className={`${buttonVariants({ variant: "primary", size: "default" })} ${HIT_44}`}>
             복습 큐 열기
           </Link>
         </CardContent>

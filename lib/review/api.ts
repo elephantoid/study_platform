@@ -1,7 +1,7 @@
 import "server-only";
 
 import { contentApiUrl } from "@/lib/content/source";
-import type { FsrsRating, ReviewQueueResponse, ReviewResult, ReviewStats } from "@/lib/content/types";
+import type { FsrsRating, ReviewQueueResponse, ReviewResult, ReviewStats, RoleId } from "@/lib/content/types";
 
 /**
  * 복습(FSRS) API 클라이언트 (server/, docs/API.md §4). 서버에서만 부른다.
@@ -57,8 +57,11 @@ async function call<T>(base: string, path: string, init?: RequestInit): Promise<
   return (await res.json()) as T;
 }
 
-export function getQueue(base: string, limit = 20): Promise<ReviewQueueResponse> {
-  return call(base, `/api/review/queue?limit=${Math.max(1, Math.min(200, Math.floor(limit)))}`);
+/** role: 그 직무·시험 트랙 태그가 붙은 카드만 (API.md §4 `GET /api/review/queue?role=`). 없으면 전체. */
+export function getQueue(base: string, limit = 20, role?: RoleId): Promise<ReviewQueueResponse> {
+  const qs = new URLSearchParams({ limit: String(Math.max(1, Math.min(200, Math.floor(limit)))) });
+  if (role) qs.set("role", role);
+  return call(base, `/api/review/queue?${qs}`);
 }
 
 export function getStats(base: string): Promise<ReviewStats> {
@@ -75,4 +78,20 @@ export function postRating(base: string, questionId: string, rating: FsrsRating)
     headers,
     body: JSON.stringify({ rating }),
   });
+}
+
+/**
+ * 대시보드의 "오늘 복습할 카드" 수: 그 직무 큐의 지금 복습할 카드 + 오늘 남은 새 카드 (큐 화면과 같은 범위).
+ * 복습 API 가 없거나 응답하지 않으면 undefined. 대시보드는 API 가 죽어도 열려야 하므로 던지지 않는다.
+ */
+export async function dueTodayForRole(role: RoleId): Promise<number | undefined> {
+  const base = reviewApiUrl();
+  if (!base) return undefined;
+  try {
+    const q = await getQueue(base, 1, role);
+    return q.dueCount + q.newCount;
+  } catch (e) {
+    console.error(e);
+    return undefined;
+  }
 }

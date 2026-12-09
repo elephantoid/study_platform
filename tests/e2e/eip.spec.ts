@@ -115,7 +115,7 @@ test("대시보드에서 다른 직무·트랙으로 이동할 수 있다", asyn
 
 test("루트 토픽으로 들어오면 토픽 선택에 표시되고 해제할 수 있다", async ({ page }) => {
   await page.goto("/questions?topic=eip-written&type=quiz");
-  const select = page.locator("main select");
+  const select = page.getByTestId("card-list-topic");
   await expect(select).toHaveValue("eip-written");
   await select.selectOption("");
   await expect(page).not.toHaveURL(/topic=/);
