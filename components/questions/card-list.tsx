@@ -3,8 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { Attribution, CardSummary } from "@/lib/content/types";
-import { isQuizType } from "@/lib/content/types";
+import type { Attribution, CardSummary, RoleId } from "@/lib/content/types";
+import { isQuizType, ROLE_IDS, ROLE_NAMES } from "@/lib/content/types";
 import { AttributionBadge } from "@/components/common/attribution-badge";
 import { Badge } from "@/components/ui/badge";
 
@@ -31,6 +31,8 @@ export function CardList({
   const router = useRouter();
   const kind = (["concept", "quiz"].includes(sp.get("type") ?? "") ? sp.get("type") : "all") as Kind;
   const topic = sp.get("topic") ?? "";
+  // ?role=mle: 그 직무 태그(카드 roles)가 붙은 카드만. API.md `GET /api/cards?role=` 과 같다. 모르는 값은 무시한다.
+  const role = ROLE_IDS.find((r) => r === sp.get("role")) as RoleId | undefined;
   const q = (sp.get("q") ?? "").trim().toLowerCase();
   const names = new Map(topics.map((t) => [t.id, t.name]));
   const parent = new Map(topics.map((t) => [t.id, t.parentId]));
@@ -43,6 +45,7 @@ export function CardList({
   const shown = cards.filter(
     (c) =>
       (kind === "all" || (kind === "quiz") === isQuizType(c.type)) &&
+      (!role || c.roles.includes(role)) &&
       (!topic || inTopic(c.topicId)) &&
       (!q || c.id.includes(q) || plain(c.promptMd).toLowerCase().includes(q))
   );
@@ -74,10 +77,27 @@ export function CardList({
           ))}
         </nav>
         <label className="text-xs text-slate-600">
+          직무{" "}
+          <select
+            value={role ?? ""}
+            onChange={(e) => set("role", e.target.value)}
+            data-testid="card-list-role"
+            className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
+          >
+            <option value="">전체</option>
+            {ROLE_IDS.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_NAMES[r]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs text-slate-600">
           토픽{" "}
           <select
             value={topic}
             onChange={(e) => set("topic", e.target.value)}
+            data-testid="card-list-topic"
             className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
           >
             <option value="">전체</option>

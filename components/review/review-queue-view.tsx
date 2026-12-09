@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { CardView, FsrsRating, ReviewResult, ReviewState, ReviewStats } from "@/lib/content/types";
+import type { CardView, FsrsRating, ReviewResult, ReviewState, ReviewStats, RoleId } from "@/lib/content/types";
+import { ROLE_IDS, ROLE_NAMES } from "@/lib/content/types";
 import { submitReview } from "@/app/review/actions";
 import { formatDueAt } from "@/lib/format";
 import { AttributionBadge } from "@/components/common/attribution-badge";
@@ -123,7 +124,23 @@ export function ReviewQueueView({ demoItems }: { demoItems: ReviewItem[] }) {
  * API 모드: 서버(docs/API.md §4)가 고른 오늘의 큐. 평가는 Server Action 으로 저장되고 다음 복습 시각은 서버가 정한다.
  * 혼자 쓰는 앱이라 로그인이 없다 (단일 사용자).
  */
-export function LiveReviewView({ items, stats: initialStats }: { items: ReviewItem[]; stats: ReviewStats }) {
+/** 큐 범위(직무) 선택. 링크라서 새로고침·공유해도 같은 범위가 유지된다. 활성 항목은 색과 굵기·테두리로 함께 구분한다. */
+function RoleScope({ role }: { role?: RoleId }) {
+  const chip = "inline-flex min-h-9 items-center rounded-lg border px-3 text-xs break-keep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
+  const on = "border-indigo-600 bg-indigo-50 font-bold text-indigo-950 ring-1 ring-inset ring-indigo-600";
+  const off = "border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50";
+  return (
+    <nav aria-label="복습 범위" data-testid="review-role-scope" className="flex flex-wrap gap-1.5">
+      {[undefined, ...ROLE_IDS].map((r) => (
+        <Link key={r ?? "all"} href={r ? `/review?role=${r}` : "/review"} aria-current={r === role ? "page" : undefined} className={`${chip} ${r === role ? on : off}`}>
+          {r ? ROLE_NAMES[r] : "전체"}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function LiveReviewView({ items, stats: initialStats, role }: { items: ReviewItem[]; stats: ReviewStats; role?: RoleId }) {
   const router = useRouter();
   const [index, setIndex] = React.useState(0);
   const [answerShown, setAnswerShown] = React.useState(false);
@@ -188,6 +205,7 @@ export function LiveReviewView({ items, stats: initialStats }: { items: ReviewIt
   return (
     <div className="space-y-6" data-testid="review-live">
       <Header subtitle="떠올려 본 뒤 정답을 펼치고 FSRS 1–4 로 자가 평가합니다. 평가는 바로 저장됩니다." />
+      <RoleScope role={role} />
 
       <section aria-label="오늘 복습 현황" data-testid="review-stats" className="rounded-xl border border-slate-200 bg-white p-4">
         <dl className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
@@ -197,7 +215,7 @@ export function LiveReviewView({ items, stats: initialStats }: { items: ReviewIt
           <Stat label="오늘 나중에 다시" value={stats.laterToday} testId="review-later-today" />
         </dl>
         <p className="mt-2 text-center text-xs text-slate-500">
-          {stats.day} 기준 (UTC{stats.utcOffset}) · 새 카드 하루 {stats.newLimit}개
+          {stats.day} 기준 (UTC{stats.utcOffset}) · 새 카드 하루 {stats.newLimit}개{role ? " · 현황 수치는 전체 카드 기준" : ""}
         </p>
       </section>
 

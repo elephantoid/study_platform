@@ -104,7 +104,7 @@ export type Topic = {
  */
 export type Dashboard = {
   role: { id: RoleId; name: string };
-  dueCount: number; // 사용자 상태가 없으면 0
+  dueCount: number; // 사용자 상태가 없으면 0. API 모드면 페이지가 그 직무 큐의 지금 복습 + 남은 새 카드 수로 채운다
   topics: {
     id: string;
     name: string;
