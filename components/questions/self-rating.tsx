@@ -7,12 +7,13 @@ import { Button } from "@/components/ui/button";
 const RATINGS: {
   rating: FsrsRating;
   label: string;
-  variant: "danger" | "outline" | "secondary" | "primary";
+  /** 고른 뒤에만 쓰는 색. 고르기 전에는 넷 다 outline 이라 어느 하나가 미리 골라진 것처럼 보이지 않는다. */
+  selected: "danger" | "primary";
 }[] = [
-  { rating: 1, label: "1 · Again (다시)", variant: "danger" },
-  { rating: 2, label: "2 · Hard (어려움)", variant: "outline" },
-  { rating: 3, label: "3 · Good (알맞음)", variant: "secondary" },
-  { rating: 4, label: "4 · Easy (쉬움)", variant: "primary" },
+  { rating: 1, label: "1 · Again (다시)", selected: "danger" },
+  { rating: 2, label: "2 · Hard (어려움)", selected: "primary" },
+  { rating: 3, label: "3 · Good (알맞음)", selected: "primary" },
+  { rating: 4, label: "4 · Easy (쉬움)", selected: "primary" },
 ];
 
 /**
@@ -44,13 +45,16 @@ export function SelfRating({
           <Button
             key={r.rating}
             type="button"
-            variant={r.variant}
+            // 고른 평점은 색과 ✓ 로 표시한다(색만으로 상태를 전하지 않는다). 저장 뒤 버튼이 disabled 여도 알아볼 수 있다.
+            variant={value === r.rating ? r.selected : "outline"}
+            className={value === r.rating ? "disabled:opacity-100" : undefined}
             size="sm"
             disabled={disabled || (allowed !== undefined && !allowed.includes(r.rating))}
             aria-pressed={value === r.rating}
             onClick={() => onRate(r.rating)}
             data-testid={`fsrs-rate-${r.rating}`}
           >
+            {value === r.rating && <span aria-hidden="true">✓ </span>}
             {r.label}
           </Button>
         ))}
