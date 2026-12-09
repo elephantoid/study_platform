@@ -254,10 +254,27 @@ def recover(drafter: Drafter, pack: dict, group: list[dict], root: Path | None =
 def plan(pack: dict, drafter: Drafter = DEFAULT_DRAFTER, only: set[str] | None = None,
          root: Path | None = None) -> list[list[dict]]:
     """Chapter groups whose draft is not cached yet (one call each)."""
-    gs = groups(pack, only)
-    for g in gs:
+    todo = []
+    for g in groups(pack, only):
         recover(drafter, pack, g, root)
-    return [g for g in gs if cache_get(cache_key(drafter, pack, g), root) is None]
+        hit = cache_get(cache_key(drafter, pack, g), root)
+        if hit is None:
+            todo.append(g)
+        elif (r := residual(pack, g, hit)) and cache_get(cache_key(drafter, pack, r), root) is None:
+            recover(drafter, pack, r, root)
+            if cache_get(cache_key(drafter, pack, r), root) is None:
+                todo.append(r)
+    return todo
+
+
+def residual(pack: dict, group: list[dict], hit: dict) -> list[dict]:
+    """Chapters of a multi-chapter group that the reply left without a sentence. Sonnet sometimes
+    stops after the first chapter (CS329Z L01 s01–s05, 2026-12-10: valid JSON, s01 only). They are
+    asked once more as their own group; a residual of a residual is not asked (`failedSegments`)."""
+    if len(group) < 2:
+        return []
+    per = split_items(pack, group, hit["items"])
+    return [s for s in group if not per[s["id"]]]
 
 
 def todo_segments(pack: dict, drafter: Drafter = DEFAULT_DRAFTER, only: set[str] | None = None,
@@ -271,6 +288,12 @@ def choose(pack: dict, runner: AiRunner | None, only: set[str] | None = None, ro
     pool can pay for all missing groups (agy -> codex -> claude). None: every pool is full."""
     for r in routes:
         if not plan(pack, r.who, only, root):
+            return r.who
+    # A drafter that already holds some groups finishes the lecture: switching would re-draft every group
+    # (draft.family is ledger-wide). When its pool is closed, ai-harness moves the call to the same family.
+    gs = groups(pack, only)
+    for r in routes:
+        if any(cache_get(cache_key(r.who, pack, g), root) is not None for g in gs):
             return r.who
     pools = runner.pools() if runner else {}
     if not pools:
@@ -309,18 +332,26 @@ class Stats:
 
 def run(pack: dict, runner: AiRunner, max_calls: int, drafter: Drafter = DEFAULT_DRAFTER,
         only: set[str] | None = None, root: Path | None = None, max_failures: int | None = None,
-        at: str | None = None) -> tuple[dict, Stats]:
-    """Draft every chapter group (cache first). A group that fails twice or answers from another family has no claims."""
+        at: str | None = None, cached_only: bool = False) -> tuple[dict, Stats]:
+    """Draft every chapter group (cache first). A group that fails twice or answers from another family has no claims.
+    cached_only: no calls at all; the ledger holds what the cache has (estimates)."""
     from .judge import BudgetError  # same error type for every budget refusal
 
-    todo = plan(pack, drafter, only, root)
+    todo = [] if cached_only else plan(pack, drafter, only, root)
     st = Stats(estimate=len(todo))
+    asked: set[str] = set()
+    base = groups(pack, only)
     if st.estimate > max_calls:
         raise BudgetError(f"{st.estimate} draft calls needed > budget {max_calls}")
     cap = max_failures if max_failures is not None else max(max_calls, 1)
     called: set[str] = set()
-    for grp in todo:
+    queue = list(todo)
+    while queue:
+        grp = queue.pop(0)
         gid = ",".join(s["id"] for s in grp)
+        if gid in asked:
+            continue
+        asked.add(gid)
         if st.failed >= cap:
             for s in grp:
                 st.failedSegments[s["id"]] = "failure cap reached; not called"
@@ -353,9 +384,11 @@ def run(pack: dict, runner: AiRunner, max_calls: int, drafter: Drafter = DEFAULT
                 bad.parent.mkdir(parents=True, exist_ok=True)
                 bad.write_text(res.get("text", ""))
                 continue  # one retry: models sometimes emit one malformed quote (seen 2026-12-01, s04)
-            cache_put(cache_key(drafter, pack, grp), {
-                "raw": res["text"], "items": items, "backend": res.get("backend"), "model": res.get("model"),
-                "callId": res.get("callId"), "promptId": PROMPT_ID}, root)
+            hit = {"raw": res["text"], "items": items, "backend": res.get("backend"), "model": res.get("model"),
+                   "callId": res.get("callId"), "promptId": PROMPT_ID}
+            cache_put(cache_key(drafter, pack, grp), hit, root)
+            if (r := residual(pack, grp, hit)) and grp in base:  # a residual's residual is never asked
+                queue.insert(0, r)
             last = ""
             break
         if last:
@@ -372,6 +405,13 @@ def run(pack: dict, runner: AiRunner, max_calls: int, drafter: Drafter = DEFAULT
         raws.append(hit["raw"])
         models.add(hit.get("model") or "")
         per = split_items(pack, grp, hit["items"])
+        if r := residual(pack, grp, hit):
+            rhit = cache_get(cache_key(drafter, pack, r), root)
+            if rhit is not None:
+                per.update(split_items(pack, r, rhit["items"]))
+            for s in r:
+                if not per[s["id"]]:
+                    st.failedSegments.setdefault(s["id"], "no sentence in the group reply or its follow-up")
         for seg in grp:
             if seg["id"] not in called:
                 st.cached += 1

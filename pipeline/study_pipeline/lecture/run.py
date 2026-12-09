@@ -33,7 +33,8 @@ def estimate(pk: dict, only: set[str] | None, drafter: draft.Drafter = draft.DEF
     judge_calls = 2 * math.ceil(cap / judge.MAX_BATCH)
     done = {s["id"] for s in draft.segments_of(pk, only)} - todo
     if done:
-        led, _ = draft.run(pk, None, 0, drafter, only=done, root=root)  # cache only, no calls
+        led, _ = draft.run(pk, None, 0, drafter, only=only, root=root, cached_only=True)  # no calls
+        led["claims"] = [c for c in led["claims"] if c["segmentId"] in done]
         judge_calls += len(judge.plan(checks.run(led, pk), pk, segments=done, root=root))
     return {"draft": len(groups), "judgeUpperBound": judge_calls, "total": len(groups) + judge_calls}
 

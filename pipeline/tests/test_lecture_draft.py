@@ -293,17 +293,6 @@ def test_draft_group_prompt_has_chapter_headers_and_textbook_rule(pk):
     assert "화자는" in p and "Textbook prose" in p and '"seg"' in p
 
 
-def test_draft_one_call_per_group_splits_claims_by_chapter(pk, raw_dir, monkeypatch):
-    monkeypatch.setattr(draft, "GROUP_SEC", 10**6)
-    led, st = draft.run(pk, judge.AiRunner(), max_calls=1, at="2026-12-10")
-    assert st.ok == 1 and raw_dir() == ["review"] and ledger.validate(led) == []
-    assert led["draft"]["promptId"] == "lecture-draft@2"
-    # fake ai cites only the first chapter's cues and sends no `seg`: items fall to the chapter of their first cue
-    assert {c["segmentId"] for c in led["claims"] if c["cites"]} == {S1}
-    again, st2 = draft.run(pk, judge.AiRunner(), max_calls=0, at="2026-12-10")
-    assert again == led and st2.cached == 2 and len(raw_dir()) == 1
-
-
 def test_split_items_prefers_own_seg_then_first_cite(pk):
     grp = draft.groups(pk, group_sec=10**6)[0]
     c2 = next(c["id"] for c in pk["cues"] if c["seg"] == S2)
@@ -322,3 +311,21 @@ def test_draft_salvages_objects_around_a_broken_one():
            '{"seg":"x-s02","kind":"note","textKo":"셋째 문장이다.","cites":[{"from":"c0005","to":"c0005"}]}]')
     got = draft.parse_reply(bad)
     assert [(i["seg"], i["textKo"]) for i in got] == [("x-s01", "첫 문장이다."), ("x-s02", "셋째 문장이다.")]
+
+
+def test_draft_asks_once_more_for_chapters_a_group_reply_skipped(pk, raw_dir, monkeypatch):
+    monkeypatch.setattr(draft, "GROUP_SEC", 10**6)
+    # The fake drafter cites only the first chapter of its prompt and sends no `seg` (a lazy group reply).
+    led, st = draft.run(pk, judge.AiRunner(), max_calls=3, at="2026-12-10")
+    assert led["draft"]["promptId"] == "lecture-draft@2" and ledger.validate(led) == []
+    assert raw_dir() == ["review", "review"]  # the group, then its skipped chapter alone
+    assert {c["segmentId"] for c in led["claims"] if c["cites"]} == {S1, S2} and not st.failedSegments
+    assert draft.plan(pk) == []
+    again, st2 = draft.run(pk, judge.AiRunner(), max_calls=0, at="2026-12-10")
+    assert again == led and len(raw_dir()) == 2
+
+
+def test_drafter_with_a_partial_cache_finishes_the_lecture(pk, raw_dir, monkeypatch):
+    draft.run(pk, judge.AiRunner(), max_calls=1, only={S1})  # Sonnet drafted one chapter
+    monkeypatch.setenv("FAKE_AI_STAT", "  agy-claude   5시간 24/24   주간 78/120\n  codex        5시간 0/40   주간 0/240")
+    assert draft.choose(pk, judge.AiRunner()) == draft.DEFAULT_DRAFTER  # not codex: that would re-draft S1
