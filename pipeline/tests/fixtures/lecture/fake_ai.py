@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stand-in for the ai-harness `ai` CLI in tests. Deterministic; never calls a model.
 
-FAKE_AI_MODE: ok (default) | garbage | fail | flaky | samefamily
+FAKE_AI_MODE: ok (default) | garbage | fail | flaky | samefamily | ratelimit (review only)
 FAKE_AI_LOG:  file; one line per model call ("<role>")
 Sentence markers: NOPE -> both unsupported; SPLIT -> review supported, plan partial; DROPME -> omitted.
 """
@@ -27,6 +27,9 @@ if log:
     n = sum(1 for _ in open(log))
 else:
     n = 1
+if mode == "ratelimit" and role == "review":
+    sys.stderr.write("벤더 한도 rate limit\n")
+    sys.exit(1)
 if mode == "fail" or (mode == "flaky" and n % 2 == 1):
     sys.stderr.write("error backend timed out\n")
     sys.exit(1)

@@ -85,6 +85,19 @@ def test_failures_are_judge_failed_not_unsupported(pk, fake_ai, monkeypatch, mod
         assert judge.plan(out, pk)  # nothing usable cached: the next run asks again
 
 
+def test_rate_limited_judge_is_skipped_and_other_judge_still_runs(pk, fake_ai, monkeypatch):
+    monkeypatch.setenv("FAKE_AI_MODE", "ratelimit")
+    claims = [claim(f"에이전트 구성 요소는 다섯 가지다 {i}.", n=i + 1) for i in range(9)]  # 2 batches per judge
+    out, st = judge.run(checked(pk, *claims), pk, judge.AiRunner(), max_calls=4)
+    # review: one failed call, no retry, its second batch skipped; plan: both batches answered and cached
+    assert fake_ai() == ["review", "plan", "plan"] and (st.ok, st.failed) == (2, 1)
+    assert all(c["status"] == "judge-failed" for c in out["claims"])
+    assert any("pool closed" in e for c in out["claims"] for e in c["judgeErrors"])
+    monkeypatch.setenv("FAKE_AI_MODE", "ok")
+    again, st2 = judge.run(out, pk, judge.AiRunner(), max_calls=2)  # only review is asked again
+    assert fake_ai()[3:] == ["review", "review"] and all(c["status"] == "kept" for c in again["claims"])
+
+
 def test_missing_claim_in_reply_is_judge_failed(pk, fake_ai):
     out, _ = judge.run(checked(pk, claim("에이전트 구성 요소는 다섯 가지다."), claim("DROPME 빠진다.", n=2)),
                        pk, judge.AiRunner(), max_calls=2)
