@@ -14,6 +14,15 @@ generation:
   by: claude-code
   model: claude-opus-5-5
   at: '2026-12-07'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P1 followUps[2]: 추론 부담이 작은 이유를 top-k 로 설명(마지막 위치만·역전파 저장 없음이 맞고 어휘 전체 로짓은 필요). 반영: 소유자 수정(fix/mle-gemini-review-2)'
+  - 'P2 followUps[0]: logsumexp 인자 생략으로 max 를 두 번 빼는 식으로 읽힘. 반영: 소유자 수정(fix/mle-gemini-review-2)'
+  - 'P2 followUps[2]: NCE 와 음성 샘플링을 같은 것으로 병기. 반영: 소유자 수정(fix/mle-gemini-review-2)'
+  at: '2026-12-10'
 followUps:
 - id: io-mlc-c01-f1
   order: 1
@@ -22,10 +31,10 @@ followUps:
   rubricKeywords:
   - 정답 확률이 float 하한보다 작아져 0 으로 언더플로
   - log(0) = -inf, 손실 inf·기울기 NaN
-  - 'log-softmax = z - max - log Σ exp(z - max): 로그 공간에서 계산'
+  - 'log-softmax = (z - max) - log Σ exp(z - max): 로그 공간에서 계산'
   - logsumexp 항이 log 1 이상이라 안전
   - 프레임워크는 로짓을 받는 손실 함수(cross_entropy with logits)를 쓰는 이유
-  modelAnswerKo: '정답 클래스 로짓이 최댓값보다 아주 작으면(float32 로 약 100 이상 차이) softmax 가 그 클래스 확률을 0 으로 언더플로시킵니다. 그다음 log 를 씌우면 -inf 가 되어 손실이 무한대가 되고, 역전파에서 NaN 이 퍼집니다. log-softmax 를 z - max - log Σ exp(z - max) 로 직접 계산하면 정답 클래스의 값은 그냥 z_y - max - logsumexp 라는 유한한 음수로 남습니다. logsumexp 안의 합은 최댓값 항 때문에 1 이상이라 log 도 안전합니다. 그래서 PyTorch 의 cross_entropy 처럼 확률이 아니라 로짓을 받는 손실 함수를 씁니다.'
+  modelAnswerKo: '정답 클래스 로짓이 최댓값보다 아주 작으면(float32 로 약 100 이상 차이) softmax 가 그 클래스 확률을 0 으로 언더플로시킵니다. 그다음 log 를 씌우면 -inf 가 되어 손실이 무한대가 되고, 역전파에서 NaN 이 퍼집니다. log-softmax 를 z - max - log Σ exp(z - max) 로 직접 계산하면 정답 클래스의 값은 그냥 (z_y − max) − log Σ exp(z − max) 라는 유한한 음수로 남습니다(= z_y − logsumexp(z)). logsumexp 안의 합은 최댓값 항 때문에 1 이상이라 log 도 안전합니다. 그래서 PyTorch 의 cross_entropy 처럼 확률이 아니라 로짓을 받는 손실 함수를 씁니다.'
   maxScore: 10
 - id: io-mlc-c01-f2
   order: 2
@@ -47,9 +56,9 @@ followUps:
   - 로짓 텐서 B×T×V 가 활성 메모리를 지배
   - 손실을 청크 단위로 계산하거나 로짓을 만들지 않고 융합(fused) 커널로 계산
   - 계산·저장을 bf16 로 하되 logsumexp 는 float32 로
-  - '학습 근사: 샘플드 softmax·NCE (word2vec 의 음성 샘플링)'
-  - 추론은 전체 softmax 대신 top-k 만 필요
-  modelAnswerKo: '배치 8, 길이 4096, 어휘 10만이면 로짓만 33억 개라 float32 로 13GB 가 넘고, 기울기까지 같은 크기가 필요합니다. 그래서 시퀀스를 청크로 나눠 청크마다 로짓을 만들고 손실·기울기를 구한 뒤 버리거나, 마지막 행렬곱과 교차 엔트로피를 합친 융합 커널로 전체 로짓 행렬을 메모리에 두지 않습니다. 혼합 정밀도에서도 logsumexp 누적은 float32 로 해 정밀도를 지킵니다. 옛 방식으로는 샘플링한 일부 클래스로만 정규화하는 샘플드 softmax 나 NCE 가 있지만, 기울기가 편향되거나 보정이 필요합니다. 추론에서는 다음 토큰 분포의 상위 몇 개만 필요하므로 계산 부담이 학습보다 작습니다.'
+  - '학습 근사: 샘플드 softmax·NCE (word2vec 의 음성 샘플링은 NCE 를 단순화한 별개 기법)'
+  - 추론은 마지막 위치 로짓만, 역전파 저장 없음(어휘 전체 로짓은 필요)
+  modelAnswerKo: '배치 8, 길이 4096, 어휘 10만이면 로짓만 33억 개라 float32 로 13GB 가 넘고, 기울기까지 같은 크기가 필요합니다. 그래서 시퀀스를 청크로 나눠 청크마다 로짓을 만들고 손실·기울기를 구한 뒤 버리거나, 마지막 행렬곱과 교차 엔트로피를 합친 융합 커널로 전체 로짓 행렬을 메모리에 두지 않습니다. 혼합 정밀도에서도 logsumexp 누적은 float32 로 해 정밀도를 지킵니다. 옛 방식으로는 샘플링한 일부 클래스로만 정규화하는 샘플드 softmax 나 NCE 가 있지만, 기울기가 편향되거나 보정이 필요합니다. 추론에서는 매 스텝 마지막 위치 하나의 로짓만 구하고 역전파용 활성값·기울기를 저장하지 않으므로 부담이 학습보다 훨씬 작습니다. 다만 상위 몇 개를 고르려 해도 어휘 전체의 로짓은 계산해야 합니다.'
   maxScore: 10
 ---
 

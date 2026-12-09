@@ -44,3 +44,15 @@ def test_hidden_reason_points_only_at_cards_that_stay_visible():
         for ref in _ID.findall(h["reason"]):
             assert ref in cards, f"{qid}: reason names a card that does not exist: {ref}"
             assert "hidden" not in cards[ref], f"{qid}: reason points at {ref}, which is hidden too"
+
+
+def test_extracted_card_review_matches_its_override_exactly():
+    # Same rule for `review`: on extracted cards the override is the only place a review may live,
+    # or the next `ingest extract` would erase it.
+    ovs = {}
+    for f in OVERRIDES_DIR.glob("*.yaml"):
+        for qid, ov in (yaml.safe_load(f.read_text()) or {}).items():
+            if isinstance(ov, dict) and "review" in ov:
+                ovs[qid] = {**ov["review"], "at": str(ov["review"]["at"])}
+    card_review = {qid: c["review"] for qid, c in _cards().items() if _ID.fullmatch(qid) and "review" in c}
+    assert card_review == ovs

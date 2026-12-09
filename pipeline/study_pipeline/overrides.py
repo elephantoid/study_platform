@@ -5,12 +5,15 @@ One YAML file per extractor (`notes.yaml`, `interview.yaml`), card id -> one of:
     {replace: [{old, new}, ...]}                      `old` must occur exactly once
     {append: <markdown>, followUps: [...], prompt: <question>, author: {model, at}}
     {hidden: {reason, decidedBy, date}}               may sit next to any key but drop
+    {review: {by, model, verdict, at, reasons?}}      may sit next to any key but drop
 `replace` corrects the source text. `append`, `followUps` and `prompt` are ours, not the source's:
 `append` is set apart under its own heading, `prompt` replaces a bare keyword title with an
 interview question and keeps the original title in a note, and all three need `author`, which is
 recorded in `generation.model` so the reviewer can be chosen from a different model family
 (CONTRACT §3). `hidden` is copied to the card's frontmatter; the server and the UI loader leave
 such cards out (CONTRACT §3, question `hidden`). The file stays so the decision can be undone.
+`review` is the cross-family review record (CONTRACT §3) and is copied to the card's frontmatter
+the same way, so re-extraction does not erase it. The schema checks who may review whom.
 """
 
 import re
@@ -22,9 +25,10 @@ import yaml
 CORRECTED = "\n\n---\n\n_검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있다._"
 APPENDED = "\n\n---\n\n### 보강\n\n_아래는 검수에서 덧붙인 내용이며 원문에 없다._\n\n"
 REWORDED = "\n\n---\n\n_문제 문장은 검수에서 면접 질문으로 고쳐 썼다. 원문 제목: 「{}」_"
-KEYS = {"drop", "replace", "append", "followUps", "prompt", "hidden", "author"}
+KEYS = {"drop", "replace", "append", "followUps", "prompt", "hidden", "review", "author"}
 AUTHORED = {"append", "followUps", "prompt"}
 HIDDEN_KEYS = {"reason", "decidedBy", "date"}
+REVIEW_KEYS = {"by", "model", "verdict", "at"}
 _PROMPT = re.compile(r"\A## 문제\n\n(.*?)\n\n## 해설\n", re.S)
 
 
@@ -39,6 +43,8 @@ def load(path: Path) -> dict[str, dict]:
             raise ValueError(f"{qid}: append/followUps/prompt need author, and author needs one of them")
         if "hidden" in ov and (not isinstance(ov["hidden"], dict) or set(ov["hidden"]) != HIDDEN_KEYS):
             raise ValueError(f"{qid}: hidden needs exactly {sorted(HIDDEN_KEYS)}")
+        if "review" in ov and (not isinstance(ov["review"], dict) or not REVIEW_KEYS <= set(ov["review"]) <= REVIEW_KEYS | {"reasons"}):
+            raise ValueError(f"{qid}: review needs {sorted(REVIEW_KEYS)} and may add reasons")
         if "author" in ov and set(ov["author"]) != {"model", "at"}:
             raise ValueError(f"{qid}: author needs exactly model and at")
     return ovs
@@ -73,6 +79,8 @@ def apply_front(qid: str, front: dict, ov: dict) -> dict:
     if "hidden" in ov:
         h = ov["hidden"]
         front = {**front, "hidden": {"reason": h["reason"], "decidedBy": h["decidedBy"], "date": str(h["date"])}}
+    if "review" in ov:
+        front = {**front, "review": {**ov["review"], "at": str(ov["review"]["at"])}}
     if "author" not in ov:
         return front
     gen = front["generation"]

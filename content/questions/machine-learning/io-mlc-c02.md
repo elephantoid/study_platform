@@ -14,6 +14,14 @@ generation:
   by: claude-code
   model: claude-opus-5-5
   at: '2026-12-07'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P1 followUps[2]: 루브릭의 평가 데이터 분리가 모범답안에 없음. 반영: 소유자 수정(fix/mle-gemini-review-2)'
+  - 'P2 해설: log σ(z) 를 np.logaddexp(0, -z) 로 적어 부호가 반대. 반영: 소유자 수정(fix/mle-gemini-review-2)'
+  at: '2026-12-10'
 followUps:
 - id: io-mlc-c02-f1
   order: 1
@@ -50,7 +58,7 @@ followUps:
   - 희소 피처(원핫·해싱)는 희소 행렬 연산
   - 'FTRL 같은 온라인 학습: 광고 CTR 에서 L1 희소성'
   - 분산 학습(데이터 병렬)과 평가 데이터 분리
-  modelAnswerKo: '한 번 갱신에 전체 데이터를 보지 않고 섞은 데이터를 미니배치로 흘려보내는 SGD 로 바꿉니다. 데이터를 메모리에 다 올리지 않고 파일에서 스트리밍하며, 학습률은 감쇠 스케줄이나 피처별로 학습률을 조절하는 Adagrad 류를 씁니다. 대규모 로지스틱 회귀는 보통 범주형 피처를 해싱한 희소 고차원 입력이라, 0 이 아닌 피처만 갱신하는 희소 연산이 필수입니다. 광고 CTR 처럼 계속 데이터가 들어오면 FTRL 같은 온라인 학습으로 L1 희소성을 얻으며 갱신합니다. 더 크면 여러 작업자가 데이터를 나눠 기울기를 모으는 데이터 병렬로 학습합니다.'
+  modelAnswerKo: '한 번 갱신에 전체 데이터를 보지 않고 섞은 데이터를 미니배치로 흘려보내는 SGD 로 바꿉니다. 데이터를 메모리에 다 올리지 않고 파일에서 스트리밍하며, 학습률은 감쇠 스케줄이나 피처별로 학습률을 조절하는 Adagrad 류를 씁니다. 대규모 로지스틱 회귀는 보통 범주형 피처를 해싱한 희소 고차원 입력이라, 0 이 아닌 피처만 갱신하는 희소 연산이 필수입니다. 광고 CTR 처럼 계속 데이터가 들어오면 FTRL 같은 온라인 학습으로 L1 희소성을 얻으며 갱신합니다. 더 크면 여러 작업자가 데이터를 나눠 기울기를 모으는 데이터 병렬로 학습합니다. 데이터를 한 번만 흘려보내므로 평가 데이터는 학습 스트림에서 미리 떼어 두고, 시간이 흐르는 데이터라면 학습 기간 뒤의 구간으로 평가합니다.'
   maxScore: 10
 ---
 
@@ -68,7 +76,7 @@ $1 - \sigma(z) = \sigma(-z)$ 를 쓴 형태다. $z$ 에 대한 기울기는 $p -
 
 $$\nabla_w L = \frac{1}{N} X^\top (p - y) + \lambda w, \qquad \nabla_b L = \frac{1}{N} \sum_i (p_i - y_i)$$
 
-**수치 안정성**: `np.log(1 / (1 + np.exp(-z)))` 를 그대로 쓰면 $z$ 가 큰 음수일 때 `exp` 가 넘치고, $\sigma(z)$ 가 1 로 반올림되면 `log(1 - p)` 가 `-inf` 다. $\log \sigma(z) = -\log(1 + e^{-z})$ 를 `np.logaddexp(0, -z)` 로 계산하면 두 문제가 없다.
+**수치 안정성**: `np.log(1 / (1 + np.exp(-z)))` 를 그대로 쓰면 $z$ 가 큰 음수일 때 `exp` 가 넘치고, $\sigma(z)$ 가 1 로 반올림되면 `log(1 - p)` 가 `-inf` 다. $\log \sigma(z) = -\log(1 + e^{-z})$ 를 `-np.logaddexp(0, -z)` 로 계산하면 두 문제가 없다.
 
 ```python
 import numpy as np

@@ -18,9 +18,9 @@ PINS = {
     "rag-retrieval/io-rag-c02": ["ae08796c7c93f82b7524fe3ad50a8bdbbf2869785fd5f84b4fcd04457966d76a"],
     "machine-learning/io-mlc-c01": ["320e790aa6bb6855dc09d44ef3c34e26d7808a9d8d6870656e4cc7fc4af3d24d"],
     "machine-learning/io-mlc-c02": ["c95a1cbe8ea1c5d170aa7a2ffa5b05ad267d3cdd784c6cd0b424a499f5c89465"],
-    "machine-learning/io-mlc-c03": ["90b4d59a87442ce984c407938efa352f2ef0e8162246b515eacd1b8b5117cae8"],
+    "machine-learning/io-mlc-c03": ["a85b0c4918db6fdc218c499900eeba4c0ed874ac25aa6abb4a60c4c5c1c5f4c8"],
     "deep-learning/io-mlc-c04": ["a31824baf6a57e42ba114457af9ca1e20314ebbbac19f45f244d9d92dacc6ebc"],
-    "machine-learning/io-mlc-c05": ["1af9e2dbf3da21168dd8b1d8258e5ea2a2ecb2870cb3dd986ab884783e6c5b71"],
+    "machine-learning/io-mlc-c05": ["369e25da0122cd1eb99bbb652e4dac7f84b09995a5afedfee8d170276d79f11b"],
 }
 
 
@@ -153,6 +153,12 @@ def test_kmeans_result_is_a_fixed_point():
         for j in range(4):
             assert np.allclose(centers[j], X[labels == j].mean(0))
         assert np.isclose(inertia, d2.min(1).sum())
+    # Convergence does not depend on where the data sits: shifting it far from the origin
+    # (where np.allclose's tolerance would grow to ~100) gives the same clustering.
+    for shift in (1e7, -1e7):
+        c2, l2, i2 = kmeans(X + shift, 4, seed=0)
+        c0, l0, i0 = kmeans(X, 4, seed=0)
+        assert (l2 == l0).all() and np.isclose(i2, i0, rtol=1e-6)
 
 
 def test_attention_card_prints_what_its_explanation_says():
