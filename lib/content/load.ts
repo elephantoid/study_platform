@@ -24,6 +24,7 @@ import type {
 } from "./types";
 import { isQuizType, ROLE_NAMES } from "./types";
 import type { McqKey } from "./grade";
+import { toOpenRubric, type OpenRubric } from "./self-grade";
 
 /**
  * content/ 를 서버에서만 읽어 API.md 모양으로 만든다. 클라이언트 번들에는 들어가지 않는다 ("server-only").
@@ -55,6 +56,7 @@ type Store = {
   cards: Map<string, CardView>;
   /** mcq 정답·해설. 카드 응답(CardView)에는 싣지 않고 채점(gradeMcq)에서만 쓴다 (CONTRACT §3.2). */
   mcqKeys: Map<string, McqKey>;
+  openRubrics: Map<string, OpenRubric>;
   lectures: Map<string, RawLecture>;
 };
 
@@ -139,6 +141,7 @@ function store(): Store {
 
   const cards = new Map<string, CardView>();
   const mcqKeys = new Map<string, McqKey>(); // 숨긴 카드는 채점 대상도 아니다
+  const openRubrics = new Map<string, OpenRubric>(); // 서술형 자가 채점용. 답안 제출 뒤 서버 액션으로만 나간다
   const seenIds = new Set<string>(); // 숨김 카드 포함 전체 검증 집합
   const questionFiles = [
     ...walk(path.join(CONTENT, "questions")).map((f) => ({ f, priv: false })),
@@ -201,6 +204,10 @@ function store(): Store {
     if (type === "mcq" && explanationMd !== undefined && typeof front.answerIndex === "number" && Array.isArray(front.choices)) {
       mcqKeys.set(card.id, { answerIndex: front.answerIndex, choiceCount: front.choices.length, explanationMd });
     }
+    if (type === "open") {
+      const r = toOpenRubric(front.rubric);
+      if (r) openRubrics.set(card.id, r);
+    }
   }
 
   const topics: Topic[] = rawTopics.map((t) => ({ ...t, cardCounts: { concept: 0, quiz: 0 } }));
@@ -214,7 +221,7 @@ function store(): Store {
     }
   }
 
-  cache = { sources, topics, notes, cards, mcqKeys, lectures };
+  cache = { sources, topics, notes, cards, mcqKeys, openRubrics, lectures };
   return cache;
 }
 
@@ -225,6 +232,11 @@ export function getCard(id: string): CardView | null {
 }
 
 /** 파일 모드의 mcq 정답 키. 서버 액션(app/questions/actions.ts)만 부른다. */
+/** 서술형 카드의 rubric (자가 채점용). 카드 응답(CardView)에는 싣지 않는다: 답안 제출 뒤 서버 액션으로만 준다. */
+export function openRubric(id: string): OpenRubric | null {
+  return store().openRubrics.get(id) ?? null;
+}
+
 export function mcqKey(id: string): McqKey | null {
   return store().mcqKeys.get(id) ?? null;
 }
