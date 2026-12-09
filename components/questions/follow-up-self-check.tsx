@@ -10,9 +10,9 @@ import { Textarea } from "@/components/ui/textarea";
 /**
  * 꼬리질문 3개. 채점하지 않는다: rubricKeywords 는 "의미 일치" 기준이라(CONTRACT §4) 문자열 검사로 흉내 낼 수 없고,
  * 꼬리질문 채점 규칙도 아직 없다(API.md §4 TODO). 답을 적고 공개를 누르면 모범답안과 키워드를 보여 준다.
- * 키워드·모범답안은 공개 전에는 렌더링하지 않는다.
+ * 키워드·모범답안은 공개 전에는 렌더링하지 않는다. 로그인 없이 답한다(단일 사용자 앱, CONTRACT §5).
  */
-export function FollowUpSelfCheck({ followUps, canAnswer }: { followUps: FollowUpItem[]; canAnswer: boolean }) {
+export function FollowUpSelfCheck({ followUps }: { followUps: FollowUpItem[] }) {
   const [answers, setAnswers] = React.useState<Record<string, string>>({});
   const [revealed, setRevealed] = React.useState<Record<string, boolean>>({});
   const done = followUps.filter((f) => revealed[f.id]).length;
@@ -42,38 +42,32 @@ export function FollowUpSelfCheck({ followUps, canAnswer }: { followUps: FollowU
             <Badge variant="default">꼬리질문 {fu.order} / 3</Badge>
             <Markdown>{fu.promptMd}</Markdown>
             <p className="text-xs text-slate-600">💡 힌트: {fu.hintKo}</p>
-            {canAnswer ? (
-              <>
-                <label htmlFor={`followup-input-${fu.order}`} className="sr-only">
-                  꼬리질문 {fu.order} 답변
-                </label>
-                <Textarea
-                  id={`followup-input-${fu.order}`}
-                  value={answer}
-                  maxLength={3000}
-                  disabled={isRevealed}
-                  onChange={(e) => setAnswers((p) => ({ ...p, [fu.id]: e.target.value }))}
-                  placeholder={`꼬리질문 ${fu.order}번에 대한 답변을 작성하세요`}
-                  rows={3}
-                  data-testid={`followup-input-${fu.order}`}
-                />
-                {!isRevealed && (
-                  <div className="flex justify-end">
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      disabled={!answer.trim()}
-                      onClick={() => setRevealed((p) => ({ ...p, [fu.id]: true }))}
-                      data-testid={`followup-submit-${fu.order}`}
-                    >
-                      답 확정하고 모범답안 보기
-                    </Button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="text-xs font-medium text-amber-800">🔒 로그인하면 꼬리질문에 답하고 모범답안과 비교할 수 있습니다.</p>
+            <label htmlFor={`followup-input-${fu.order}`} className="sr-only">
+              꼬리질문 {fu.order} 답변
+            </label>
+            <Textarea
+              id={`followup-input-${fu.order}`}
+              value={answer}
+              maxLength={3000}
+              disabled={isRevealed}
+              onChange={(e) => setAnswers((p) => ({ ...p, [fu.id]: e.target.value }))}
+              placeholder={`꼬리질문 ${fu.order}번에 대한 답변을 작성하세요`}
+              rows={3}
+              data-testid={`followup-input-${fu.order}`}
+            />
+            {!isRevealed && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={!answer.trim()}
+                  onClick={() => setRevealed((p) => ({ ...p, [fu.id]: true }))}
+                  data-testid={`followup-submit-${fu.order}`}
+                >
+                  답 확정하고 모범답안 보기
+                </Button>
+              </div>
             )}
 
             {isRevealed && (
