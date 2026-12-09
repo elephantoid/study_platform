@@ -196,6 +196,8 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
 ## 판정자 (`study_pipeline/lecture/judge.py`)
 
 - **대상:** 결정적 검사를 통과한 `pending`(또는 지난번 `judge-failed`) lecture 문장 중 cue 인용이 있는 것만 판정한다. 결정적 검사에서 떨어진 문장은 모델에 보내지 않는다.
+- **`lecture-judge@3` (2026-12-10, 기계 검수 공개 체크리스트 항목 3):** `supported` 답에는 발췌의 영어 4~20단어를 그대로 옮긴 `quote` 를 받는다. 대소문자·문장부호·줄바꿈만 무시하고 그 문장 자신의 발췌(인용 ±30초)에 단어 그대로 있는지 결정적으로 검사한다(`quote_ok`). 없으면 그 `supported` 는 근거가 아니다 → `judge-quote-not-found` 로 drop. 판정 이유(`why`)는 실제로 기댄 근거와 다를 수 있어서, 이유가 아니라 인용을 검사한다. 인용 문자열은 work 캐시에만 두고 원장에는 `quoteOk` 만 남긴다. @1·@2 캐시 답에는 `quoteOk` 가 없어서 재생 결과가 그대로다.
+- **rate limit (2026-12-10):** 판정자 호출이 벤더 한도(rate limit)로 실패하면 재시도하지 않고 그 판정자의 남은 배치를 건너뛴다(`pool closed`). 다른 판정자는 계속 부르고 답은 캐시된다. 한쪽 답만 있는 문장은 `judge-failed` 다.
 - **판정자:** ai-harness `review`(antigravity/gemini-4-carbon, google 계열)와 `plan`(codex/gpt-6.2-sol, openai 계열)이다.
   - 둘 다 초안기와 다른 계열이어야 한다. 초안기가 Gemini 이면 `review` 를 Claude 계열 role 로 바꿔야 한다(`judge.DEFAULT_JUDGES`).
   - 계열은 role 이름이 아니라 **실제로 답한 backend/model** 로 정한다. role 이 폴백해서 다른 계열이 답하면(예: `plan` → gemini-4-neon) 그 답은 버리고 `judge-failed` 로 둔다.

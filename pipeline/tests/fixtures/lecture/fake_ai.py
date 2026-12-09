@@ -70,7 +70,11 @@ if "Korean study notes" in prompt:  # drafter
     print(json.dumps({"text": out, "status": "SUCCESS", "backend": backend, "model": model, "callId": f"fake-{n}"}))
     sys.exit(0)
 items = []
-for cid, text in re.findall(r"^- id (\S+) \(cites [^)]*\): (.*)$", prompt, re.M):
+# judge@3 quote: the first 5 words of the claim's first cited cue (BADQUOTE -> words not in the excerpt)
+excerpt = prompt.split(":excerpt>>", 1)[-1]
+for cid, first, text in re.findall(r"^- id (\S+) \(cites (c\d{4,})[^)]*\): (.*)$", prompt, re.M):
+    ex = re.search(rf"^\[{first}\] (.*)$", excerpt, re.M)
+    good_quote = " ".join((ex.group(1) if ex else "").split()[:5])
     if "DROPME" in text:
         continue
     v = "supported"
@@ -78,6 +82,7 @@ for cid, text in re.findall(r"^- id (\S+) \(cites [^)]*\): (.*)$", prompt, re.M)
         v = "unsupported"
     elif "SPLIT" in text and role == "plan":
         v = "partial"
-    items.append({"id": cid, "verdict": v, "why": "테스트"})
+    quote = "made up words never said here" if "BADQUOTE" in text else good_quote
+    items.append({"id": cid, "verdict": v, "why": "테스트", "quote": quote if v == "supported" else ""})
 text = "not json at all" if mode == "garbage" else "```json\n" + json.dumps(items, ensure_ascii=False) + "\n```"
 print(json.dumps({"text": text, "status": "SUCCESS", "backend": backend, "model": model, "callId": f"fake-{n}"}))
