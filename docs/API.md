@@ -178,7 +178,7 @@ PLAN M3 완료 기준: 카드 10개를 평가하면 `ReviewCard.due` 가 FSRS �
 
 - 오늘 = `STUDY_UTC_OFFSET` 기준 자정부터 다음 자정까지
 - **복습할 카드(due)**: `review` 상태는 due 가 오늘 안이면(이미 지났거나 오늘 자정 전), `learning`·`relearning` 은 due 가 지금 이전이면. 학습 단계(분 단위)는 시간이 돼야 다시 나온다
-- **새 카드**: 상태 행이 없는 카드. 하루 한도 = `newLimit`(없으면 `STUDY_NEW_CARDS_PER_DAY`) − 오늘 처음 평가한 새 카드 수. id 오름차순
+- **새 카드**: 상태 행이 없는 카드. 하루 한도 = `newLimit`(없으면 `STUDY_NEW_CARDS_PER_DAY`) − 오늘 처음 평가한 새 카드 수. id 오름차순 (`role` 이 있으면 아래 정렬 참고)
 - **draft 규칙**: 카드는 `/api/cards` 와 같은 범위(모든 status)를 쓴다. draft 는 숨기지 않고 `status` 로 내보내 UI 가 배지를 단다. draft 에서 빼는 것은 강의 생성 콘텐츠뿐이고 (CONTRACT §5) 복습 응답에는 그 필드가 없다
 - 개념·퀴즈 구분: 모든 항목에 `type` 이 있고, 쿼리 `type=concept|quiz|open|mcq` 로 거른다
 
@@ -205,7 +205,7 @@ PLAN M3 완료 기준: 카드 10개를 평가하면 `ReviewCard.due` 가 FSRS �
 }
 ```
 
-정렬: due 항목은 `due` 오름차순(같으면 id), 새 카드는 id 오름차순. `dueCount`·`newCount` 는 `limit` 과 무관한 전체 개수다. `laterToday` = 오늘 안에 학습 단계가 끝나 다시 나올 카드 수.
+정렬: due 항목은 `due` 오름차순(같으면 id), 새 카드는 id 오름차순. 단 `role` 이 있으면 새 카드는 그 직무의 토픽 가중치(`topics.yaml`) 내림차순, 같은 가중치 안에서 id 오름차순이다(직무 큐가 핵심 토픽부터 나온다). `dueCount`·`newCount` 는 `limit` 과 무관한 전체 개수다. `laterToday` = 오늘 안에 학습 단계가 끝나 다시 나올 카드 수.
 
 ### `POST /api/review/{id}`
 
