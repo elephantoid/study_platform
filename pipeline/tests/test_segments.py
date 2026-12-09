@@ -44,6 +44,7 @@ def test_manual_split_must_start_before_the_end():
     (f"{LID}:\n  - {{startSec: 0, title: ' '}}", "title"),
     (f"{LID}:\n  - {{startSec: 0, title: \"a\\nb\"}}", "one line"),
     (f"{LID}:\n  - {{startSec: 0, title: \"a\\u2028b\"}}", "one line"),
+    (f"{LID}:\n  - {{startSec: 0, title: \"ab\\u2029\"}}", "one line"),
     (f"{LID}:\n  - {{startSec: 10, title: a}}\n  - {{startSec: 10, title: b}}", "increase"),
 ])
 def test_load_manual_rejects(tmp_path, body, msg):
