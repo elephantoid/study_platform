@@ -14,6 +14,14 @@ generation:
   by: claude-code
   model: claude-opus-5-5
   at: '2026-12-07'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P1 해설 코드: np.allclose 수렴 판정이 좌표 크기에 의존하고 반복 상한 종료 때 labels·centers 시점이 어긋남. 할당 불변 판정으로 바꾸고 평행이동 테스트 추가. 반영: 소유자 수정(fix/mle-gemini-review-2)'
+  - 'P2 followUps[2]: (N, k, D) 는 거리 행렬이 아니라 중간 텐서. 반영: 소유자 수정(fix/mle-gemini-review-2)'
+  at: '2026-12-10'
 followUps:
 - id: io-mlc-c03-f1
   order: 1
@@ -41,7 +49,7 @@ followUps:
   maxScore: 10
 - id: io-mlc-c03-f3
   order: 3
-  promptMd: 이 구현은 거리 행렬을 (N, k, D) 로 만듭니다. N 이 1억이면 무엇이 문제이고 어떻게 바꾸겠습니까?
+  promptMd: 이 구현은 거리를 계산하면서 (N, k, D) 중간 텐서를 만듭니다. N 이 1억이면 무엇이 문제이고 어떻게 바꾸겠습니까?
   hintKo: 메모리, 한 반복의 계산량, 데이터를 다 보지 않아도 되는 방법을 생각해 보세요.
   rubricKeywords:
   - (N, k, D) 중간 텐서 메모리 폭발
@@ -78,13 +86,14 @@ def kmeans(X, k, iters=100, seed=0):
         d2 = ((X[:, None] - np.array(centers)[None]) ** 2).sum(-1).min(1)
         centers.append(X[rng.choice(len(X), p=d2 / d2.sum())])
     centers = np.array(centers)
+    labels = None
     for _ in range(iters):
         d2 = ((X[:, None] - centers[None]) ** 2).sum(-1)   # (N, k) 거리 제곱
-        labels = d2.argmin(1)
-        new = np.array([X[labels == j].mean(0) if (labels == j).any() else centers[j] for j in range(k)])
-        if np.allclose(new, centers):
-            break
-        centers = new
+        new_labels = d2.argmin(1)
+        if labels is not None and np.array_equal(new_labels, labels):
+            break  # 할당이 그대로면 중심도 그대로다. 좌표 크기와 무관한 수렴 판정
+        labels = new_labels
+        centers = np.array([X[labels == j].mean(0) if (labels == j).any() else centers[j] for j in range(k)])
     inertia = ((X - centers[labels]) ** 2).sum()
     return centers, labels, inertia
 
@@ -102,5 +111,5 @@ print(round(inertia, 1))
 구현의 선택:
 
 - **빈 군집**: 점이 하나도 안 붙은 중심은 이전 위치에 둔다. 가장 먼 점이나 가장 큰 군집에서 점을 떼어 다시 시작하는 방법도 있다.
-- **수렴 조건**: 중심이 움직이지 않으면 멈추고, 최대 반복 수로 상한을 둔다. 할당이 바뀌지 않는 것을 조건으로 써도 같다.
+- **수렴 조건**: 할당이 바뀌지 않으면 멈추고(그러면 중심도 그대로다), 최대 반복 수로 상한을 둔다. 중심 이동량으로 판정하려면 `np.allclose` 의 기본 허용 오차처럼 좌표의 절대 크기에 따라 달라지는 기준 대신, 데이터 분산에 비례하는 허용 오차를 쓴다.
 - **가정**: 유클리드 거리라 피처 스케일에 민감하고, 군집이 비슷한 크기의 둥근 모양이라고 가정한다. 길쭉하거나 밀도가 다른 군집은 GMM 이나 DBSCAN 이 맞다.

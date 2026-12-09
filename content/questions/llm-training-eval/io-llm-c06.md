@@ -14,6 +14,13 @@ generation:
   by: claude-code
   model: claude-opus-5-5
   at: '2026-12-07'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P2 해설: RLHF 목적식에서 KL 항이 x 기댓값 밖에 있음. 반영: 소유자 수정(fix/mle-gemini-review-2)'
+  at: '2026-12-10'
 followUps:
 - id: io-llm-c06-f1
   order: 1
@@ -75,7 +82,7 @@ LLM 을 사람의 선호에 맞추는 RLHF 와 DPO 를 설명하고 비교하세
 1. **보상 모델 학습**: 선호 쌍으로 응답의 점수 $r(x, y)$ 를 학습한다. 브래들리-테리 모델로 $\Pr(y_w \succ y_l) = \sigma\big(r(x, y_w) - r(x, y_l)\big)$ 을 최대화한다.
 2. **강화학습**: 정책 $\pi_\theta$ 가 응답을 생성하고, 보상을 최대화하되 기준 모델 $\pi_{\text{ref}}$(보통 SFT 모델)에서 너무 멀어지지 않게 KL 벌점을 준다. PPO 가 흔히 쓰였다.
 
-$$\max_{\pi_\theta}\; \mathbb{E}_{x,\, y \sim \pi_\theta}\big[r(x, y)\big] - \beta\, \mathrm{KL}\big(\pi_\theta(\cdot \mid x)\,\|\,\pi_{\text{ref}}(\cdot \mid x)\big)$$
+$$\max_{\pi_\theta}\; \mathbb{E}_{x \sim \mathcal{D}}\Big[\mathbb{E}_{y \sim \pi_\theta(\cdot \mid x)}\big[r(x, y)\big] - \beta\, \mathrm{KL}\big(\pi_\theta(\cdot \mid x)\,\|\,\pi_{\text{ref}}(\cdot \mid x)\big)\Big]$$
 
 **DPO**(Direct Preference Optimization): 위 목적식의 최적 정책을 닫힌 형태로 풀면 보상을 정책과 기준 모델의 로그 확률비로 쓸 수 있다. 이를 브래들리-테리 손실에 넣으면 보상 모델과 강화학습 없이 선호 쌍으로 바로 학습하는 분류형 손실이 된다.
 

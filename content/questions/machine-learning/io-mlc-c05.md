@@ -14,6 +14,13 @@ generation:
   by: claude-code
   model: claude-opus-5-5
   at: '2026-12-07'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P2 해설 코드 주석: ''균등 난수가 처음 넘는 칸''이 F_i > u 와 반대로 읽힘. 반영: 소유자 수정(fix/mle-gemini-review-2)'
+  at: '2026-12-10'
 followUps:
 - id: io-mlc-c05-f1
   order: 1
@@ -72,7 +79,7 @@ import numpy as np
 
 
 def sample_categorical(probs, rng):
-    # 역CDF: 누적합을 만들고 [0, 1) 균등 난수가 처음 넘는 칸을 이분 탐색으로 찾는다.
+    # 역CDF: 누적합을 만들고, 누적합이 [0, 1) 균등 난수 u 를 처음 넘는 칸(F_i > u 인 첫 i)을 이분 탐색으로 찾는다.
     cdf = list(itertools.accumulate(probs))
     u = rng.random() * cdf[-1]              # 합이 정확히 1 이 아니어도 안전하다
     return bisect.bisect_right(cdf, u)

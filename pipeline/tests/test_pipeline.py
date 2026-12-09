@@ -386,6 +386,8 @@ def test_override_follow_ups_get_ids_and_record_their_author():
     "{}", "{oops: 1}", "{drop: y, replace: []}", "{append: t}", "{followUps: []}",
     "{author: {model: m, at: 2026-11-25}}", "{append: t, author: {model: m}}",
     "{prompt: q}", "{hidden: {reason: r}}", "{hidden: yes}", "{drop: y, hidden: {reason: r, decidedBy: human, date: 2026-12-02}}",
+    "{review: {by: antigravity, model: g, verdict: pass}}", "{review: {by: a, model: g, verdict: pass, at: 2026-12-10, x: 1}}",
+    "{drop: y, review: {by: antigravity, model: g, verdict: pass, at: 2026-12-10}}",
 ])
 def test_override_file_rejects_malformed_entries(tmp_path, ov):
     from study_pipeline import overrides
@@ -412,6 +414,16 @@ def test_override_hidden_is_copied_to_the_front_without_touching_generation():
     out = apply_front("q1", front, {"hidden": hidden})
     assert out["hidden"] == hidden and out["generation"] is front["generation"]
     assert "hidden" not in front
+
+
+def test_override_review_is_copied_to_the_front_with_a_string_date(tmp_path):
+    from study_pipeline import overrides
+    (tmp_path / "o.yaml").write_text("q1: {review: {by: antigravity, model: g, verdict: pass, reasons: [r], at: 2026-12-10}}\n")
+    ov = overrides.load(tmp_path / "o.yaml")["q1"]
+    front = {"id": "q1", "generation": {"by": "claude-code", "model": "rule@1", "at": "2026-11-15"}}
+    out = overrides.apply_front("q1", front, ov)
+    assert out["review"] == {"by": "antigravity", "model": "g", "verdict": "pass", "reasons": ["r"], "at": "2026-12-10"}
+    assert out["generation"] is front["generation"] and "review" not in front
 
 
 def _interview(monkeypatch, tmp_path, override_yaml):
