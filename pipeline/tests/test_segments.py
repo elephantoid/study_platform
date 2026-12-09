@@ -43,6 +43,7 @@ def test_manual_split_must_start_before_the_end():
     (f"{LID}:\n  - {{startSec: -1, title: a}}", "non-negative"),
     (f"{LID}:\n  - {{startSec: 0, title: ' '}}", "title"),
     (f"{LID}:\n  - {{startSec: 0, title: \"a\\nb\"}}", "one line"),
+    (f"{LID}:\n  - {{startSec: 0, title: \"a\\u2028b\"}}", "one line"),
     (f"{LID}:\n  - {{startSec: 10, title: a}}\n  - {{startSec: 10, title: b}}", "increase"),
 ])
 def test_load_manual_rejects(tmp_path, body, msg):
@@ -62,6 +63,8 @@ def test_pack_uses_manual_split_for_chapterless_raw():
     raw["segments"] = []
     with pytest.raises(pack.PackError, match="no segments"):
         pack.build(copy.deepcopy(raw), manual={})
+    with pytest.raises(pack.PackError, match="duration"):
+        pack.build({**copy.deepcopy(raw), "durationSec": None}, manual=SPLIT)
     got = pack.build(raw, manual=SPLIT)
     assert got == want
 

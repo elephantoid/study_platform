@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .. import config
 from ..config import LECTURE_ID
-from ..segments import segments_for
+from ..segments import SegmentError, segments_for
 
 PACK_VERSION = "lecture-pack@1"
 CUE_ID = re.compile(r"c(\d{4,})")
@@ -56,7 +56,10 @@ def build(raw: dict, manual: dict | None = None) -> dict:
     cues = raw.get("cues") or []
     if not cues:
         raise PackError(f"{lid}: transcript has no cues")
-    segs = raw.get("segments") or segments_for(lid, None, raw.get("durationSec"), manual)
+    try:
+        segs = raw.get("segments") or segments_for(lid, None, raw.get("durationSec"), manual)
+    except SegmentError as e:
+        raise PackError(str(e)) from e
     if not segs:
         # Chapterless lectures need AG to split segments first (CONTRACT §3.1); a claim without a
         # segment cannot be range-checked (D2), so refuse instead of inventing one segment.

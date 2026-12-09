@@ -57,7 +57,7 @@ def load_manual(path: Path = MANUAL) -> dict[str, list[dict]]:
             start, title = s["startSec"], s["title"]
             if not isinstance(start, int) or isinstance(start, bool) or start < 0:
                 raise SegmentError(f"{path.name}: {lid} s{i:02d}: startSec must be a non-negative integer")
-            if not isinstance(title, str) or not TITLE.fullmatch(title) or not title.strip():
+            if not isinstance(title, str) or not TITLE.fullmatch(title) or len(title.splitlines()) != 1 or not title.strip():
                 raise SegmentError(f"{path.name}: {lid} s{i:02d}: title must be 1-200 chars on one line")
             if start <= prev:
                 raise SegmentError(f"{path.name}: {lid} s{i:02d}: startSec must increase")
