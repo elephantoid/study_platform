@@ -46,7 +46,7 @@ RAW_DIR/yt/<lid>.json ──P1 lecture-pack──▶ work/<lid>/pack/evidence.{j
 
 ```sh
 cd pipeline
-uv run ingest lecture-pack --only cme295-2025au-l01      # --only 없으면 RAW_DIR/yt 전부. 챕터 없는 강의는 skip
+uv run ingest lecture-pack --only cme295-2025au-l01      # --only 없으면 RAW_DIR/yt 전부. 챕터도 수동 구간도 없는 강의는 skip
 uv run ingest lecture-check --claims path/to/claims.json # 원장 검증 → 검사 → work/<lid>/checks/ 에 저장
 uv run ingest lecture-regress --fetch                    # 실패본(ddf2e2e)을 git 에서 꺼내 RAW_DIR 에 두고 측정
 
@@ -72,7 +72,7 @@ uv run ingest lecture-sample --labels ~/.cache/study-platform/raw/work/labels/<n
 ## 근거 팩 (`study_pipeline/lecture/pack.py`)
 
 - cue ID 는 cue 순번(`c%04d`, 1부터)이다. `transcriptSha256` 은 cue 목록 `(s, e, t)` 의 해시다. 자막을 다시 받아 해시가 바뀌면 그 원장의 모든 문장이 `transcript-changed` 로 떨어진다(D1).
-- cue 는 시작 시각이 들어가는 챕터에 속한다. 챕터가 없는 강의는 팩을 만들지 않는다. AG 가 구간을 먼저 나눠야 한다(CONTRACT §3.1).
+- cue 는 시작 시각이 들어가는 챕터에 속한다. 챕터가 없는 강의는 `pipeline/overrides/segments.yaml` 의 수동 구간으로 팩을 만들고, 거기도 없으면 팩을 만들지 않는다(AG 가 구간을 먼저 나눠야 한다, CONTRACT §3.1). raw 자막 JSON 의 `segments` 가 비어 있어도 팩은 같은 파일에서 구간을 얻는다.
 - `evidence.txt` 는 `[c0412 12:34.5] text` 형식이다. 초안기 입력(API 프롬프트, NotebookLM 텍스트 소스)으로 쓴다.
 - `meta`(강의계획서·덱, ID `m01…`)는 자리만 있다. 아직 채우는 단계가 없어서 메타 문장은 모두 D8 에서 떨어진다.
 

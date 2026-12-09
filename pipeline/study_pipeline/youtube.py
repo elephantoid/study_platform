@@ -8,6 +8,7 @@ from yt_dlp.utils import DownloadError
 
 from .config import CAPTION_LANGS, PLAYLIST_LIMITS, YT_WORKERS
 from .failguard import Aborted, FailGuard
+from .segments import load_manual, segments_for
 from .sources import Source
 
 import re
@@ -114,14 +115,6 @@ def lecture_ids(
     return out
 
 
-def with_segment_ids(lecture_id: str, chapters: list[dict], duration: int | None) -> list[dict]:
-    out = []
-    for i, c in enumerate(chapters):
-        end = chapters[i + 1]["startSec"] if i + 1 < len(chapters) else (duration or c["startSec"])
-        out.append({"id": f"{lecture_id}-s{i + 1:02d}", "title": c["title"], "startSec": c["startSec"], "endSec": end})
-    return out
-
-
 def _video_record(s: Source, vid: str, guard: FailGuard) -> dict | None:
     try:
         info = video_info(vid)
@@ -179,10 +172,11 @@ def scan(sources: list[Source], manifest: dict, guard: FailGuard, refresh: bool 
             if rec.get("lectureId") and v not in assigned:
                 assigned[v] = rec["lectureId"]
         assigned.update(lecture_ids(s.id, avail, {v: entry["videos"][v]["title"] for v in avail}, assigned))
+        manual = load_manual()
         for v in avail:
             rec = entry["videos"][v]
             rec["lectureId"] = assigned[v]
-            rec["segments"] = with_segment_ids(assigned[v], rec.get("chapterList") or [], rec.get("durationSec"))
+            rec["segments"] = segments_for(assigned[v], rec.get("chapterList"), rec.get("durationSec"), manual)
         entry["checkedAt"] = date.today().isoformat()
         entry.pop("error", None)
     return manifest

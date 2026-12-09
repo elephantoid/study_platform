@@ -15,7 +15,8 @@ from yt_dlp.utils import DownloadError
 
 from .config import LECTURE_ID, RAW_DIR, VIDEO_ID
 from .failguard import FailGuard
-from .youtube import _BASE_OPTS, with_segment_ids
+from .segments import segments_for
+from .youtube import _BASE_OPTS
 
 DEFUDDLE = "defuddle@0.19.6"  # pinned: runs third-party code via npx
 CHUNK_SEC = 30
@@ -159,7 +160,7 @@ def fetch(manifest: dict, guard: FailGuard, refresh: bool = False, only: set[str
             rec = {
                 "lectureId": lid, "sourceId": sid, "videoId": vid, "title": v.get("title"),
                 "durationSec": v.get("durationSec"), "track": list(track), "via": via,
-                "segments": with_segment_ids(lid, chapters, v.get("durationSec")), "cues": cues,
+                "segments": segments_for(lid, chapters, v.get("durationSec")), "cues": cues,
             }
             dest.write_text(json.dumps(rec, ensure_ascii=False))
             (out_dir / f"{lid}.md").write_text(compact_markdown(rec))
