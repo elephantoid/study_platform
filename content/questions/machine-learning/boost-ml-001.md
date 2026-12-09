@@ -13,8 +13,54 @@ reviewTarget:
 status: draft
 generation:
   by: claude-code
-  model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  model: rule-based/extract_interview@1 + claude-sonnet-5-5
+  at: '2026-12-10'
+followUps:
+- id: boost-ml-001-f1
+  order: 1
+  promptMd: 주택 가격 회귀에서 일부 고가 주택의 오차가 매우 큽니다. MAE, MSE·RMSE, RMSLE 중 어떤 지표를 고르며, 사업 비용이 과소예측과 과대예측에 비대칭이면 무엇을 쓰겠습니까?
+  hintKo: 각 지표가 큰 잔차, 단위, 상대 오차, 음수 타깃을 어떻게 다루는지 비교하세요.
+  rubricKeywords:
+  - MAE는 큰 오차에 선형이라 이상치에 비교적 강건
+  - MSE·RMSE는 큰 오차를 제곱해 강하게 벌점
+  - RMSE는 타깃과 같은 단위
+  - RMSLE는 상대 오차에 가깝지만 음수에 부적합
+  - 비대칭 비용에는 quantile loss나 비용 함수 직접 사용
+  modelAnswerKo: 'MAE는 잔차 절댓값을 써 큰 오차의 영향이 선형이므로 이상치가 많거나 전형적인 오차 크기가 중요할 때 적합합니다. MSE와 RMSE는 큰 오차를 제곱해 강하게 벌점하므로 고가 주택의 큰 실수를 특히 피해야 할 때 씁니다. RMSE는 타깃과 같은 단위라 해석하기 쉽지만 둘 다 이상치에 민감합니다.
+
+
+    RMSLE는 비율 차이를 강조해 같은 금액 오차를 저가 주택에서 더 크게 보지만 음수 타깃이나 음수 예측에는 그대로 쓸 수 없습니다. 과소예측 비용이 더 크다면 대칭 지표 하나로는 목적을 담지 못하므로 해당 분위수의 quantile loss를 쓰거나 실제 사업 비용을 목적함수와 평가 지표로 직접 정의합니다. 여러 지표를 보고할 수는 있어도 모델 선택 기준은 운영 비용과 먼저 연결해야 합니다.'
+  maxScore: 10
+- id: boost-ml-001-f2
+  order: 2
+  promptMd: 클래스 비율이 90:5:5인 단일 라벨 다중 분류에서 micro, macro, weighted F1은 어떻게 다르며, 어떤 평균을 보고하겠습니까?
+  hintKo: 단일 라벨 문제에서 한 오답이 전체 FP와 FN 합에 각각 몇 번 들어가는지 보세요.
+  rubricKeywords:
+  - 단일 라벨 다중 분류의 micro-F1은 정확도와 같음
+  - macro는 클래스별 F1의 단순 평균
+  - weighted는 지원 수 가중이라 다수 클래스에 지배
+  - 소수 클래스가 중요하면 macro와 클래스별 지표
+  - 혼동 행렬과 zero-division 규칙
+  modelAnswerKo: 'micro는 모든 클래스의 TP·FP·FN을 먼저 합쳐 계산합니다. 단일 라벨 문제에서는 한 오답이 한 클래스의 FP와 다른 클래스의 FN으로 한 번씩 들어가므로 micro precision, recall, F1은 정확도와 같습니다. macro는 클래스별 F1의 단순 평균이라 세 클래스를 같은 비중으로 보고, weighted는 클래스별 표본 수로 가중합니다.
+
+
+    90:5:5에서 다수 클래스만 잘 맞혀도 micro와 weighted는 높지만 macro는 소수 클래스 실패를 드러냅니다. 소수 클래스 오류가 중요하면 macro와 클래스별 지표를 주로 보고하고, 전체 샘플 정확성이 목적이면 micro도 함께 봅니다. 실제 양성이 없거나 예측 양성이 없는 클래스에서는 precision·recall 분모가 0일 수 있으므로 처리 규칙을 명시합니다. 실제 양성은 있지만 한 번도 맞히지 못한 클래스의 F1은 0이며, 혼동 행렬도 같이 제시합니다.'
+  maxScore: 10
+- id: boost-ml-001-f3
+  order: 3
+  promptMd: TPR 0.9, FPR 0.01이 두 환경에서 그대로인 분류기를 양성 비율 1%인 환경에서 0.1%인 환경으로 옮기면 precision은 어떻게 변하나요? FN 비용이 FP의 10배이고 확률이 보정되어 있다면 임계값은 어떻게 정합니까?
+  hintKo: precision을 양성 비율, TPR, FPR로 풀고 두 결정의 기대 비용이 같아지는 확률을 구하세요.
+  rubricKeywords:
+  - precision은 양성 비율에 의존
+  - 1%에서 약 0.48
+  - 0.1%에서 약 0.083
+  - 비용 기반 임계값 1/11
+  - 확률 보정이 전제
+  modelAnswerKo: '양성 비율을 $\pi$라 하면 precision은 $\pi\,\mathrm{TPR}/[\pi\,\mathrm{TPR}+(1-\pi)\,\mathrm{FPR}]$입니다. $\pi=0.01$이면 $0.009/(0.009+0.0099)\approx0.48$, $\pi=0.001$이면 $0.0009/(0.0009+0.00999)\approx0.083$입니다. TPR과 FPR이 같아도 양성이 희귀해지면 오탐 비중이 커집니다.
+
+
+    양성 판정 비용은 $(1-p)C_{FP}$, 음성 판정 비용은 $pC_{FN}$이므로 $p>C_{FP}/(C_{FP}+C_{FN})=1/11$일 때 양성으로 정합니다. 이는 확률이 운영 분포에서 보정되어 있을 때만 맞으며, 양성 비율이 바뀌었다면 보정 상태도 다시 확인해야 합니다.'
+  maxScore: 10
 ---
 
 ## 문제
