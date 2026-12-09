@@ -133,6 +133,9 @@ PR 하나에 카드 8~10장, 꼬리질문 24~30개를 넘기지 않는다. 그�
 
 - CONTRACT §3 은 CC 문항을 AG(Gemini)가 검수하게 한다. 2026-12-07 기준 Gemini 벤더 한도는 12-08 이후 복구된다. Codex 는 주간 245/300 이다. 그래서 이번 초안은 Codex `luna` 로 **후보 지적만** 받고, 모든 지적은 직접 확인한 뒤 반영한다. 정식 `review` 필드는 Gemini 복구 뒤 채운다.
 - 같은 계열(Claude) 보조 검토는 '보조'로만 PR 에 적는다. `review` 필드에는 쓰지 않는다.
+- **Gemini 검수 1차 (2026-12-10, `gemini-4-carbon` high, ai-harness `review` role, 폴백 차단)**: #43·#44·#45 의 19장을 봤다. 지적 19건을 모두 직접 확인해 반영했고 기각은 없다(io-mlsd-c02 의 P0 1건은 오류라기보다 IDCG 정의의 모호함이라 P1 로 보고 고쳤다). pass 18장에 `review` 를 기록했다. io-mlsd-c02 는 Gemini 판정이 fail 이라 §3 대로 고친 뒤 `review` 없이 재검수를 기다린다.
+  - 막힌 것: 8장 묶음은 agy 10분 print timeout 에 걸렸고, 이어서 agy-gemini 벤더 한도(429 "Individual quota reached")로 닫혔다. 하네스는 Sonnet 으로 폴백하려 했지만 다른 계열로 대체하지 않으려고 중단했다.
+  - 남은 것: #44·#46 LLM 11장(io-llm-*), #47 ML 코딩 5장, #48 MLOps 5장, #49·#50 boost 카드 13장(꼬리질문 8장 + 재작성 5장, 숨김 9장은 제외), io-mlsd-c02 재검수. boost 카드는 `pipeline/overrides/interview.yaml` 에 `review` 키가 없어 재추출하면 지워지므로, 검수 결과를 남길 자리부터 정해야 한다.
 
 ## 5. 주인 결정이 필요한 것
 
