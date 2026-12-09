@@ -14,6 +14,7 @@ the last one at the video's duration):
       - { startSec: 412, title: "Toolformer" }
 """
 
+import re
 from pathlib import Path
 
 import yaml
@@ -21,6 +22,8 @@ import yaml
 from .config import LECTURE_ID, OVERRIDES_DIR
 
 MANUAL = OVERRIDES_DIR / "segments.yaml"
+# One line, no control characters: titles land in markdown headings of LLM inputs (transcript md, evidence pack).
+TITLE = re.compile(r"[^\x00-\x1f\x7f]{1,200}")
 
 
 class SegmentError(ValueError):
@@ -54,8 +57,8 @@ def load_manual(path: Path = MANUAL) -> dict[str, list[dict]]:
             start, title = s["startSec"], s["title"]
             if not isinstance(start, int) or isinstance(start, bool) or start < 0:
                 raise SegmentError(f"{path.name}: {lid} s{i:02d}: startSec must be a non-negative integer")
-            if not isinstance(title, str) or not title.strip():
-                raise SegmentError(f"{path.name}: {lid} s{i:02d}: title must be a non-empty string")
+            if not isinstance(title, str) or not TITLE.fullmatch(title) or not title.strip():
+                raise SegmentError(f"{path.name}: {lid} s{i:02d}: title must be 1-200 chars on one line")
             if start <= prev:
                 raise SegmentError(f"{path.name}: {lid} s{i:02d}: startSec must increase")
             prev = start
@@ -69,7 +72,9 @@ def segments_for(lecture_id: str, chapters: list[dict] | None, duration: int | N
     split = (load_manual() if manual is None else manual).get(lecture_id)
     if not split:
         return []
-    if duration and split[-1]["startSec"] >= duration:
+    if not duration:
+        raise SegmentError(f"{lecture_id}: manual split needs the video duration")
+    if split[-1]["startSec"] >= duration:
         raise SegmentError(f"{lecture_id}: last manual segment starts at {split[-1]['startSec']}s, not before the end ({duration}s)")
     return with_segment_ids(lecture_id, split, duration)
 
