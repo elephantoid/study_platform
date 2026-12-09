@@ -242,3 +242,22 @@ def test_regression_with_judges_from_cache_only(monkeypatch):
 def test_json_array_finds_the_reply_inside_prose(text, n):
     got = judge.json_array(text)
     assert (None if got is None else len(got)) == n
+
+
+def test_supported_needs_a_quote_found_in_the_excerpt(pk, fake_ai):
+    out, _ = judge.run(checked(pk, claim("BADQUOTE 에이전트 구성 요소는 다섯 가지다.")), pk, judge.AiRunner(), max_calls=2)
+    c = out["claims"][0]
+    assert (c["status"], c["dropReasons"]) == ("dropped", ["judge-quote-not-found"])
+    assert all(j["quoteOk"] is False and "quote" not in j for j in c["judges"])  # no transcript text in the ledger
+    assert ledger.validate(out) == []
+
+
+def test_quote_ok_is_word_for_word_across_adjacent_cues():
+    cues = [{"id": "c0001", "t": "An agent has five components,"}, {"id": "c0002", "t": "namely the model and tools."},
+            {"id": "c0009", "t": "and memory as well."}]
+    assert judge.quote_ok("five Components namely the model", cues)  # case, punctuation, line break ignored
+    assert not judge.quote_ok("the model and tools and memory", cues)  # crosses the gap c0002 -> c0009
+    assert not judge.quote_ok("에이전트 five components namely the", cues)  # non-Latin words are not stripped
+    assert not judge.quote_ok("five parts namely the model", cues)  # one word changed
+    assert not judge.quote_ok("the model", cues)  # too short to be evidence
+    assert not judge.quote_ok("", cues)

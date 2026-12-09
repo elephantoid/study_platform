@@ -71,6 +71,7 @@
         "verdict": {"enum": ["supported", "partial", "unsupported", "contradicted"]},
         "conf": {"type": "number", "minimum": 0, "maximum": 1},
         "why": {"type": "string", "maxLength": 300, "description": "Short, in Korean; no transcript quotes"},
+        "quoteOk": {"type": "boolean", "description": "lecture-judge@3: the judge's verbatim quote for a supported verdict was found in the excerpt (the quote itself stays in the work cache)"},
         "cacheKey": {"type": "string"}
       }
     },

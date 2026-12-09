@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .. import config
 from ..check import split_front
-from . import autolabel, checks, draft, judge, ledger, pack, paste, regress, render, repair, sample, xreview
+from . import autolabel, checks, draft, judge, ledger, pack, paste, publish, regress, render, repair, sample, xreview
 from . import run as run_mod
 
 
@@ -532,7 +532,78 @@ def cmd_xreview(args) -> int:
     return 0 if res.counts["HIGH"] == 0 else 3
 
 
+def cmd_publish(args) -> int:
+    """Machine publish gate (owner decision 2026-12-10): G1 no unfinished claim, G2 xreview HIGH 0,
+    G3 canaries caught, G4 file == render of the ledger. --apply sets status reviewed when all pass."""
+    import datetime
+
+    lid = _one_lecture(args.only)
+    if lid is None or not args.judged or len(args.judged) != 1:
+        print("lecture-publish: --only <lectureId> --judged <repaired.json|judged.json> (one) are required", file=sys.stderr)
+        return 2
+    led, pk = ledger.load(Path(args.judged[0])), pack.load(lid)
+    sha = hashlib.sha256(ledger.dump(led).encode()).hexdigest()
+    titles = render.manifest_titles(lid)
+    cans = publish.canaries(led, pk)
+    can_led = {**led, "claims": [{k: v for k, v in c.items() if k != "canary"} for c in cans]}
+    todo = judge.plan(can_led, pk)
+    print(f"lecture-publish {lid}: {len(cans)} canaries, estimate {len(todo)} judge calls, budget {args.max_calls}")
+    if args.estimate:
+        return 0
+    if todo and not _preflight(runner := judge.AiRunner()):
+        return 1
+    try:
+        judged_c, _ = judge.run(can_led, pk, runner if todo else judge.AiRunner(), args.max_calls)
+    except judge.BudgetError as e:
+        print(f"lecture-publish: {e}", file=sys.stderr)
+        return 1
+    can_rows = [{"id": c["id"], **src["canary"], "textKo": c["textKo"], "status": c["status"],
+                 "verdicts": [f"{j['family']}:{j['verdict']}" for j in c.get("judges") or []]}
+                for c, src in zip(judged_c["claims"], cans)]
+    caught = sum(r["status"] == "dropped" for r in can_rows)
+    xr = publish.xreview_result(led, pk)
+    hits = sorted((config.CONTENT / "lectures").glob(f"*/{lid}.md"))
+    front = split_front(hits[0].read_text())[0] if hits else None
+    same = False
+    if front:
+        try:
+            ev = render.with_evidence(led, pk)
+            same = render.render(front, ev, titles)["segments"] == front.get("segments") and \
+                render.generation(ev, front) == front.get("generation")
+        except ValueError:
+            same = False
+    gates = {
+        "unfinished": {"ok": not (u := publish.unfinished(led)), "count": len(u)},
+        "xreview": {"ok": bool(xr) and xr["counts"]["HIGH"] == 0, "reviewer": (xr or {}).get("reviewer"),
+                    "counts": (xr or {}).get("counts")},
+        "canary": {"ok": bool(cans) and caught == len(cans), "caught": caught, "total": len(cans)},
+        "fileIsLedger": {"ok": same},
+        "numbers": {"ok": not (d5 := publish.alerts(led, "D5")), "d5": d5},
+    }
+    ok = all(g["ok"] for g in gates.values())
+    cov = publish.coverage(led, pk, titles)
+    report = {"tool": publish.PROMPT_NOTE, "lectureId": lid, "ledgerSha256": sha, "pass": ok, "gates": gates,
+              "termAlerts": publish.alerts(led, "D4"), "track": pk.get("track"),
+              "canaries": can_rows, "coverage": cov}
+    out = publish.out_path(lid, sha)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n")
+    for k, g in gates.items():
+        print(f"  {'PASS' if g['ok'] else 'FAIL'} {k}: {json.dumps({x: y for x, y in g.items() if x != 'ok'}, ensure_ascii=False)}")
+    empty = [r["segmentId"] for r in cov if r["empty"]]
+    print(f"  coverage: {sum(r['kept'] for r in cov)} kept over {len(cov)} chapters; empty {empty or '-'} -> {out}")
+    if not ok:
+        return 3
+    if args.apply:
+        at = args.at or datetime.date.today().isoformat()
+        hits[0].write_text(render.dump(publish.with_review(front, publish.review_block(at, report))))
+        print(f"  applied: {hits[0]} status reviewed (review.by human, owner delegation)")
+    return 0
+
+
 def main(args) -> int:
+    if args.step == "lecture-publish":
+        return cmd_publish(args)
     if args.step == "lecture-xreview":
         return cmd_xreview(args)
     if args.step == "lecture-pack":
