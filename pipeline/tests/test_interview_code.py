@@ -15,7 +15,7 @@ from study_pipeline.config import CONTENT
 
 PINS = {
     "ml-systems/io-mlsd-c04": ["920db6244c137840bc718231b1f6148c680826d959b13407f30197c21e809349"],
-    "rag-retrieval/io-rag-c02": ["6d9e4b5e6041f3debc9bc486b59a423dbf8f8a65251cff13496420c4a4d459e9"],
+    "rag-retrieval/io-rag-c02": ["ae08796c7c93f82b7524fe3ad50a8bdbbf2869785fd5f84b4fcd04457966d76a"],
     "machine-learning/io-mlc-c01": ["320e790aa6bb6855dc09d44ef3c34e26d7808a9d8d6870656e4cc7fc4af3d24d"],
     "machine-learning/io-mlc-c02": ["c95a1cbe8ea1c5d170aa7a2ffa5b05ad267d3cdd784c6cd0b424a499f5c89465"],
     "machine-learning/io-mlc-c03": ["90b4d59a87442ce984c407938efa352f2ef0e8162246b515eacd1b8b5117cae8"],
@@ -75,7 +75,9 @@ def test_rag_metrics_against_brute_force():
         assert recall(ranked, gold, k) == sum(d in gold for d in ranked[:k]) / len(gold)
         hits = [i for i, d in enumerate(ranked, 1) if d in gold]
         assert rr(ranked, gold) == (1 / hits[0] if hits else 0.0)
-    assert recall(["d1"], set(), 1) is None  # unanswerable query: left out of the recall average
+    # Unanswerable query: left out of every retrieval average, recall and MRR alike.
+    assert recall(["d1"], set(), 1) is None
+    assert rr(["d1"], set()) is None
     # RRF: a document first in every list wins; the fused list holds each document once.
     a, b = rng.sample(docs, 6), rng.sample(docs, 6)
     b = [a[0]] + [d for d in b if d != a[0]]

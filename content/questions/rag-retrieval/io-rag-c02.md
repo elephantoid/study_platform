@@ -14,6 +14,13 @@ generation:
   by: claude-code
   model: claude-opus-5-5
   at: '2026-12-07'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P1 해설 코드: 정답 없는 질의를 MRR 평균에서도 빼야 함(reciprocal_rank 가 0 반환). 반영: 소유자 수정(fix/mle-gemini-review)'
+  at: '2026-12-10'
 followUps:
 - id: io-rag-c02-f1
   order: 1
@@ -78,7 +85,7 @@ RAG 의 최종 답이 틀렸을 때 원인은 "필요한 근거를 못 찾았다
 
 $$\mathrm{recall@}k = \frac{|\,\mathrm{top}_k \cap G\,|}{|G|}, \qquad \mathrm{MRR} = \frac{1}{|Q|}\sum_{q \in Q} \frac{1}{r_q}$$
 
-여기서 $G$ 는 그 질의의 정답 집합, $r_q$ 는 첫 정답의 순위다(없으면 $1/r_q = 0$). 정답 문서가 없는 질의(답할 수 없는 질문)는 recall 평균에서 빼고, 아래 거절 적절성으로 따로 잰다.
+여기서 $G$ 는 그 질의의 정답 집합, $r_q$ 는 첫 정답의 순위다(없으면 $1/r_q = 0$). 정답 문서가 없는 질의(답할 수 없는 질문)는 recall·MRR 같은 검색 지표 평균에서 모두 빼고, 아래 거절 적절성으로 따로 잰다.
 
 ```python
 def recall_at_k(ranked, relevant, k):
@@ -89,7 +96,9 @@ def recall_at_k(ranked, relevant, k):
 
 
 def reciprocal_rank(ranked, relevant):
-    # 첫 번째 정답 문서 순위의 역수. 없으면 0.
+    # 첫 번째 정답 문서 순위의 역수. 정답이 검색되지 않으면 0, 정답이 없는 질의는 None.
+    if not relevant:
+        return None
     for i, doc in enumerate(ranked, start=1):
         if doc in relevant:
             return 1 / i
