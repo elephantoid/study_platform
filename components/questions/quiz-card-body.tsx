@@ -9,6 +9,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { FollowUpSelfCheck } from "./follow-up-self-check";
 import { ReviewRating } from "./review-rating";
+import { RubricSelfGrade } from "./rubric-self-grade";
+
+const SUGGESTED = { 1: "1 · Again", 2: "2 · Hard", 3: "3 · Good" } as const;
 
 const MAX_ANSWER = 3000; // API.md §4 POST /api/attempts: 답안 1~3000자
 
@@ -64,7 +67,20 @@ export function QuizCardBody({ card, reviewLive }: { card: CardView; reviewLive:
                 <Markdown>{card.modelAnswerKo}</Markdown>
               </div>
             )}
-            <ReviewRating cardId={card.id} reviewLive={reviewLive} note="모범답안과 비교해 핵심을 빠짐없이 떠올렸으면 3 · Good, 일부만 떠올렸으면 2 · Hard, 거의 못 떠올렸으면 1 · Again 을 고르세요." />
+            <RubricSelfGrade
+              cardId={card.id}
+              after={(g) => (
+                <ReviewRating
+                  cardId={card.id}
+                  reviewLive={reviewLive}
+                  note={
+                    g
+                      ? `자가 채점 결과로는 ${SUGGESTED[g.suggestedRating]} 을 권합니다. Easy 는 아주 쉽게 떠올렸을 때만 고르세요.`
+                      : "모범답안과 비교해 핵심을 빠짐없이 떠올렸으면 3 · Good, 일부만 떠올렸으면 2 · Hard, 거의 못 떠올렸으면 1 · Again 을 고르세요."
+                  }
+                />
+              )}
+            />
             {card.reviewTarget.segment && (
               <div className="flex flex-col justify-between gap-2 rounded-lg border border-indigo-200 bg-white p-3 text-xs sm:flex-row sm:items-center">
                 <span>

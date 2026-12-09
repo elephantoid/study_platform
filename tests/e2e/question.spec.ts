@@ -25,7 +25,9 @@ test("퀴즈 카드: 로그인 없이 답하고, 제출 전에는 결과·모범
   const panel = page.getByTestId("answer-result-panel");
   await expect(panel.getByTestId("grading-pending")).toContainText("draft");
   await expect(panel.getByTestId("model-answer")).toContainText("기반 LLM 코어 위에");
-  await expect(panel).not.toContainText(/\d+\s*\/\s*10점|PASS|포함됨/);
+  await expect(panel.getByTestId("grading-pending")).not.toContainText(/\d+\s*\/\s*10점|PASS|포함됨/);
+  // 점수는 학습자가 표시한 만큼만: 표시 전 자가 채점은 0점이다.
+  await expect(panel.getByTestId("rubric-self-grade-result")).toContainText(/자가 채점 0 \/ \d+점/);
   await expect(panel.getByTestId("fsrs-rate-3")).toBeEnabled();
 });
 
@@ -152,4 +154,24 @@ test("직무 대시보드의 퀴즈 카드 풀기는 그 직무 카드만 보인
   await expect(rows.first()).toBeVisible();
   await expect(page.locator("main li a[href^='/questions/eip-']")).toHaveCount(0);
   await expect(page.locator("main li a[href^='/questions/cim-'], main li a[href^='/questions/cca-']")).toHaveCount(0);
+});
+
+// 서술형 자가 채점: rubric 은 카드 응답에 없고 제출 뒤에만 보인다. 표시하지 않은 항목은 0점(점수를 지어내지 않는다).
+test("퀴즈 카드: 제출 뒤 루브릭으로 자가 채점하고 GRADER 규칙대로 합산한다 (io-mlsd-q01)", async ({ page }) => {
+  await page.goto("/questions/io-mlsd-q01");
+  await expect(page.getByTestId("rubric-self-grade")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("요구사항을 확인하지 않고 모델 아키텍처부터");
+  await page.locator("#main-open-answer").fill("요구사항부터 확인한다");
+  await page.getByTestId("submit-main-answer-btn").click();
+  const result = page.getByTestId("rubric-self-grade-result");
+  await expect(result).toContainText("0 / 10점");
+  await expect(result).toContainText("미달");
+  for (const id of ["c1", "c2", "c3", "c4"]) await page.getByTestId(`rubric-criterion-${id}`).check();
+  // 필수 개념을 하나도 표시하지 않았으므로 10점이어도 최대 부분 점수
+  await expect(result).toContainText("10 / 10점");
+  await expect(result).toContainText("부분");
+  for (const i of [0, 1, 2, 3]) await page.getByTestId(`rubric-musthave-${i}`).check();
+  await expect(result).toContainText("통과");
+  await page.getByTestId("rubric-deduction-0").check();
+  await expect(result).toContainText("8 / 10점");
 });
