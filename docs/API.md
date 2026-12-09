@@ -110,7 +110,7 @@
 | `attribution` | 항상 | `{ sourceId, license, reuse, attribution, url }`. **출처·라이선스·원본 링크.** `url` 은 개념 노트 원문(`canonicalUrl`) → 강의 구간(`https://www.youtube.com/watch?v=<videoId>&t=<startSec>s`) → 출처 URL 순으로 정한다 |
 | `followUps` | 꼬리질문이 있는 카드 | **꼬리질문** `FollowUpItem` 정확히 3개, `order` 1→3 순. 각 `id` = `<cardId>-f<order>` |
 
-`rubric`(채점 기준·감점 항목)은 서버에만 둔다. 채점 결과(`GradeResult.criteria`)로만 나간다.
+`rubric`(채점 기준·감점 항목)은 서버에만 둔다. 채점 결과(`GradeResult.criteria`)로만 나간다. 예외(2026-12-10): 모델 채점이 생기기 전까지 웹의 서술형 자가 채점이 답안 제출 뒤 Server Action `revealRubric` 으로 `mustHave`·`criteria`·`deductions` 를 받는다(카드 응답·초기 페이지 데이터에는 여전히 없다, `lib/content/self-grade.ts`).
 
 ```json
 {
