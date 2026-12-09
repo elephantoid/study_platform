@@ -29,6 +29,12 @@ test("퀴즈 카드: 로그인 없이 답하고, 제출 전에는 결과·모범
   // 점수는 학습자가 표시한 만큼만: 표시 전 자가 채점은 0점이다.
   await expect(panel.getByTestId("rubric-self-grade-result")).toContainText(/자가 채점 0 \/ \d+점/);
   await expect(panel.getByTestId("fsrs-rate-3")).toBeEnabled();
+  // 고르기 전에는 어느 평점도 눌린 상태가 아니고, 고른 평점만 ✓ 로 표시된다.
+  for (const r of [1, 2, 3, 4]) await expect(panel.getByTestId(`fsrs-rate-${r}`)).toHaveAttribute("aria-pressed", "false");
+  await panel.getByTestId("fsrs-rate-3").click();
+  await expect(panel.getByTestId("fsrs-rate-3")).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByTestId("fsrs-rate-3")).toContainText("✓");
+  await expect(panel.getByTestId("fsrs-rate-4")).not.toContainText("✓");
 });
 
 test("퀴즈 카드: 꼬리질문은 로그인 없이 제출 뒤에 열린다 (io-mlsd-q01)", async ({ page }) => {
