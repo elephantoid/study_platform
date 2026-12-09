@@ -206,7 +206,7 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
   - "발췌에 없으면 일반적으로 참이어도 unsupported" 라고 명시한다.
   - 판정은 `supported | partial | unsupported | contradicted` 중 하나이고, 응답은 JSON 배열만 받는다.
   - `ai` 는 빈 작업 디렉터리(`RAW_DIR/work/judge-sandbox/`)에서 실행한다. 에이전트형 CLI 가 저장소나 자막 파일을 읽어 사전 지식처럼 쓰지 못하게 하려는 것이다.
-- **배치:** 같은 구간의 문장을 최대 8개씩 한 번에 판정한다. 호출 수 = 판정자 2 × 구간별 ⌈문장/8⌉ 이다. 문장마다 따로 부르면 쿼터가 8배 든다.
+- **배치:** 문장을 최대 14개씩 한 번에 판정한다(2026-12-10 까지 8개. codex 벤더 한도가 ai stat 상한보다 낮아 호출을 줄였다. 14개는 chunk 실험에서 판정자당 1호출로 실측한 크기). 호출 수 = 판정자 2 × ⌈문장/14⌉ 이다. 문장마다 따로 부르면 쿼터가 8배 든다.
 - **결정:** 둘 다 `supported` 면 `kept` 다. 그 밖의 조합은 `dropped` 이고 사유를 남긴다. 사유는 `judge-partial`, `judge-unsupported`, `judge-contradicted` 이고, 한쪽만 `supported` 이면 `judges-disagree` 를 덧붙인다.
 - **판정자 불일치:** 불일치(한쪽 `supported`)는 정밀도를 위해 버린다(결정 2). 불일치 문장은 사람 라벨(결정 5)에서 전수로 보고, `lecture-repair`(J2)가 근거만큼 줄인 문장으로 한 번 더 판정한다.
 - **캐시:** 답은 문장 단위로 `RAW_DIR/work/judge-cache/` 에 둔다.

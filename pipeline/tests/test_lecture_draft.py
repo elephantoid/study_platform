@@ -132,10 +132,10 @@ def test_paste_unknown_chapter_and_no_cite_goes_to_body(pk):
 
 def test_run_chains_stages_and_is_cached(raw_dir, capsys):
     assert cli.main(["lecture-run", "--only", LID, "--estimate"]) == 0
-    assert "estimate draft 2 + judges ≤ 4 = 6 calls" in capsys.readouterr().out
-    assert cli.main(["lecture-run", "--only", LID, "--max-calls", "5"]) == 1  # over the upper bound: refuses
+    assert "estimate draft 2 + judges ≤ 2 = 4 calls" in capsys.readouterr().out
+    assert cli.main(["lecture-run", "--only", LID, "--max-calls", "3"]) == 1  # over the upper bound: refuses
     assert raw_dir() == []
-    assert cli.main(["lecture-run", "--only", LID, "--max-calls", "6"]) == 0
+    assert cli.main(["lecture-run", "--only", LID, "--max-calls", "4"]) == 0
     calls = raw_dir()
     assert calls.count("review") == 3 and calls.count("plan") == 1  # draft 2 (sonnet) + one batch each for gemini and codex
     [d] = (config.RAW_DIR / "work" / LID / "run").iterdir()

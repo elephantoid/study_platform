@@ -87,7 +87,7 @@ def test_failures_are_judge_failed_not_unsupported(pk, fake_ai, monkeypatch, mod
 
 def test_rate_limited_judge_is_skipped_and_other_judge_still_runs(pk, fake_ai, monkeypatch):
     monkeypatch.setenv("FAKE_AI_MODE", "ratelimit")
-    claims = [claim(f"에이전트 구성 요소는 다섯 가지다 {i}.", n=i + 1) for i in range(9)]  # 2 batches per judge
+    claims = [claim(f"에이전트 구성 요소는 다섯 가지다 {i}.", n=i + 1) for i in range(judge.MAX_BATCH + 1)]  # 2 batches per judge
     out, st = judge.run(checked(pk, *claims), pk, judge.AiRunner(), max_calls=4)
     # review: one failed call, no retry, its second batch skipped; plan: both batches answered and cached
     assert fake_ai() == ["review", "plan", "plan"] and (st.ok, st.failed) == (2, 1)
@@ -123,9 +123,10 @@ def test_budget_is_checked_before_any_call(pk, fake_ai):
 
 
 def test_batches_split_by_segment_and_size(pk):
-    cs = [claim(f"문장 {i}.", n=i) for i in range(1, 11)]
+    m = judge.MAX_BATCH
+    cs = [claim(f"문장 {i}.", n=i) for i in range(1, m + 3)]
     batches = judge.plan(checked(pk, *cs), pk)
-    assert [len(b) for _, b in batches] == [8, 2, 8, 2]
+    assert [len(b) for _, b in batches] == [m, 2, m, 2]
 
 
 def test_prompt_is_fixed_and_carries_only_cited_excerpt(pk):
