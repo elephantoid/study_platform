@@ -456,6 +456,48 @@ uv run ingest lecture-xreview --only <lid> --judged <run>/repaired.json --max-ca
 - **결과:** `work/<lid>/xreview/<key>.json` (문장 ID·심각도·한국어 이유, 자막 인용 없음). 고치지 않는다. HIGH 가 나오면 그 문장을 원장에서 버리거나 repair 로 다시 판정한다.
 - **공개 회귀 기준:** xreview HIGH 0. 이것은 사람 검수(`review.by: human`, 스키마 강제) 전에 통과해야 하는 기계 기준이고, 공개(`reviewed`) 자체는 여전히 사람만 바꾼다.
 
+## 기계 공개 게이트 `lecture-publish` (주인 결정 2026-12-10, `study_pipeline/lecture/publish.py`)
+
+주인은 파이프라인 강의를 사람이 읽지 않고 기계 검수로 공개한다. 아래 게이트를 **모두** 통과한 강의만 `--apply` 가 `status: reviewed` 와 `review: {by: human, verdict: pass}` 를 쓰고, `reasons` 첫 줄에 "주인 위임 2026-12-10: 기계 검수(xreview HIGH 0) 통과를 주인 승인으로 갈음, 사람이 본문을 읽지 않음" 을 적는다. 통과 못 한 강의는 draft 로 남는다. 계약·스키마는 바꾸지 않았다.
+
+```sh
+uv run ingest lecture-xreview --only <lid> --judged <run>/repaired.json --max-calls 1
+uv run ingest lecture-render  --only <lid> --judged <run>/repaired.json [--topics cs329z]
+uv run ingest lecture-publish --only <lid> --judged <run>/repaired.json --estimate
+uv run ingest lecture-publish --only <lid> --judged <run>/repaired.json --max-calls 2 --apply   # 종료 코드 3 = 게이트 실패
+```
+
+| 게이트 | 내용 | 실패 시 |
+|---|---|---|
+| G1 미판정 0 | 판정 대상 문장 중 `pending`·`judge-failed` 가 없다. 쿼터로 일부만 판정된 원장은 공개하지 않는다(fail closed) | 공개 안 함 |
+| G2 xreview HIGH 0 | 이 원장 그대로의 교차 검수 결과가 있고 HIGH 가 0 | 공개 안 함 |
+| G3 canary 전부 검출 | kept 문장에서 결정적으로 만든 틀린 문장(숫자 2배, 다른 챕터 영어 용어로 바꾸기, 서술어 부정) 최대 6개를 같은 판정자 2명에게 판정받아 전부 not kept. canary 는 work 보고서에만 있고 원장·화면에 들어가지 않는다. 판정 1배치 × 2 = 2회 | 공개 안 함 |
+| G4 파일 = 원장 렌더 | 강의 파일이 원장의 재렌더와 같다 | 공개 안 함 |
+| G5 숫자 경보 0 | kept 문장에 D5(인용 ±60초에 없는 숫자) 경보가 없다 | 공개 안 함 |
+| 보고만 | 챕터별 kept 문장 수와 빈 챕터(누락은 문장 검사로 못 본다), D4 용어 경보, 자막 track(auto = ASR) | — |
+
+보고서는 `RAW_DIR/work/<lid>/publish/<원장 sha12>.json` 이다.
+
+### 기계 검수 체크리스트 대조 (주인 요청 2026-12-10)
+
+| 항목 | 상태 | 비고 |
+|---|---|---|
+| 1 원자 주장 분해 + 문맥 붙인 주장 판정 | 부분 있음 | 원장 단위가 한 문장(D9: 한 문장·200자·`;` 없음)이고, 문맥 판정은 xreview(전체 kept 문장 × 자막 전체)가 한다. 문장을 다시 원자 주장으로 쪼개는 FActScore 식 분해는 넣지 않았다: 판정 호출이 2~3배가 되고 금요일까지 쿼터(codex 주간 잔량)가 병목이다 |
+| 2 다른 계열 판정자 2명 일치 | 있음 | 결정 2, `ledger.validate` 가 계열 차이 강제 |
+| 3 판정자 원문 인용 + 결정적 문자열 검사 | **넣음** | `lecture-judge@3`: `supported` 마다 4~20단어 인용, 발췌에 단어 그대로 없으면 `judge-quote-not-found` 로 drop |
+| 4 전용 검증기(MiniCheck 류) 3번째 신호 | 안 넣음(기록) | 한국어 문장 × 영어 자막 교차 언어 검증 성능이 검증되지 않았고, 로컬 7B 모델 설치·보정이 금요일 범위 밖 |
+| 5 판정자 보정(사람 감사 시트) | 있음(측정 완료) | §사람 감사 17장: 갈린 건에서 kept 10건 모두 주인 O(날조 통과 0), dropped 7건 중 3건 과잉 drop. kept 정밀도 150/150(0.975~1.0), 과잉 drop 0.65(`ownerCorrected`). @3 인용 검사는 drop 쪽으로만 움직여 정밀도를 낮추지 않는다 |
+| 6 민감도 대조군(canary) | **넣음** | G3 |
+| 7 누락 검사(챕터별 커버리지) | **넣음(보고)** | 공개 보고서·PR 표에 챕터별 kept 수와 빈 챕터 |
+| 8 퀴즈 자기 검사 | 범위 밖 | 카드 워커 담당 |
+| 순서·장황함 편향 | 해당 없음 | 비교 판정이 없다(문장별 절대 판정) |
+| 패러프레이즈 관대함: 숫자·용어 결정적 대조 우선 | 있음 + **강화** | D4·D5 경보가 판정자에게 간다. G5 로 kept 숫자 경보가 있으면 공개하지 않는다. 부정어·인과 방향의 결정적 대조는 없다(한국어 부정 표현이 다양해 오탐이 크다). canary 의 부정 변형이 판정자 민감도를 대신 잰다 |
+| ASR 오류 | 부분 | 자막 track(manual/auto)을 보고서에 남긴다. 슬라이드 텍스트가 없어 교차 확인은 못 한다 |
+| 캐시 오염 | 있음 | 판정 캐시 키 = 프롬프트 ID·role·기대 backend/model·effort·문장·인용·자막 해시·발췌 해시. 다른 계열 답은 캐시에 있어도 다시 묻는다 |
+| 부분 실행 fail closed | 있음 + **강화** | 문장 단위: `judge-failed` 는 렌더 안 됨. 강의 단위: G1 |
+| 강의 밖 보충 금지, 판정자에 "자막에 없으면 unsupported" | 있음 | 결정 3, D11, 판정 프롬프트 |
+| 공개 기록에 주인 위임·사람 미열람 명시 | **넣음** | `review.reasons` |
+
 ## 렌더 (`study_pipeline/lecture/render.py`, `ingest lecture-render`, PR 4)
 
 ```sh
