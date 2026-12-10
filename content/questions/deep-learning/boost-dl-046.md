@@ -13,8 +13,54 @@ reviewTarget:
 status: draft
 generation:
   by: claude-code
-  model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-12-07'
+  model: rule-based/extract_interview@1 + claude-opus-5-5 + gemini-4-neon
+  at: '2026-12-10'
+followUps:
+- id: boost-dl-046-f1
+  order: 1
+  promptMd: Transformer 학습에서 시퀀스 길이 $s$ 가 커질 때 어텐션 활성값 메모리가 급증하는 이유를 설명하고, 배치 크기 $b=4$, 헤드 수 $h=32$, 시퀀스 길이 $s=4096$, 층 수 $L=32$, bf16(2바이트) 기준으로 층마다 어텐션 확률 행렬($s \times s$) 하나만 저장해도 전체 층에서 몇 GiB 가 필요한지 계산하세요. FlashAttention 이 이 병목을 어떻게 해결하는지도 설명하세요.
+  hintKo: 어텐션 맵 텐서의 차원 (b, h, s, s) 에 층 수와 바이트 수를 곱해 2의 거듭제곱으로 정리하고, 온라인 소프트맥스 타일링 원리를 떠올려 보세요.
+  rubricKeywords:
+  - 어텐션 맵 크기는 b, h, s 제곱, L에 비례
+  - bf16 기준 층당 4GiB, 32층 합계 128GiB 계산
+  - 시퀀스 길이 2배 시 어텐션 메모리 4배 증가
+  - FlashAttention은 SRAM 타일링과 온라인 소프트맥스 사용
+  - 역전파 시 재계산으로 HBM 활성 메모리를 s 선형으로 축소
+  modelAnswerKo: '표준 self-attention 은 역전파에서 소프트맥스 기울기를 구하기 위해 $(b, h, s, s)$ 크기의 어텐션 확률 행렬을 HBM 에 저장해야 합니다. 주어진 조건에서 층당 원소 수는 $b \cdot h \cdot s^2 = 4 \times 32 \times 4096^2 = 2^2 \times 2^5 \times 2^{24} = 2^{31}$개이며, bf16(2바이트) 기준 층당 $2^{32}\text{ B} = 4\text{ GiB}$입니다. 이를 $L=32$개 층에 저장하면 어텐션 확률 행렬 하나만으로도 $32 \times 4\text{ GiB} = 128\text{ GiB}$(약 137.4GB)가 되어 80GB GPU 한 장을 크게 초과하며, 시퀀스 길이가 2배가 되면 이 항은 4배($512\text{ GiB}$)로 폭증합니다.
+
+
+    FlashAttention 은 $Q, K, V$를 온칩 SRAM 에 들어가는 작은 블록으로 타일링하고, 블록별 최댓값과 정규화 합을 갱신하는 온라인 소프트맥스로 출력 $O$를 한 번에 계산합니다. 거대한 $s \times s$ 어텐션 행렬을 HBM 에 기록하지 않고 출력과 $O(b h s)$ 크기의 소프트맥스 통계(log-sum-exp)만 저장한 뒤, 역전파 때 SRAM 안에서 블록별로 어텐션 가중치를 다시 계산합니다. 그 결과 어텐션 활성값의 HBM 메모리가 $O(s^2)$에서 $O(s)$로 줄어들고, 느린 HBM 읽기·쓰기 횟수도 감소해 메모리와 속도를 동시에 개선합니다.'
+  maxScore: 10
+- id: boost-dl-046-f2
+  order: 2
+  promptMd: 정적 계산상 모델·옵티마이저·활성값 합계가 62GB 인데 80GB GPU 에서 학습 도중 간헐적으로 OOM 이 발생합니다. 기본 공식에서 누락되기 쉬운 피크 메모리 및 할당기 실패 원인 3가지를 설명하고, 각각을 진단·완화하는 방법을 제시하세요.
+  hintKo: 대형 어휘 크기의 fp32 로짓 스파이크, 가변 시퀀스 길이로 인한 캐싱 할당기 단편화, 지연 할당과 연산 그래프 잔류를 점검해 보세요.
+  rubricKeywords:
+  - 대형 어휘 fp32 로짓·교차엔트로피 임시 버퍼 스파이크
+  - 가변 길이 입력으로 인한 CUDA 캐싱 할당기 단편화
+  - 첫 optimizer.step의 지연 할당과 연산 그래프 잔류
+  - 청크 교차엔트로피와 최대 길이 워밍업·버케팅으로 완화
+  - memory_snapshot과 reserved 대비 allocated 비교 진단
+  modelAnswerKo: '첫째는 출력 로짓과 손실 계산 시의 일시적 피크입니다. 어휘 크기 $V=131072$(128K)인 모델에서 $b=4$, $s=4096$의 fp32 로짓 텐서만 만들어도 $4 \times 4096 \times 131072 \times 4\text{ B} = 8\text{ GiB}$이며, 역전파 기울기 버퍼까지 겹치면 순식간에 16GiB 이상 급등합니다. 토큰 축을 청크로 나누어 손실을 계산하는 융합·청크 교차엔트로피로 피크를 줄입니다. 둘째는 가변 시퀀스 길이로 인한 CUDA 캐싱 할당기 단편화입니다. 배치마다 텐서 크기가 바뀌면 `memory_reserved` 가 `memory_allocated` 보다 훨씬 커져 여유 공간이 있어도 연속 블록 할당에 실패합니다. 유사 길이 버케팅·패킹, 첫 스텝에 최대 길이 배치 사전 실행, `expandable_segments` 설정으로 완화합니다.
+
+
+    셋째는 첫 스텝 지연 할당과 연산 그래프 누수입니다. Adam 계열의 모멘트 상태는 첫 `optimizer.step()` 시점에 처음 할당되어 순전파·역전파 직후 예상치 못한 OOM 을 유발할 수 있고, 손실 로깅 시 `.item()` 없이 텐서를 누적하거나 검증 구간에서 `torch.inference_mode()` 를 빼먹으면 autograd 그래프가 계속 쌓여 몇 스텝 뒤 OOM 이 터집니다. 진단할 때는 `torch.cuda.memory_stats()` 로 할당량·예약량·단편화 재시도 횟수를 비교하고, `torch.cuda.memory_snapshot()` 으로 OOM 직전 텐서 수명 주기와 피크 시점을 추적합니다.'
+  maxScore: 10
+- id: boost-dl-046-f3
+  order: 3
+  promptMd: 7B 파라미터 모델을 bf16 혼합 정밀도 + AdamW 로 학습하려는데 80GB GPU 4장(총 320GB)만 사용할 수 있습니다. DDP, ZeRO-1, ZeRO-2, ZeRO-3(FSDP), 그리고 학습 파라미터가 1%인 bf16 LoRA 각각에서 GPU 당 정적 메모리(가중치·기울기·옵티마이저)를 계산하고, 풀 파인튜닝 내 ZeRO 단계 선택과 LoRA 선택의 실무 트레이드오프를 설명하세요.
+  hintKo: 파라미터당 16바이트를 가중치 2B, 기울기 2B, 옵티마이저 12B 로 분해해 4개 GPU 에 어디까지 샤딩되는지 계산하고, 통신량과 활성값 메모리도 함께 보세요.
+  rubricKeywords:
+  - DDP 112GB, ZeRO-1 49GB, ZeRO-2 38.5GB, ZeRO-3 28GB 계산
+  - 1% LoRA는 동결 가중치 14GB 포함 약 15.1GB 계산
+  - ZeRO-2는 DDP와 동등한 통신량으로 처리량 유리
+  - ZeRO-3는 메모리 최소지만 가중치 수집 통신 1.5배 증가
+  - LoRA도 역전파용 활성값 저장 필요 및 큰 도메인 전환 한계
+  modelAnswerKo: '7B 모델의 bf16 + AdamW 정적 메모리는 가중치 14GB($2P$), 기울기 14GB($2P$), fp32 마스터 가중치·$m$·$v$ 84GB($12P$)로 총 112GB입니다. 4개 GPU 에 배치하면 DDP 는 샤딩이 없어 GPU 당 112GB로 즉시 OOM 이 됩니다. 옵티마이저만 나누는 ZeRO-1 은 $14 + 14 + 84/4 = 49\text{ GB}$, 기울기까지 나누는 ZeRO-2 는 $14 + 98/4 = 38.5\text{ GB}$, 가중치까지 모두 나누는 ZeRO-3(FSDP)는 $112/4 = 28\text{ GB}$입니다. 반면 기반 가중치를 bf16 으로 동결하고 1%(0.07B)만 학습하는 LoRA 는 $14 + 0.07 \times 16 = 15.12\text{ GB}$(약 15.1GB)에 불과합니다.
+
+
+    풀 파인튜닝에서 ZeRO-2 는 DDP 와 동일한 총 통신량을 유지하면서 GPU 당 41.5GB의 활성값 여유를 확보하므로, 활성 체크포인팅과 결합해 배치가 들어간다면 ZeRO-3 보다 처리량이 높은 경우가 많습니다. 긴 컨텍스트나 큰 배치로 10.5GB의 추가 메모리가 꼭 필요할 때 ZeRO-3 로 넘어가되, 순전파·역전파마다 가중치를 all-gather 하는 추가 통신(약 1.5배)을 감수합니다. LoRA 는 정적 메모리와 체크포인트 크기를 크게 줄이고 다중 어댑터 서빙에 유리하지만, 동결된 층을 통과하는 역전파용 활성값은 여전히 필요하며 대규모 도메인 지식 주입이나 큰 분포 전환에서는 풀 파인튜닝보다 표현력이 제한될 수 있습니다.'
+  maxScore: 10
 ---
 
 ## 문제

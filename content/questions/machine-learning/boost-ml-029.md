@@ -13,8 +13,54 @@ reviewTarget:
 status: draft
 generation:
   by: claude-code
-  model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  model: rule-based/extract_interview@1 + gemini-4-neon
+  at: '2026-12-10'
+followUps:
+- id: boost-ml-029-f1
+  order: 1
+  promptMd: OLS 추정량 $\hat{\beta}=(\mathbf{X}^\top \mathbf{X})^{-1}\mathbf{X}^\top \mathbf{y}$가 최소분산 선형 불편추정량(BLUE)이 되기 위한 가우스-마르코프 가정을 설명하고, 오차항의 정규성 가정이 추가될 때 최대우도추정(MLE) 및 이분산성 하의 가중최소제곱(WLS)과 어떻게 연결되는지 설명하세요.
+  hintKo: 불편성과 최소분산에 필요한 가정, 그리고 정규성 추가가 가져오는 통계적 성질을 구분해 보세요.
+  rubricKeywords:
+  - 선형성·완전열계수·조건부 평균 0 가정
+  - 동분산성·무상관성 하에서 가우스-마르코프 BLUE 성립
+  - 정규성 가정 시 OLS와 MLE 일치 및 유한표본 검정 가능
+  - 이분산성에서는 OLS가 불편하지만 비효율적
+  - 오차 분산 역수 가중치를 쓰는 WLS로 효율 회복
+  modelAnswerKo: 'OLS가 모든 선형 불편추정량 중 최소 분산을 갖는 BLUE가 되려면 다섯 가지 가우스-마르코프 가정이 필요합니다. 파라미터에 대한 선형성, 설계 행렬의 완전 열계수($\mathbf{X}^\top \mathbf{X}$ 가역), 오차항의 조건부 평균 0($\mathbb{E}[\epsilon \mid \mathbf{X}]=0$), 동분산성과 무상관성($\operatorname{Cov}(\epsilon \mid \mathbf{X})=\sigma^2 \mathbf{I}$)입니다. 여기서 오차항의 정규성은 BLUE 성립의 필수 조건이 아닙니다.
+
+
+    여기에 정규성 가정 $\epsilon \mid \mathbf{X} \sim \mathcal{N}(0, \sigma^2 \mathbf{I})$이 추가되면 로그우도 최대화가 잔차 제곱합 최소화와 일치해 OLS가 MLE와 같아지며, 유한표본에서도 $t$ 검정과 $F$ 검정이 정확히 성립합니다. 반면 이분산성($\operatorname{Cov}(\epsilon \mid \mathbf{X})=\mathbf{\Sigma}$, 대각행렬)이 존재하면 OLS 추정량은 여전히 불편하지만 최소 분산은 잃고 표준오차가 왜곡됩니다. 이때 분산의 역수를 가중치 행렬 $\mathbf{W}=\mathbf{\Sigma}^{-1}$로 두는 WLS 추정량 $(\mathbf{X}^\top \mathbf{W}\mathbf{X})^{-1}\mathbf{X}^\top \mathbf{W}\mathbf{y}$를 사용하면 BLUE 성질을 회복합니다.'
+  maxScore: 10
+- id: boost-ml-029-f2
+  order: 2
+  promptMd: 특성 간 다중공선성이 강해 설계 행렬 $\mathbf{X}$의 조건수가 $\kappa(\mathbf{X})=10^4$일 때 정규방정식 $(\mathbf{X}^\top \mathbf{X})^{-1}\mathbf{X}^\top \mathbf{y}$를 직접 푸는 것이 왜 위험한지 설명하고, 수치적·통계적 해결책을 비교하세요.
+  hintKo: 행렬을 제곱할 때 조건수가 어떻게 변하는지, 그리고 공분산 행렬의 역행렬이 계수 분산에 미치는 영향을 연결하세요.
+  rubricKeywords:
+  - 정규방정식은 조건수를 제곱해 10의 8제곱으로 증폭
+  - 유효 자릿수 손실과 특이행렬 시 역행렬 불가
+  - 계수 추정치 분산 폭증과 부호 불안정성
+  - QR 분해·SVD로 행렬 제곱 없이 수치 안정성 확보
+  - 표준화 및 릿지 정규화로 편향-분산 트레이드오프 제어
+  modelAnswerKo: '정규방정식은 $\mathbf{X}^\top \mathbf{X}$를 명시적으로 구성하므로 조건수가 제곱되어 $\kappa(\mathbf{X}^\top \mathbf{X})=\kappa(\mathbf{X})^2=10^8$로 폭증합니다. 배정밀도 부동소수점(float64)은 약 15~17자리의 유효 숫자를 가지므로 조건수가 $10^8$에 이르면 절반에 가까운 유효 자릿수가 손실되어 수치 오차가 크게 커집니다. 완전 공선성이 있거나 $p > n$이면 $\mathbf{X}^\top \mathbf{X}$가 특이행렬이 되어 역행렬 자체가 존재하지 않습니다. 통계적으로도 $\operatorname{Cov}(\hat{\beta} \mid \mathbf{X})=\sigma^2(\mathbf{X}^\top \mathbf{X})^{-1}$에서 작은 고유값 방향의 분산이 폭증해 데이터가 조금만 바뀌어도 계수 크기와 부호가 심하게 흔들립니다.
+
+
+    수치적 안정성은 $\mathbf{X}^\top \mathbf{X}$를 만들지 않고 QR 분해나 SVD(유사역행렬)로 해를 구해 조건수를 $\kappa(\mathbf{X})$ 수준으로 유지함으로써 개선합니다. 다만 이는 수치 오차만 줄일 뿐 다중공선성으로 인한 통계적 분산 폭증은 해결하지 못합니다. 통계적 안정화에는 피처 표준화 후 릿지 회귀 $(\mathbf{X}^\top \mathbf{X}+\lambda \mathbf{I})^{-1}\mathbf{X}^\top \mathbf{y}$처럼 모든 고유값에 $\lambda > 0$을 더해 약간의 편향과 맞바꾸어 분산을 크게 줄이거나, 중복 피처 제거·주성분 회귀를 병행합니다.'
+  maxScore: 10
+- id: boost-ml-029-f3
+  order: 3
+  promptMd: 샘플 수 $n=10^7$, 특성 수 $p=5 \times 10^4$인 대규모 희소 데이터에서 선형 회귀를 학습해야 합니다. 닫힌해 정규방정식(Cholesky), 밀집 QR/SVD, 그리고 반복 최적화(CG/LSQR·미니배치 SGD)의 시간·공간 복잡도를 비교하고 실무 선택 기준을 제시하세요.
+  hintKo: 특성 수 제곱에 비례하는 행렬 메모리와 희소 행렬-벡터 곱의 비용을 직접 계산해 비교해 보세요.
+  rubricKeywords:
+  - 정규방정식 행렬 저장만 약 20GB이고 분해는 p 세제곱 비용
+  - 밀집 QR·SVD는 n×p 메모리로 수 TB가 필요해 불가
+  - CG·LSQR·SGD는 희소 행렬-벡터 곱으로 반복당 nnz 비용
+  - 파라미터 벡터 메모리가 O(p)로 수백 KB 수준
+  - 스트리밍·분산 환경과 정규화 형태에 따른 최적화기 선택
+  modelAnswerKo: '정규방정식은 $\mathbf{X}^\top \mathbf{X}$ 구성에 밀집 기준 $O(np^2)$, Cholesky 분해에 $O(p^3)$ 연산이 들며, $p=5 \times 10^4$일 때 $p^2=2.5 \times 10^9$개 원소를 float64로 저장하는 데만 약 20GB가 필요합니다. 희소 입력이라도 $\mathbf{X}^\top \mathbf{X}$는 쉽게 밀집화되어 메모리와 $O(p^3)$ 분해 시간이 병목이 됩니다. 밀집 QR이나 SVD는 $O(np^2)$ 시간뿐 아니라 $np=5 \times 10^{11}$ 원소(float64 기준 약 4TB)를 전개해야 해 단일 머신에서 사실상 불가능합니다.
+
+
+    반면 켤레기울기법(CG), LSQR, 미니배치 SGD, L-BFGS 같은 반복법은 $\mathbf{X}\mathbf{v}$와 $\mathbf{X}^\top \mathbf{u}$ 형태의 희소 행렬-벡터 곱만 수행하므로 반복당 시간이 $O(\operatorname{nnz}(\mathbf{X}))$에 비례하고 작업 메모리도 $O(p)$ 수준(float64 기준 벡터당 약 400KB)에 그칩니다. 실무에서는 $p$가 수천 이하이고 밀집이면 QR/SVD나 스트리밍 정규방정식을 쓰지만, 이처럼 대규모 희소 데이터에서는 L2 정규화 선형 해가 필요하면 LSQR·CG를, 스트리밍 학습이나 L1·ElasticNet 정규화가 필요하면 미니배치 SGD·SAGA·L-BFGS 계열을 선택합니다.'
+  maxScore: 10
 ---
 
 ## 문제
