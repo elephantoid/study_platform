@@ -44,6 +44,13 @@ generation:
   by: claude-code
   model: claude-sonnet-5-5
   at: '2026-12-10'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  at: '2026-12-10'
+  reasons:
+  - 1차 fail(P1 2건·P2 2건) → 작성자 수정 → 2차 pass. 2차 P2 1건(isotonic 의 AUROC 불변 표현)은 반영.
 followUps:
 - id: io-mle-q01-f1
   order: 1
@@ -73,7 +80,7 @@ followUps:
   modelAnswerKo: '오버샘플링은 학습 표본에서 사기의 사전확률을 0.2%가 아니라 50%로 바꿉니다. 이 분포에서 학습한 확률은 운영 분포의 사후확률이 아니므로 0.9를 위험도 90%로 읽을 수 없습니다. 가능도가 같다고 보고 사전 오즈 비율을 곱하면 오즈는 $9\times\frac{0.002/0.998}{0.5/0.5}=9/499$이고, 확률로는 $9/508\approx1.8\%$입니다.
 
 
-    샘플링 비율을 알면 이처럼 로짓에 사전 오즈 비율의 로그를 더해 보정할 수 있습니다. 더 실용적으로는 운영 비율을 보존한 별도 검증 세트에서 Platt scaling이나 isotonic regression을 맞춥니다. AUROC 같은 순위 지표는 이 보정으로 바뀌지 않으므로 reliability diagram·Brier score 같은 보정 지표를 따로 확인합니다.'
+    샘플링 비율을 알면 이처럼 로짓에 사전 오즈 비율의 로그를 더해 보정할 수 있습니다. 더 실용적으로는 운영 비율을 보존한 별도 검증 세트에서 Platt scaling이나 isotonic regression을 맞춥니다. AUROC 같은 순위 지표는 단조 보정으로 거의 바뀌지 않고(사전 오즈 보정·Platt scaling에서는 불변) 확률의 정확도도 보여 주지 못하므로 reliability diagram·Brier score 같은 보정 지표를 따로 확인합니다.'
   maxScore: 10
 - id: io-mle-q01-f3
   order: 3
