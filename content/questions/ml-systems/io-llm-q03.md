@@ -48,6 +48,13 @@ generation:
   by: claude-code
   model: claude-opus-5-5
   at: '2026-12-07'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - '재검수: 이전 fail 사유(청크 프리필을 TTFT 해법으로 제시, 추측 디코딩 비용 분류, 복제본 라우팅, 파이프라인 병렬 지연) 해결 확인'
+  at: '2026-12-10'
 followUps:
 - id: io-llm-q03-f1
   order: 1
