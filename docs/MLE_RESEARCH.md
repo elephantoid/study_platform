@@ -139,7 +139,8 @@ PR 하나에 카드 8~10장, 꼬리질문 24~30개를 넘기지 않는다. 그�
 - **Gemini 검수 2차 (2026-12-10, 같은 설정)**: #44·#46·#47·#48 의 21장을 봤다. 지적 24건 중 23건을 직접 확인해 반영했고 1건을 기각했다. 기각한 것은 io-llm-c03 해설의 "앞 토큰 K·V 를 다시 계산하면 길이 제곱"이다. K·V 재계산량에 대한 서술로는 맞는 문장이다. pass 19장에 `review` 를 기록했다. Gemini 가 fail 로 본 io-llm-q03(청크 프리필이 TTFT p99 의 해법이라고 씀)과 io-mlc-c04(머리 1개로 reshape·transpose 실수를 잡는다고 씀)는 고친 뒤 `review` 없이 재검수를 기다린다. 코드가 바뀐 io-mlc-c03(k-means 수렴 판정)·io-mlc-c05(주석)는 핀을 갱신했고, c03 에는 평행이동 테스트를 더했다.
   - boost 카드의 검수 기록 자리: `pipeline/overrides/*.yaml` 에 `review` 키를 더했다(`hidden` 과 같은 방식으로 frontmatter 에 복사되고, `test_hidden.py` 가 추출 카드의 review 와 override 가 같은지 본다).
   - 다시 막힌 것: a10·a12 를 받은 직후 agy-gemini 벤더 한도(429, 약 4h35m 뒤 리셋)에 걸려 boost 4묶음과 c02 재검수 호출은 폴백 차단으로 중단했다.
-  - 남은 것: boost 13장(#49 꼬리질문 8장, #50 재작성 5장), io-mlsd-c02·io-llm-q03·io-mlc-c04 재검수.
+- **재검수 (2026-12-10 10:3x, 같은 설정, 1회 호출)**: io-mlsd-c02·io-llm-q03·io-mlc-c04 의 이전 fail 사유가 모두 해결된 것을 확인받았고 3장 모두 pass 다. c04 에서 모범답안만 고치고 남겨 둔 루브릭 키워드(단일 머리 복잡도) 1건을 반영했다. 3장에 `review` 를 기록했다.
+  - 남은 것: boost 13장(#49 꼬리질문 8장, #50 재작성 5장). 기록은 `pipeline/overrides/interview.yaml` 의 `review` 로 한다.
 
 ## 5. 주인 결정이 필요한 것
 

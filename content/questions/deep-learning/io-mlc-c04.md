@@ -14,6 +14,14 @@ generation:
   by: claude-code
   model: claude-opus-5-5
   at: '2026-12-07'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - '재검수: 이전 fail 사유(h=1 로 레이아웃 실수 검증, 복잡도 h·투영 항, kv 머리 수) 해결 확인'
+  - 'P1 followUps[2].rubricKeywords[0]: 복잡도 키워드가 고친 모범답안과 달리 단일 머리 기준으로 남음. 반영: 소유자 수정(fix/mle-gemini-rereview)'
+  at: '2026-12-10'
 followUps:
 - id: io-mlc-c04-f1
   order: 1
@@ -45,7 +53,7 @@ followUps:
   promptMd: 시퀀스 길이 T 에 대해 이 구현의 시간·메모리 복잡도는 얼마이고, 긴 문맥에서는 무엇이 병목인가요? 생성 시에는 어떻게 다르게 계산하나요?
   hintKo: scores 행렬의 크기와, 토큰을 하나씩 생성할 때 이전 토큰의 k·v 를 다시 계산할 필요가 있는지 생각해 보세요.
   rubricKeywords:
-  - 점수 행렬 T×T, 시간 O(T² d)·메모리 O(T²)
+  - 점수 행렬 머리마다 T×T, 어텐션 시간 O(h·T²·d) = O(T²D)·메모리 O(h·T²), 투영 O(T·D²)
   - '긴 문맥: T² 점수 행렬의 메모리·HBM 왕복이 병목'
   - FlashAttention 은 타일링·온라인 softmax 로 T² 행렬을 만들지 않음(정확한 계산)
   - '생성 시: 이전 토큰의 k·v 를 KV 캐시에 두고 새 쿼리 하나만 계산'
