@@ -13,8 +13,54 @@ reviewTarget:
 status: draft
 generation:
   by: claude-code
-  model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  model: rule-based/extract_interview@1 + gemini-4-neon
+  at: '2026-12-10'
+followUps:
+- id: boost-dl-005-f1
+  order: 1
+  promptMd: 시그모이드 출력이 zero-centered가 아닐 때 가중치 업데이트가 지그재그로 움직이는 이유를 역전파 기울기 수식으로 설명하고, ReLU 계열에서 Xavier 초기화 대신 He 초기화를 써야 하는 이유를 분산 보존 관점에서 도출하세요.
+  hintKo: 가중치 기울기에서 이전 층 활성화 값의 부호가 하는 역할과, ReLU가 음수 영역을 0으로 만들 때 2차 모멘트가 절반이 되는 점을 수식으로 보세요.
+  rubricKeywords:
+  - 가중치 기울기가 상류 기울기와 양수 입력의 곱으로 동부호
+  - 단일 샘플 업데이트가 같은 부호 방향으로만 제한돼 지그재그 발생
+  - ReLU는 음수 절반을 잘라 출력 2차 모멘트를 절반으로 축소
+  - Xavier는 층마다 분산을 절반씩 줄여 2의 -L제곱으로 소실
+  - He 초기화는 분산 2/n_in으로 순전파·역전파 신호 분산 보존
+  modelAnswerKo: '한 뉴런의 선형 결합 $z = \mathbf{w}^\top \mathbf{a} + b$에서 이전 층 활성화 함수가 시그모이드라면 모든 입력 원소 $a_i > 0$입니다. 역전파 시 각 가중치의 기울기는 $\partial \mathcal{L}/\partial w_i = (\partial \mathcal{L}/\partial z) a_i$이므로 단일 샘플에 대해 모든 $w_i$의 기울기 부호가 상류 기울기 $\partial \mathcal{L}/\partial z$의 부호와 완전히 같아집니다. 따라서 최적 가중치로 가려면 어떤 가중치는 키우고 다른 가중치는 줄여야 할 때도 모든 좌표가 동시에 증가하거나 동시에 감소하는 방향으로만 이동할 수 있어 2차원 기준 1·3사분면으로 지그재그 경로를 그리며 수렴이 느려집니다. 미니배치 평균이 이를 일부 완화하지만 입력이 모두 양수인 편향은 여전히 남습니다.
+
+
+    초기화 관점에서 $z = \sum_{i=1}^{n_{\mathrm{in}}} w_i x_i$이고 가중치 평균이 0이며 독립일 때, 이전 층의 선형 출력 $z_{\mathrm{prev}}$가 0 중심 대칭 분포라면 ReLU 출력 $x=\max(0, z_{\mathrm{prev}})$는 음수 절반을 0으로 잘라내 $\mathbb{E}[x^2] = \frac{1}{2}\operatorname{Var}(z_{\mathrm{prev}})$가 됩니다. 그러면 $\operatorname{Var}(z) = n_{\mathrm{in}}\operatorname{Var}(w)\mathbb{E}[x^2] = \frac{1}{2} n_{\mathrm{in}}\operatorname{Var}(w)\operatorname{Var}(z_{\mathrm{prev}})$입니다. 선형·tanh 기준의 Xavier 초기화($\operatorname{Var}(w) \approx 1/n_{\mathrm{in}}$)를 ReLU에 쓰면 층을 지날 때마다 분산이 절반으로 줄어 $L$층 뒤 $2^{-L}$로 신호가 소실됩니다. 반면 He 초기화는 $\operatorname{Var}(w)=2/n_{\mathrm{in}}$으로 설정해 계수 $1/2$을 상쇄함으로써 깊은 망에서도 순전파와 역전파의 분산을 안정적으로 유지합니다.'
+  maxScore: 10
+- id: boost-dl-005-f2
+  order: 2
+  promptMd: 학습률이 너무 크거나 큰 음수 편향이 들어갔을 때 발생하는 'Dead ReLU' 현상이 왜 한 번 발생하면 스스로 복구되기 어려운지 설명하고, 이를 완화하기 위한 기법들과 현대 트랜스포머가 ReLU 대신 GELU나 SiLU(Swish)를 널리 채택한 이유를 비교하세요.
+  hintKo: 모든 훈련 샘플에서 선형 출력이 음수일 때 가중치와 편향의 기울기를 확인하고, 0 근처의 매끄러움과 음수 영역 기울기를 중심으로 GELU·SiLU와 비교하세요.
+  rubricKeywords:
+  - 모든 입력에서 음수면 출력과 도함수가 0이라 기울기 소실
+  - 가중치·편향 업데이트가 멈춰 자발적 복구가 어려움
+  - 학습률 워밍업·He 초기화·정규화 층·Leaky 변형으로 완화
+  - GELU·SiLU는 0 근처가 매끄럽고 음수 영역에도 비영 기울기 제공
+  - 입력 의존적 게이팅 특성으로 트랜스포머 최적화 안정성 향상
+  modelAnswerKo: '큰 기울기 업데이트로 가중치나 편향이 크게 음수로 밀려 모든 훈련 입력 $\mathbf{x}$에 대해 $z=\mathbf{w}^\top \mathbf{x}+b \le 0$이 되면, ReLU 출력 $f(z)=0$과 도함수 $f''(z)=0$이 동시에 0이 됩니다. 그러면 해당 뉴런으로 흐르는 가중치와 편향의 기울기가 매 스텝 정확히 0이 되어 경사하강법으로 더 이상 파라미터가 갱신되지 않으므로, 이전 층 분포가 크게 바뀌거나 가중치 감쇠가 작용하지 않는 한 자발적으로 살아나기 어렵습니다. 이를 완화하기 위해 He 초기화, 초기 학습률 워밍업과 적절한 학습률 제한, 활성화 앞단의 BatchNorm·LayerNorm 배치, 그리고 음수 기울기를 남기는 Leaky ReLU·PReLU·ELU 등을 활용합니다.
+
+
+    현대 트랜스포머와 LLM에서 표준 ReLU보다 $\operatorname{GELU}(x)=x\Phi(x)$나 $\operatorname{SiLU}(x)=x\sigma(x)$가 널리 쓰이는 이유는 크게 두 가지입니다. 첫째, 0에서 꺾이지 않고 전 구간에서 매끄럽게 미분 가능하며 적당한 음수 영역에서도 0이 아닌 기울기를 유지해 Dead ReLU 위험을 줄이고 대규모 사전학습의 최적화 안정성을 높입니다. 둘째, 입력 크기 자체로 통과 비율을 조절하는 부드러운 자기 게이팅 특성을 가져 표현력이 우수합니다. 다만 최근 추론 효율화 연구에서는 ReLU의 높은 활성화 희소성을 다시 활용하려는 시도도 있어, 학습 품질과 추론 효율 사이의 트레이드오프로 이해하는 것이 정확합니다.'
+  maxScore: 10
+- id: boost-dl-005-f3
+  order: 3
+  promptMd: 은닉 차원 $d_{\mathrm{model}}=4096$인 트랜스포머 FFN에서 기존 ReLU 기반 2-행렬 구조($d_{\mathrm{ff}}=4 d_{\mathrm{model}}$)를 SwiGLU 기반 3-행렬 게이팅 구조로 바꿀 때, 파라미터 수를 동일하게 유지하려면 중간 차원 $d_{\mathrm{ff}}'$를 얼마로 줄여야 하는지 계산하고, 학습 품질과 추론 메모리·하드웨어 효율 간의 트레이드오프를 설명하세요.
+  hintKo: 행렬 개수가 2개에서 3개로 늘어난 비율로 중간 차원을 역산하고, 추론 시 활성화 희소성·커널 융합·양자화 비용을 함께 비교하세요.
+  rubricKeywords:
+  - 행렬이 2개에서 3개로 늘어 중간 차원을 2/3로 축소
+  - 이론값 약 10923을 텐서코어 정렬 배수인 10880이나 11008로 반올림
+  - 동일 파라미터·FLOPs에서 곱셈 게이팅으로 모델 품질 향상
+  - SiLU·게이팅 연산은 커널 융합 없으면 메모리 대역폭 부담
+  - ReLU는 정확한 0 희소성과 단순 양자화로 엣지 추론에 유리
+  modelAnswerKo: '편향 없는 표준 2-행렬 FFN의 파라미터 수는 $2 d_{\mathrm{model}} d_{\mathrm{ff}}$이며, $d_{\mathrm{model}}=4096$, $d_{\mathrm{ff}}=4 d_{\mathrm{model}}=16{,}384$일 때 $134{,}217{,}728$개(약 1.34억 개)입니다. 반면 $\operatorname{SwiGLU}(x)=(\operatorname{SiLU}(x\mathbf{W}_1) \odot x\mathbf{W}_2)\mathbf{W}_3$는 게이트·업·다운 세 행렬을 쓰므로 파라미터 수가 $3 d_{\mathrm{model}} d_{\mathrm{ff}}''$입니다. 총 파라미터와 행렬곱 FLOPs를 동일하게 맞추려면 $3 d_{\mathrm{ff}}'' = 2 d_{\mathrm{ff}}$, 즉 $d_{\mathrm{ff}}'' = \frac{2}{3} d_{\mathrm{ff}} = \frac{8}{3} d_{\mathrm{model}}$이어야 합니다. $d_{\mathrm{model}}=4096$을 대입하면 $32{,}768 / 3 \approx 10{,}922.67$이며, 실무에서는 GPU 텐서코어 정렬 효율을 위해 128이나 256의 배수인 10,880 또는 11,008 등으로 반올림해 설정합니다.
+
+
+    이처럼 예산이 같을 때 SwiGLU는 두 선형 투영의 원소별 곱셈 게이팅을 통해 ReLU·GELU FFN보다 일관되게 더 낮은 퍼플렉시티와 우수한 다운스트림 성능을 보입니다. 그러나 추론 측면에서는 두 입력 투영 결과를 동시에 유지해야 하고 SiLU의 지수 연산과 원소별 곱셈이 추가되므로, `gate`·`up` 행렬 병합과 커널 융합(fused kernel)이 없으면 메모리 대역폭 병목이 생깁니다. 반대로 ReLU는 출력에 정확한 0이 매우 많아 희소 행렬 추론으로 가중치 읽기를 건너뛰기 쉽고 비음수 구간만 다루어 저비트 양자화 및 엣지 하드웨어 구현이 단순하다는 장점이 있습니다.'
+  maxScore: 10
 ---
 
 ## 문제
