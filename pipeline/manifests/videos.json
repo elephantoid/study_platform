@@ -4718,7 +4718,98 @@
         "manual": [
           "en-j3PyPqV-e1s"
         ],
-        "segments": [],
+        "segments": [
+          {
+            "endSec": 341,
+            "id": "cs329z-2026au-l16-s01",
+            "startSec": 0,
+            "title": "From Machine Code to Fortran"
+          },
+          {
+            "endSec": 550,
+            "id": "cs329z-2026au-l16-s02",
+            "startSec": 341,
+            "title": "Machine Learning as Inductive Development"
+          },
+          {
+            "endSec": 796,
+            "id": "cs329z-2026au-l16-s03",
+            "startSec": 550,
+            "title": "From Language Models to Agents"
+          },
+          {
+            "endSec": 1031,
+            "id": "cs329z-2026au-l16-s04",
+            "startSec": 796,
+            "title": "Evaluation-Driven Software Development"
+          },
+          {
+            "endSec": 1448,
+            "id": "cs329z-2026au-l16-s05",
+            "startSec": 1031,
+            "title": "Why Terminal-Bench Uses Bash"
+          },
+          {
+            "endSec": 1648,
+            "id": "cs329z-2026au-l16-s06",
+            "startSec": 1448,
+            "title": "Tasks, Trials, and Evaluation Harnesses"
+          },
+          {
+            "endSec": 1960,
+            "id": "cs329z-2026au-l16-s07",
+            "startSec": 1648,
+            "title": "Harbor Task Format and Instructions"
+          },
+          {
+            "endSec": 2195,
+            "id": "cs329z-2026au-l16-s08",
+            "startSec": 1960,
+            "title": "Realistic Environments and Trial Isolation"
+          },
+          {
+            "endSec": 2622,
+            "id": "cs329z-2026au-l16-s09",
+            "startSec": 2195,
+            "title": "Verifiers, Reward Hacking, and Reference Solutions"
+          },
+          {
+            "endSec": 2830,
+            "id": "cs329z-2026au-l16-s10",
+            "startSec": 2622,
+            "title": "Running Evaluations at Scale"
+          },
+          {
+            "endSec": 3223,
+            "id": "cs329z-2026au-l16-s11",
+            "startSec": 2830,
+            "title": "Benchmark Quality Control and Versioning"
+          },
+          {
+            "endSec": 3427,
+            "id": "cs329z-2026au-l16-s12",
+            "startSec": 3223,
+            "title": "Comparable Scores and Transparent Reporting"
+          },
+          {
+            "endSec": 3768,
+            "id": "cs329z-2026au-l16-s13",
+            "startSec": 3427,
+            "title": "Q&A on Simulated Users and Realism"
+          },
+          {
+            "endSec": 4117,
+            "id": "cs329z-2026au-l16-s14",
+            "startSec": 3768,
+            "title": "Q&A on Generalization and Harbor’s Future"
+          },
+          {
+            "endSec": 4403,
+            "id": "cs329z-2026au-l16-s15",
+            "startSec": 4117,
+            "title": "Q&A on Human Judgment and Traces"
+          }
+        ],
         "title": "Terminal-Bench: Evaluating AI Agents | Stanford CS329Z Guest Lecture with Alex Shaw & Ryan Marten",
         "track": [
           "manual",
@@ -5220,7 +5311,92 @@
         "language": "en-US",
         "lectureId": "cs329z-2026au-l06",
         "manual": [],
-        "segments": [],
+        "segments": [
+          {
+            "endSec": 202,
+            "id": "cs329z-2026au-l06-s01",
+            "startSec": 0,
+            "title": "Why Agent Design Patterns Matter"
+          },
+          {
+            "endSec": 400,
+            "id": "cs329z-2026au-l06-s02",
+            "startSec": 202,
+            "title": "Workflows vs. Agents"
+          },
+          {
+            "endSec": 903,
+            "id": "cs329z-2026au-l06-s03",
+            "startSec": 400,
+            "title": "Five LLM Workflow Patterns"
+          },
+          {
+            "endSec": 1499,
+            "id": "cs329z-2026au-l06-s04",
+            "startSec": 903,
+            "title": "STORM's Research and Writing Workflow"
+          },
+          {
+            "endSec": 1993,
+            "id": "cs329z-2026au-l06-s05",
+            "startSec": 1499,
+            "title": "Archon and Inference-Time Search"
+          },
+          {
+            "endSec": 2262,
+            "id": "cs329z-2026au-l06-s06",
+            "startSec": 1993,
+            "title": "The ReAct Agent Loop"
+          },
+          {
+            "endSec": 2724,
+            "id": "cs329z-2026au-l06-s07",
+            "startSec": 2262,
+            "title": "Agent Reflection and External Feedback"
+          },
+          {
+            "endSec": 2921,
+            "id": "cs329z-2026au-l06-s08",
+            "startSec": 2724,
+            "title": "CodeAct and Tool Composition"
+          },
+          {
+            "endSec": 3325,
+            "id": "cs329z-2026au-l06-s09",
+            "startSec": 2921,
+            "title": "Planning with ReWOO and LLMCompiler"
+          },
+          {
+            "endSec": 3520,
+            "id": "cs329z-2026au-l06-s10",
+            "startSec": 3325,
+            "title": "Context Engineering and Context Rot"
+          },
+          {
+            "endSec": 3786,
+            "id": "cs329z-2026au-l06-s11",
+            "startSec": 3520,
+            "title": "Event Logs and Memory Offloading"
+          },
+          {
+            "endSec": 4050,
+            "id": "cs329z-2026au-l06-s12",
+            "startSec": 3786,
+            "title": "Compaction and Observation Masking"
+          },
+          {
+            "endSec": 4315,
+            "id": "cs329z-2026au-l06-s13",
+            "startSec": 4050,
+            "title": "Context Isolation with Subagents and Skills"
+          },
+          {
+            "endSec": 4611,
+            "id": "cs329z-2026au-l06-s14",
+            "startSec": 4315,
+            "title": "Inside the Pi Agent Harness"
+          }
+        ],
         "title": "AI Agent Design Patterns: ReAct, CodeAct & More | Stanford CS329Z Lecture 6 with Michael Ryan",
         "track": [
           "auto",
@@ -6058,7 +6234,86 @@
         "manual": [
           "en-j3PyPqV-e1s"
         ],
-        "segments": [],
+        "segments": [
+          {
+            "endSec": 247,
+            "id": "cs329z-2026au-l09-s01",
+            "startSec": 0,
+            "title": "Why Prompt Choice Matters"
+          },
+          {
+            "endSec": 619,
+            "id": "cs329z-2026au-l09-s02",
+            "startSec": 247,
+            "title": "When to Optimize AI Systems"
+          },
+          {
+            "endSec": 1019,
+            "id": "cs329z-2026au-l09-s03",
+            "startSec": 619,
+            "title": "Few-Shot Ordering with Entropy"
+          },
+          {
+            "endSec": 1318,
+            "id": "cs329z-2026au-l09-s04",
+            "startSec": 1019,
+            "title": "Bootstrapping Reasoning Examples in DSPy"
+          },
+          {
+            "endSec": 1668,
+            "id": "cs329z-2026au-l09-s05",
+            "startSec": 1318,
+            "title": "Reflective Prompt Search with OPRO"
+          },
+          {
+            "endSec": 2264,
+            "id": "cs329z-2026au-l09-s06",
+            "startSec": 1668,
+            "title": "MIPROv2: Instructions, Examples & Bayesian Search"
+          },
+          {
+            "endSec": 2815,
+            "id": "cs329z-2026au-l09-s07",
+            "startSec": 2264,
+            "title": "TextGrad & GEPA Prompt Evolution"
+          },
+          {
+            "endSec": 3081,
+            "id": "cs329z-2026au-l09-s08",
+            "startSec": 2815,
+            "title": "GEPA for Privacy-Preserving Prompts"
+          },
+          {
+            "endSec": 3490,
+            "id": "cs329z-2026au-l09-s09",
+            "startSec": 3081,
+            "title": "Supervised Fine-Tuning on Teacher Rollouts"
+          },
+          {
+            "endSec": 3760,
+            "id": "cs329z-2026au-l09-s10",
+            "startSec": 3490,
+            "title": "Reinforcement Learning for Agents with PPO"
+          },
+          {
+            "endSec": 4173,
+            "id": "cs329z-2026au-l09-s11",
+            "startSec": 3760,
+            "title": "GRPO: Learning from Group Rewards"
+          },
+          {
+            "endSec": 4537,
+            "id": "cs329z-2026au-l09-s12",
+            "startSec": 4173,
+            "title": "On-Policy Distillation from Teacher Feedback"
+          },
+          {
+            "endSec": 4834,
+            "id": "cs329z-2026au-l09-s13",
+            "startSec": 4537,
+            "title": "Agent Optimizers & Strategy Selection"
+          }
+        ],
         "title": "Optimizing AI Agents: Prompts vs. Weights (GEPA, GRPO) | Stanford CS329Z Lecture 9 with Michael Ryan",
         "track": [
           "manual",
@@ -6242,7 +6497,104 @@
         "language": "en",
         "lectureId": "cs329z-2026au-l05",
         "manual": [],
-        "segments": [],
+        "segments": [
+          {
+            "endSec": 235,
+            "id": "cs329z-2026au-l05-s01",
+            "startSec": 0,
+            "title": "Foundations of agent engineering"
+          },
+          {
+            "endSec": 534,
+            "id": "cs329z-2026au-l05-s02",
+            "startSec": 235,
+            "title": "Models, workflows & agents"
+          },
+          {
+            "endSec": 776,
+            "id": "cs329z-2026au-l05-s03",
+            "startSec": 534,
+            "title": "DSPy signatures & basic prediction"
+          },
+          {
+            "endSec": 1209,
+            "id": "cs329z-2026au-l05-s04",
+            "startSec": 776,
+            "title": "Typed signatures & output validation"
+          },
+          {
+            "endSec": 1407,
+            "id": "cs329z-2026au-l05-s05",
+            "startSec": 1209,
+            "title": "DSPy modules & chain of thought"
+          },
+          {
+            "endSec": 1573,
+            "id": "cs329z-2026au-l05-s06",
+            "startSec": 1407,
+            "title": "Composing an email-to-calendar workflow"
+          },
+          {
+            "endSec": 1832,
+            "id": "cs329z-2026au-l05-s07",
+            "startSec": 1573,
+            "title": "Evaluation data & scoring metrics"
+          },
+          {
+            "endSec": 2134,
+            "id": "cs329z-2026au-l05-s08",
+            "startSec": 1832,
+            "title": "GEPA prompt optimization in DSPy"
+          },
+          {
+            "endSec": 2529,
+            "id": "cs329z-2026au-l05-s09",
+            "startSec": 2134,
+            "title": "DSPy agents with ReAct & RLMs"
+          },
+          {
+            "endSec": 2858,
+            "id": "cs329z-2026au-l05-s10",
+            "startSec": 2529,
+            "title": "LangGraph state, nodes & edges"
+          },
+          {
+            "endSec": 3057,
+            "id": "cs329z-2026au-l05-s11",
+            "startSec": 2858,
+            "title": "Conditional routing in LangGraph"
+          },
+          {
+            "endSec": 3325,
+            "id": "cs329z-2026au-l05-s12",
+            "startSec": 3057,
+            "title": "LangGraph agents & framework tradeoffs"
+          },
+          {
+            "endSec": 3724,
+            "id": "cs329z-2026au-l05-s13",
+            "startSec": 3325,
+            "title": "Open-source agent harnesses"
+          },
+          {
+            "endSec": 4053,
+            "id": "cs329z-2026au-l05-s14",
+            "startSec": 3724,
+            "title": "Temporal, durable execution & observability"
+          },
+          {
+            "endSec": 4288,
+            "id": "cs329z-2026au-l05-s15",
+            "startSec": 4053,
+            "title": "Simpler workflows & agent monitoring"
+          },
+          {
+            "endSec": 4634,
+            "id": "cs329z-2026au-l05-s16",
+            "startSec": 4288,
+            "title": "Domain-specific evals & framework limits"
+          }
+        ],
         "title": "DSPy vs. LangGraph: AI Agent Frameworks Explained | Stanford CS329Z Lecture 5 with Michael Ryan",
         "track": [
           "auto",
@@ -6264,7 +6616,86 @@
         "manual": [
           "en-j3PyPqV-e1s"
         ],
-        "segments": [],
+        "segments": [
+          {
+            "endSec": 402,
+            "id": "cs329z-2026au-l07-s01",
+            "startSec": 0,
+            "title": "Why Agents Need Memory"
+          },
+          {
+            "endSec": 708,
+            "id": "cs329z-2026au-l07-s02",
+            "startSec": 402,
+            "title": "CoALA’s Four Memory Types"
+          },
+          {
+            "endSec": 1005,
+            "id": "cs329z-2026au-l07-s03",
+            "startSec": 708,
+            "title": "Q&A: Episodic Logs and Long Context"
+          },
+          {
+            "endSec": 1270,
+            "id": "cs329z-2026au-l07-s04",
+            "startSec": 1005,
+            "title": "Parametric vs. Context Memory"
+          },
+          {
+            "endSec": 1847,
+            "id": "cs329z-2026au-l07-s05",
+            "startSec": 1270,
+            "title": "Memory Storage and Retrieval"
+          },
+          {
+            "endSec": 2181,
+            "id": "cs329z-2026au-l07-s06",
+            "startSec": 1847,
+            "title": "Voyager’s Minecraft Skill Library"
+          },
+          {
+            "endSec": 2648,
+            "id": "cs329z-2026au-l07-s07",
+            "startSec": 2181,
+            "title": "Agent Workflow Memory and Skill Files"
+          },
+          {
+            "endSec": 3057,
+            "id": "cs329z-2026au-l07-s08",
+            "startSec": 2648,
+            "title": "MemGPT’s Tiered Memory"
+          },
+          {
+            "endSec": 3256,
+            "id": "cs329z-2026au-l07-s09",
+            "startSec": 3057,
+            "title": "MemoryOS and Tiering Trade-offs"
+          },
+          {
+            "endSec": 3488,
+            "id": "cs329z-2026au-l07-s10",
+            "startSec": 3256,
+            "title": "Reflection in Generative Agents"
+          },
+          {
+            "endSec": 4022,
+            "id": "cs329z-2026au-l07-s11",
+            "startSec": 3488,
+            "title": "Sleep-Time Compute and Memory Maintenance"
+          },
+          {
+            "endSec": 4464,
+            "id": "cs329z-2026au-l07-s12",
+            "startSec": 4022,
+            "title": "Benchmarks from LoCoMo to MemoryArena"
+          },
+          {
+            "endSec": 4734,
+            "id": "cs329z-2026au-l07-s13",
+            "startSec": 4464,
+            "title": "Forgetting, Privacy, and Overpersonalization"
+          }
+        ],
         "title": "How AI Agent Memory Works: MemGPT & Memory Types | Stanford CS329Z Lecture 7 with Michael Ryan",
         "track": [
           "manual",
@@ -6286,7 +6717,86 @@
         "manual": [
           "en-j3PyPqV-e1s"
         ],
-        "segments": [],
+        "segments": [
+          {
+            "endSec": 460,
+            "id": "cs329z-2026au-l04-s01",
+            "startSec": 0,
+            "title": "RAG failures & position bias"
+          },
+          {
+            "endSec": 675,
+            "id": "cs329z-2026au-l04-s02",
+            "startSec": 460,
+            "title": "Citation accuracy & hallucinations"
+          },
+          {
+            "endSec": 1063,
+            "id": "cs329z-2026au-l04-s03",
+            "startSec": 675,
+            "title": "Needle-in-a-haystack tests & RAG questions"
+          },
+          {
+            "endSec": 1420,
+            "id": "cs329z-2026au-l04-s04",
+            "startSec": 1063,
+            "title": "Why agents need tools"
+          },
+          {
+            "endSec": 1837,
+            "id": "cs329z-2026au-l04-s05",
+            "startSec": 1420,
+            "title": "Tool interfaces, arguments & examples"
+          },
+          {
+            "endSec": 2261,
+            "id": "cs329z-2026au-l04-s06",
+            "startSec": 1837,
+            "title": "Toolformer & candidate API calls"
+          },
+          {
+            "endSec": 2752,
+            "id": "cs329z-2026au-l04-s07",
+            "startSec": 2261,
+            "title": "Toolformer filtering, results & questions"
+          },
+          {
+            "endSec": 3027,
+            "id": "cs329z-2026au-l04-s08",
+            "startSec": 2752,
+            "title": "ToolkenGPT & multi-hop tool use"
+          },
+          {
+            "endSec": 3436,
+            "id": "cs329z-2026au-l04-s09",
+            "startSec": 3027,
+            "title": "ToolLLM & synthetic training traces"
+          },
+          {
+            "endSec": 3746,
+            "id": "cs329z-2026au-l04-s10",
+            "startSec": 3436,
+            "title": "Gorilla & API hallucination detection"
+          },
+          {
+            "endSec": 4133,
+            "id": "cs329z-2026au-l04-s11",
+            "startSec": 3746,
+            "title": "REST APIs & function calling"
+          },
+          {
+            "endSec": 4521,
+            "id": "cs329z-2026au-l04-s12",
+            "startSec": 4133,
+            "title": "MCP discovery, execution & authorization"
+          },
+          {
+            "endSec": 4755,
+            "id": "cs329z-2026au-l04-s13",
+            "startSec": 4521,
+            "title": "Tool benchmarks & reliability metrics"
+          }
+        ],
         "title": "How AI Agents Use Tools: Function Calling & MCP | Stanford CS329Z Lecture 4 with Diyi Yang",
         "track": [
           "manual",

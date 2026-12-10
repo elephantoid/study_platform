@@ -3,4 +3,95 @@
 # 구간 ID 는 순번이다. 카드가 이미 가리키는 분할의 중간에 구간을 넣거나 빼면 뒤 ID 가 밀리므로, 그때는 카드 segmentId 도 같은 PR 에서 고친다.
 # YouTube 챕터가 있는 강의는 챕터가 우선이라 여기 적지 않는다 (tests/test_segments.py 가 검사).
 # ingest scan · ingest transcripts · lecture-pack 이 모두 study_pipeline/segments.py 의 segments_for 로 읽는다.
-{}
+
+# CS329Z (YouTube 챕터 없음). 분할: codex/gpt-6.2-sol, 자막 문단 시각·주제 전환 대조: claude-opus-5-5 (2026-12-10)
+cs329z-2026au-l04:
+  - { startSec: 0, title: "RAG failures & position bias" }
+  - { startSec: 460, title: "Citation accuracy & hallucinations" }
+  - { startSec: 675, title: "Needle-in-a-haystack tests & RAG questions" }
+  - { startSec: 1063, title: "Why agents need tools" }
+  - { startSec: 1420, title: "Tool interfaces, arguments & examples" }
+  - { startSec: 1837, title: "Toolformer & candidate API calls" }
+  - { startSec: 2261, title: "Toolformer filtering, results & questions" }
+  - { startSec: 2752, title: "ToolkenGPT & multi-hop tool use" }
+  - { startSec: 3027, title: "ToolLLM & synthetic training traces" }
+  - { startSec: 3436, title: "Gorilla & API hallucination detection" }
+  - { startSec: 3746, title: "REST APIs & function calling" }
+  - { startSec: 4133, title: "MCP discovery, execution & authorization" }
+  - { startSec: 4521, title: "Tool benchmarks & reliability metrics" }
+cs329z-2026au-l05:
+  - { startSec: 0, title: "Foundations of agent engineering" }
+  - { startSec: 235, title: "Models, workflows & agents" }
+  - { startSec: 534, title: "DSPy signatures & basic prediction" }
+  - { startSec: 776, title: "Typed signatures & output validation" }
+  - { startSec: 1209, title: "DSPy modules & chain of thought" }
+  - { startSec: 1407, title: "Composing an email-to-calendar workflow" }
+  - { startSec: 1573, title: "Evaluation data & scoring metrics" }
+  - { startSec: 1832, title: "GEPA prompt optimization in DSPy" }
+  - { startSec: 2134, title: "DSPy agents with ReAct & RLMs" }
+  - { startSec: 2529, title: "LangGraph state, nodes & edges" }
+  - { startSec: 2858, title: "Conditional routing in LangGraph" }
+  - { startSec: 3057, title: "LangGraph agents & framework tradeoffs" }
+  - { startSec: 3325, title: "Open-source agent harnesses" }
+  - { startSec: 3724, title: "Temporal, durable execution & observability" }
+  - { startSec: 4053, title: "Simpler workflows & agent monitoring" }
+  - { startSec: 4288, title: "Domain-specific evals & framework limits" }
+cs329z-2026au-l06:
+  - { startSec: 0, title: "Why Agent Design Patterns Matter" }
+  - { startSec: 202, title: "Workflows vs. Agents" }
+  - { startSec: 400, title: "Five LLM Workflow Patterns" }
+  - { startSec: 903, title: "STORM's Research and Writing Workflow" }
+  - { startSec: 1499, title: "Archon and Inference-Time Search" }
+  - { startSec: 1993, title: "The ReAct Agent Loop" }
+  - { startSec: 2262, title: "Agent Reflection and External Feedback" }
+  - { startSec: 2724, title: "CodeAct and Tool Composition" }
+  - { startSec: 2921, title: "Planning with ReWOO and LLMCompiler" }
+  - { startSec: 3325, title: "Context Engineering and Context Rot" }
+  - { startSec: 3520, title: "Event Logs and Memory Offloading" }
+  - { startSec: 3786, title: "Compaction and Observation Masking" }
+  - { startSec: 4050, title: "Context Isolation with Subagents and Skills" }
+  - { startSec: 4315, title: "Inside the Pi Agent Harness" }
+cs329z-2026au-l07:
+  - { startSec: 0, title: "Why Agents Need Memory" }
+  - { startSec: 402, title: "CoALA’s Four Memory Types" }
+  - { startSec: 708, title: "Q&A: Episodic Logs and Long Context" }
+  - { startSec: 1005, title: "Parametric vs. Context Memory" }
+  - { startSec: 1270, title: "Memory Storage and Retrieval" }
+  - { startSec: 1847, title: "Voyager’s Minecraft Skill Library" }
+  - { startSec: 2181, title: "Agent Workflow Memory and Skill Files" }
+  - { startSec: 2648, title: "MemGPT’s Tiered Memory" }
+  - { startSec: 3057, title: "MemoryOS and Tiering Trade-offs" }
+  - { startSec: 3256, title: "Reflection in Generative Agents" }
+  - { startSec: 3488, title: "Sleep-Time Compute and Memory Maintenance" }
+  - { startSec: 4022, title: "Benchmarks from LoCoMo to MemoryArena" }
+  - { startSec: 4464, title: "Forgetting, Privacy, and Overpersonalization" }
+cs329z-2026au-l09:
+  - { startSec: 0, title: "Why Prompt Choice Matters" }
+  - { startSec: 247, title: "When to Optimize AI Systems" }
+  - { startSec: 619, title: "Few-Shot Ordering with Entropy" }
+  - { startSec: 1019, title: "Bootstrapping Reasoning Examples in DSPy" }
+  - { startSec: 1318, title: "Reflective Prompt Search with OPRO" }
+  - { startSec: 1668, title: "MIPROv2: Instructions, Examples & Bayesian Search" }
+  - { startSec: 2264, title: "TextGrad & GEPA Prompt Evolution" }
+  - { startSec: 2815, title: "GEPA for Privacy-Preserving Prompts" }
+  - { startSec: 3081, title: "Supervised Fine-Tuning on Teacher Rollouts" }
+  - { startSec: 3490, title: "Reinforcement Learning for Agents with PPO" }
+  - { startSec: 3760, title: "GRPO: Learning from Group Rewards" }
+  - { startSec: 4173, title: "On-Policy Distillation from Teacher Feedback" }
+  - { startSec: 4537, title: "Agent Optimizers & Strategy Selection" }
+cs329z-2026au-l16:
+  - { startSec: 0, title: "From Machine Code to Fortran" }
+  - { startSec: 341, title: "Machine Learning as Inductive Development" }
+  - { startSec: 550, title: "From Language Models to Agents" }
+  - { startSec: 796, title: "Evaluation-Driven Software Development" }
+  - { startSec: 1031, title: "Why Terminal-Bench Uses Bash" }
+  - { startSec: 1448, title: "Tasks, Trials, and Evaluation Harnesses" }
+  - { startSec: 1648, title: "Harbor Task Format and Instructions" }
+  - { startSec: 1960, title: "Realistic Environments and Trial Isolation" }
+  - { startSec: 2195, title: "Verifiers, Reward Hacking, and Reference Solutions" }
+  - { startSec: 2622, title: "Running Evaluations at Scale" }
+  - { startSec: 2830, title: "Benchmark Quality Control and Versioning" }
+  - { startSec: 3223, title: "Comparable Scores and Transparent Reporting" }
+  - { startSec: 3427, title: "Q&A on Simulated Users and Realism" }
+  - { startSec: 3768, title: "Q&A on Generalization and Harbor’s Future" }
+  - { startSec: 4117, title: "Q&A on Human Judgment and Traces" }
