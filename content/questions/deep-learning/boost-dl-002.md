@@ -13,8 +13,54 @@ reviewTarget:
 status: draft
 generation:
   by: claude-code
-  model: rule-based/extract_interview@1
-  at: '2026-11-15'
+  model: rule-based/extract_interview@1 + claude-sonnet-5-5
+  at: '2026-12-10'
+followUps:
+- id: boost-dl-002-f1
+  order: 1
+  promptMd: 교차 엔트로피에 label smoothing을 적용하면 타깃과 기울기가 어떻게 바뀌며, 어떤 상황에서 도움이 되거나 해가 될 수 있나요?
+  hintKo: 정답 클래스 확률을 1 대신 조금 낮추고 나머지 클래스에 질량을 나눠 준 타깃을 생각하세요.
+  rubricKeywords:
+  - one-hot 타깃을 (1−ε)y+ε/K로 바꿈
+  - 로짓 기울기는 p−y_smooth
+  - 과도한 확신과 일부 라벨 노이즈 완화
+  - 정확한 확률 보정·증류에는 불리할 수 있음
+  - 클래스가 유사하지 않아도 균등 질량을 주는 한계
+  modelAnswerKo: '클래스가 $K$개일 때 one-hot 타깃 $y$를 $y_{smooth}=(1-\epsilon)y+\epsilon/K$로 바꿉니다. softmax 교차 엔트로피의 로짓 기울기는 $p-y_{smooth}$가 되어 정답 로짓을 무한히 키우는 압력을 줄입니다. 그 결과 과도한 확신을 완화하고 일부 라벨 오류에 덜 민감해질 수 있습니다.
+
+
+    반면 실제 사후확률을 정확히 추정하거나 teacher의 미세한 확률 분포를 따라야 하는 증류에서는 타깃을 인위적으로 평평하게 만들어 해가 될 수 있습니다. 모든 오답 클래스에 균등하게 질량을 주므로 클래스 간 유사성을 반영하지 못하는 한계도 있습니다. $\epsilon$은 검증 데이터에서 조정하고 확률을 쓴다면 별도로 캘리브레이션을 확인합니다.'
+  maxScore: 10
+- id: boost-dl-002-f2
+  order: 2
+  promptMd: 회귀 타깃에 큰 이상치가 섞여 있을 때 MSE, MAE, Huber loss의 기울기와 최적화 특성을 비교하고 Huber의 임계값을 어떻게 정할지 설명하세요.
+  hintKo: 잔차가 커질 때 각 손실의 기울기가 선형으로 커지는지, 일정하게 제한되는지 비교하세요.
+  rubricKeywords:
+  - MSE 기울기는 잔차에 비례해 이상치 영향이 큼
+  - MAE 기울기는 부호만 남아 강건하지만 0에서 미분 불가
+  - Huber는 작은 잔차에 이차·큰 잔차에 선형
+  - 임계값은 잔차 스케일·검증으로 선택
+  - 타깃 스케일이 바뀌면 임계값도 조정
+  modelAnswerKo: '잔차를 $r=\hat y-y$라 하면 MSE의 기울기는 $r$에 비례해 큰 이상치 하나가 업데이트를 지배할 수 있습니다. MAE의 기울기는 거의 $\operatorname{sign}(r)$라 이상치 영향이 제한되지만 0에서 미분되지 않고 작은 잔차에서도 기울기 크기가 줄지 않아 최적화가 흔들릴 수 있습니다.
+
+
+    Huber loss는 $|r|\leq\delta$에서는 이차라 부드럽고, 그 밖에서는 선형이라 기울기를 $\delta$ 수준으로 제한합니다. $\delta$는 정상 잔차의 robust scale(MAD 등)을 출발점으로 삼아 검증 성능과 실제 비용으로 정합니다. 타깃을 표준화하거나 단위가 바뀌면 같은 숫자의 $\delta$는 다른 의미이므로 함께 조정해야 합니다.'
+  maxScore: 10
+- id: boost-dl-002-f3
+  order: 3
+  promptMd: 양성이 1:1000인 데이터에서 class weight, focal loss, 재표집을 비교하고, 그렇게 학습한 모델의 출력 확률을 그대로 써도 되는지 설명하세요.
+  hintKo: 학습 배치의 사전확률과 실제 서비스의 사전확률이 같은지 보세요.
+  rubricKeywords:
+  - class weight의 큰 기울기 분산
+  - focal loss가 쉬운 샘플 기여를 낮춤
+  - 언더샘플링의 정보 손실·오버샘플링의 암기
+  - 재가중·재표집 후 보정이 깨질 수 있음
+  - 운영 분포 검증에서 임계값·캘리브레이션 확인
+  modelAnswerKo: 'class weight는 소수 클래스 손실을 키워 간단하지만 큰 가중치는 기울기 분산을 키울 수 있습니다. focal loss는 잘 맞힌 쉬운 샘플의 기여를 낮춰 어려운 샘플에 집중하지만 $\gamma$를 조정해야 합니다. 언더샘플링은 다수 클래스 정보를 버리고, 오버샘플링은 같은 소수 샘플을 암기할 위험이 있습니다.
+
+
+    이 방법들은 학습 중 클래스 사전확률이나 목적함수를 바꾸므로 출력이 실제 빈도를 뜻하는 보정된 확률이라고 보장할 수 없습니다. 운영 분포를 대표하는 독립 검증 세트에서 임계값과 캘리브레이션을 확인하고, 필요하면 Platt scaling 같은 보정을 적용합니다. 순위만 필요해도 PR-AUC와 목표 재현율에서의 precision처럼 불균형에 맞는 지표로 비교합니다.'
+  maxScore: 10
 ---
 
 ## 문제
