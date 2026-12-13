@@ -2,27 +2,46 @@ import { test, expect } from "./fixtures";
 
 const LECTURE = "/lectures/cs329z-2026au-l01";
 
-test("챕터를 누르면 그 startSec 으로 이동하고 플레이어를 다시 만들지 않는다", async ({ page }) => {
+test("처음에는 YouTube iframe 없이 파사드만 있고, 원본 링크는 현재 초를 담는다", async ({ page }) => {
   await page.goto(`${LECTURE}?t=1325`);
+  await expect(page.getByTestId("youtube-facade")).toHaveAccessibleName(/22:05부터/);
+  await expect(page.getByTestId("youtube-embed-iframe")).toHaveCount(0);
+  await expect(page.getByTestId("youtube-player").getByRole("link", { name: /YouTube에서/ })).toHaveAttribute(
+    "href",
+    "https://www.youtube.com/watch?v=DGI4vucR71w&t=1325s"
+  );
+
+  await page.getByTestId("youtube-facade").click();
   const iframe = page.getByTestId("youtube-embed-iframe");
-  await expect(iframe).toHaveAttribute("src", /start=1325/);
+  await expect(iframe).toHaveAttribute("src", /start=1325&autoplay=1/);
   await expect(iframe).toHaveAttribute("src", /enablejsapi=1/);
-  const srcBefore = await iframe.getAttribute("src");
+  await expect(page.getByTestId("youtube-facade")).toHaveCount(0);
+});
+
+test("챕터를 누르면 그 startSec 에서 플레이어가 뜨고, 이후 이동은 플레이어를 다시 만들지 않는다", async ({ page }) => {
+  await page.goto(`${LECTURE}?t=1325`);
+  const player = page.getByTestId("youtube-player");
+  const iframe = page.getByTestId("youtube-embed-iframe");
 
   await page.getByTestId("segment-jump-460").click();
-  await expect(iframe).toHaveAttribute("data-current-sec", "460");
+  await expect(iframe).toHaveAttribute("src", /start=460&autoplay=1/);
+  await expect(player).toHaveAttribute("data-current-sec", "460");
   await expect(page.getByTestId("current-timestamp-badge")).toContainText("460초");
   await expect(page.getByTestId("segment-item-cs329z-2026au-l01-s03")).toHaveClass(/border-indigo-600/);
+  const srcBefore = await iframe.getAttribute("src");
+
+  await page.getByTestId("segment-jump-840").click();
+  await expect(player).toHaveAttribute("data-current-sec", "840");
   expect(await iframe.getAttribute("src")).toBe(srcBefore);
 });
 
 test("?t= 는 음수·소수·범위 밖을 정수 초로 바로잡는다", async ({ page }) => {
   await page.goto(`${LECTURE}?t=-5`);
-  await expect(page.getByTestId("youtube-embed-iframe")).toHaveAttribute("data-current-sec", "0");
+  await expect(page.getByTestId("youtube-player")).toHaveAttribute("data-current-sec", "0");
   await page.goto(`${LECTURE}?t=12.7`);
-  await expect(page.getByTestId("youtube-embed-iframe")).toHaveAttribute("data-current-sec", "12");
+  await expect(page.getByTestId("youtube-player")).toHaveAttribute("data-current-sec", "12");
   await page.goto(`${LECTURE}?t=99999999`);
-  await expect(page.getByTestId("youtube-embed-iframe")).toHaveAttribute("data-current-sec", "4175");
+  await expect(page.getByTestId("youtube-player")).toHaveAttribute("data-current-sec", "4175");
 });
 
 test("draft 강의는 생성 콘텐츠 없이 영상과 챕터만 보인다", async ({ page }) => {

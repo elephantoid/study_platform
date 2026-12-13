@@ -19,17 +19,23 @@ for (const path of LECTURES) {
 
   test(`근거 시각을 누르면 영상이 그 초로 가고 문장이 강조된다 ${path}`, async ({ page }) => {
     await page.goto(path);
+    const player = page.getByTestId("youtube-player");
     const iframe = page.getByTestId("youtube-embed-iframe");
-    const srcBefore = await iframe.getAttribute("src");
+    await expect(iframe).toHaveCount(0); // 누르기 전에는 파사드만 있다
     const buttons = page.locator('[data-testid^="evidence-"]');
+    let srcFirst: string | null = null;
     for (const i of [0, 7]) {
       const b = buttons.nth(i);
       const sec = toSec((await b.textContent()) ?? "");
       await b.click();
-      await expect(iframe).toHaveAttribute("data-current-sec", String(sec));
+      await expect(player).toHaveAttribute("data-current-sec", String(sec));
       await expect(b.locator("xpath=preceding-sibling::span[1]")).toHaveClass(/bg-amber-100/);
+      if (srcFirst === null) {
+        await expect(iframe).toHaveAttribute("src", new RegExp(`start=${sec}&autoplay=1`)); // 첫 근거 시각에서 플레이어가 뜬다
+        srcFirst = await iframe.getAttribute("src");
+      }
     }
-    expect(await iframe.getAttribute("src")).toBe(srcBefore); // 플레이어를 다시 만들지 않는다
+    expect(await iframe.getAttribute("src")).toBe(srcFirst); // 이후 이동은 플레이어를 다시 만들지 않는다
   });
 
   for (const width of [375, 1440]) {
