@@ -15,6 +15,14 @@ generation:
   by: antigravity
   model: rule-based/extract_interview@1 + gemini-4-neon
   at: '2026-12-10'
+review:
+  by: codex
+  model: gpt-6.2-sol
+  verdict: pass
+  reasons:
+  - 1차 codex 검수 fail(지적 반영, fix/mle-gemini-boost-2) 뒤 재검수 pass
+  - 재검수에서 남은 지적 P1·P2 4건(그중 반복 3건)은 코디네이터 지시로 이 PR 에서 반영하지 않음
+  at: '2026-12-14'
 followUps:
 - id: boost-ml-019-f1
   order: 1
