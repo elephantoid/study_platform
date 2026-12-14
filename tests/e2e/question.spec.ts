@@ -99,7 +99,7 @@ test("해설 수식의 log 는 연산자로 렌더링된다 (boost-algo-016)", a
 
 // 회귀: 맨 max·min·exp·Pr 도 log 와 같다. 연산자(mop)로 그려지고, 무한대는 ∞ 로 남는지 함께 본다.
 for (const [id, op] of [
-  ["io-mlc-c01", "max"], // boost-dl-005 는 2026-12-14 숨김(P0 잔존). 숨김을 풀면 되돌린다
+  ["boost-dl-005", "max"],
   ["boost-algo-017", "min"],
   ["boost-dist-005", "exp"],
   ["boost-stat-025", "Pr"],
