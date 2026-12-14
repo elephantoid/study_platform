@@ -1100,16 +1100,11 @@
           }
         },
         {
-          "description": "calc 는 mcq 만",
+          "description": "calc 는 mcq 만 (false 도 concept 에는 쓰지 않는다)",
           "if": {
             "required": [
               "calc"
-            ],
-            "properties": {
-              "calc": {
-                "const": true
-              }
-            }
+            ]
           },
           "then": {
             "properties": {
@@ -1144,6 +1139,50 @@
             "required": [
               "calc"
             ]
+          }
+        },
+        {
+          "description": "투운사 카드는 cim-original 출처만 (Self-Owned 라 비공개 오버레이에만 있을 수 있다, CONTRACT §3.4)",
+          "if": {
+            "required": [
+              "roles"
+            ],
+            "properties": {
+              "roles": {
+                "contains": {
+                  "const": "cim"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sourceId": {
+                "const": "cim-original"
+              }
+            }
+          }
+        },
+        {
+          "description": "신용분석사 카드는 cca-original 출처만 (Self-Owned 라 비공개 오버레이에만 있을 수 있다, CONTRACT §3.4)",
+          "if": {
+            "required": [
+              "roles"
+            ],
+            "properties": {
+              "roles": {
+                "contains": {
+                  "const": "cca"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sourceId": {
+                "const": "cca-original"
+              }
+            }
           }
         }
       ]

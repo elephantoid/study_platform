@@ -158,3 +158,13 @@ def test_non_volatile_topic_needs_no_basis(monkeypatch, tmp_path):
                    "basis": None, "asOf": None})
     errs, _ = run(monkeypatch, tmp_path, CIM, bond)
     assert not any("cim-bond-q001" in e for e in errs), errs
+
+
+def test_finance_cards_cite_their_own_self_owned_source():
+    # With a public source a finance card could sit in public content/ (Self-Owned rule only binds the source).
+    assert errors("question", {**CIM, "sourceId": "eip-original"})
+    assert errors("question", {**CCA_MCQ, "sourceId": "cim-original"})
+
+
+def test_calc_is_for_mcq_only_even_when_false():
+    assert errors("question", {**CIM, "calc": False})

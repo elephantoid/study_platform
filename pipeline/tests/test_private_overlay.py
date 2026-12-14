@@ -93,3 +93,25 @@ def test_overlay_outside_repo_is_fine(tmp_path):
 
 def test_repo_ignores_the_conventional_in_repo_path():
     assert check.private_location_error(check.ROOT / "content-private") is None
+
+
+def test_relative_overlay_path_is_judged_where_it_is_read(tmp_path, monkeypatch):
+    # `cd pipeline && ingest check` with STUDY_PRIVATE_CONTENT_DIR=content-private reads
+    # <repo>/pipeline/content-private; the root-only ignore rule must not vouch for it.
+    _git(tmp_path)
+    (tmp_path / ".gitignore").write_text("/content-private\n")
+    (tmp_path / "pipeline" / "content-private").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path / "pipeline")
+    from pathlib import Path
+    assert "not git-ignored" in check.private_location_error(Path("content-private"), repo=tmp_path)
+
+
+def test_public_card_may_not_target_private_card(tmp_path, own_source):
+    pub, priv = tmp_path / "content", tmp_path / "private"
+    (pub / "questions").mkdir(parents=True)
+    c1 = card("c1", "jbee-interview-beginner").replace(f"reviewTarget: {{segmentId: {SEG}}}",
+                                                      f"reviewTarget: {{segmentId: {SEG}, cardId: p1}}")
+    write(pub, "c1", c1)
+    write(priv, "p1", card("p1", "own"))
+    errs, _ = check.check(content=pub, private=priv)
+    assert "questions/algorithm/c1.md: public card may not target private overlay card p1" in errs

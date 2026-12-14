@@ -109,7 +109,8 @@ def private_location_error(private: Path, repo: Path = ROOT) -> str | None:
         private.resolve().relative_to(repo.resolve())
     except ValueError:
         return None  # outside the repo (the default)
-    r = subprocess.run(["git", "check-ignore", "-q", str(private)], cwd=repo, capture_output=True, check=False)
+    # Resolved path: a relative one would be read from the cwd (pipeline/) but matched by git from `repo`.
+    r = subprocess.run(["git", "check-ignore", "-q", str(private.resolve())], cwd=repo, capture_output=True, check=False)
     if r.returncode == 0:
         return None
     return f"private overlay {private} is inside the repository but not git-ignored"  # fail closed, also without git
@@ -339,6 +340,9 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
                         errors.append(f"{rel}: reviewTarget.cardId {cid} must be another concept card")
                     elif target[1].get("hidden") and not f.get("hidden"):
                         errors.append(f"{rel}: reviewTarget.cardId {cid} is hidden")  # 노출 카드가 404 로 가면 안 된다
+                    elif str(target[0]).startswith("private:") and not str(rel).startswith("private:"):
+                        # 오버레이가 없는 곳(CI·공개 이미지)에서는 대상이 없고, 비공개 id 가 공개 파일에 남는다
+                        errors.append(f"{rel}: public card may not target private overlay card {cid}")
                 for track, root in exam_tracks().items():
                     if (track in (f.get("roles") or [])) != under(topics, f.get("topicId"), root):
                         errors.append(f"{rel}: role {track} and a topic under {root} go together")
