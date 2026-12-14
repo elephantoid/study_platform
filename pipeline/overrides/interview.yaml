@@ -1583,7 +1583,7 @@ boost-dl-004:
 
 boost-dl-005:
   author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
-  hidden: {reason: "Codex 재검수(2026-12-14)에서 P0 잔존: 꼬리답안이 PReLU 를 음수 구간 기울기가 양수인 활성화로 묶음. 고친 뒤 재검수 통과 전까지 숨김", decidedBy: human, date: 2026-12-14}
+  review: {by: codex, model: gpt-6.2-sol, verdict: pass, reasons: ["#82 의 Codex 재검수 P0 잔존으로 숨겼다가, 지적 문장을 카드 전체에서 정정(fix/mle-p0-unhide)한 뒤 재검수 pass", "남은 P1·P2 2건은 반영하지 않음"], at: 2026-12-14}
   followUps:
   - promptMd: >-
       시그모이드 출력이 zero-centered가 아닐 때 가중치 업데이트가 지그재그로 움직일 수 있는 이유를 역전파 기울기 수식으로 설명하고, ReLU 계열에서 Xavier 초기화 대신 He 초기화를 써야 하는 이유를 분산 보존 관점에서 도출하세요.
@@ -1861,7 +1861,7 @@ boost-ml-021:
 
 boost-ml-028:
   author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
-  hidden: {reason: "Codex 재검수(2026-12-14)에서 P0 잔존: 꼬리답안이 경사하강법 수렴 조건과 새 표본의 확률 포화를 잘못 설명함. 고친 뒤 재검수 통과 전까지 숨김", decidedBy: human, date: 2026-12-14}
+  hidden: {reason: "Codex 재검수(2026-12-14)에서 P0 잔존. 지적 문장을 고친 뒤 다시 본 재검수에서도 새 P0 2건(준완전 분리의 발산 범위, 최소제곱이 보간하지 않는다는 보강 문장). 재검수 통과 전까지 숨김", decidedBy: human, date: 2026-12-14}
   append: |-
     - **원문 바로잡기**: 원문은 선형회귀로는 "클래스를 구분할 의미 있는 임계값이 없고 다중 클래스로 확장할 수 없다" 고 하지만, 둘 다 가능하다. 이진 분류는 최소제곱 예측값을 점수로 쓰고 검증 데이터에서 임계값을 정하면 되고, 다중 클래스는 클래스별 지시변수를 최소제곱으로 적합해 점수가 가장 큰 클래스를 고르면 된다(ESL §4.2). 문제는 점수가 $[0,1]$ 안에 있다는 보장이 없어 확률이 아니고, 데이터 배치에 따라 한 클래스의 점수가 어느 영역에서도 최대가 되지 못하는 마스킹이 생길 수 있다는 것이다(클래스가 셋이어도 생길 수 있다). 또 원문은 $H(x)=100x$ 처럼 기울기가 크면 "x 값에 너무 민감하게 반응" 한다고 하지만, $100x$ 에 임계값 0.5 를 쓰는 분류기와 $x$ 에 임계값 0.005 를 쓰는 분류기는 모든 입력에서 판정이 같다. 작은 입력 변화가 판정을 바꾸는지는 입력이 결정 경계에 얼마나 가까운지에 달려 있다. 원문의 "선형모델은 점들의 보간만으로 이루어진다" 는 설명도 틀렸다. 최소제곱은 잔차제곱합을 최소화할 뿐 표본을 보간하지 않는다.
   replace:
@@ -2305,7 +2305,7 @@ boost-ml-020:
 
 boost-dl-021:
   author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
-  hidden: {reason: "Codex 재검수(2026-12-14)에서 P0 잔존: 꼬리답안이 표현력 한계를 최적화 실패로 분류함. 고친 뒤 재검수 통과 전까지 숨김", decidedBy: human, date: 2026-12-14}
+  review: {by: codex, model: gpt-6.2-sol, verdict: pass, reasons: ["#82 의 Codex 재검수 P0 잔존으로 숨겼다가, 지적 문장을 카드 전체에서 정정(fix/mle-p0-unhide)한 뒤 재검수 pass", "남은 P1·P2 4건은 반영하지 않음"], at: 2026-12-14}
   append: |-
     - **원문 바로잡기**: 원문은 "수많은 weight 가 모두 local minima 에 빠져야 업데이트가 멈춘다" 고 설명하지만, 극소점은 가중치 하나하나가 아니라 파라미터 벡터 전체의 성질이다. 경사하강이 멈추는 조건은 기울기 $\nabla L = 0$ 이고, 이는 극소점뿐 아니라 안장점·극대점에서도 성립한다. 고차원에서 나쁜 극소점이 드문 이유는 아래 꼬리질문이 다룬다.
   followUps:
@@ -2457,7 +2457,7 @@ boost-dl-015:
 
 boost-dl-034:
   author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
-  hidden: {reason: "Codex 재검수(2026-12-14)에서 P0 잔존: 꼬리답안이 B=2 BN 에서 검증 성능 급락을 단정함. 고친 뒤 재검수 통과 전까지 숨김", decidedBy: human, date: 2026-12-14}
+  review: {by: codex, model: gpt-6.2-sol, verdict: pass, reasons: ["#82 의 Codex 재검수 P0 잔존으로 숨겼다가, 지적 문장을 카드 전체에서 정정(fix/mle-p0-unhide)한 뒤 재검수 pass", "남은 P1·P2 5건은 반영하지 않음"], at: 2026-12-14}
   followUps:
   - promptMd: >-
       미니배치 크기 $B$가 확률적 기울기의 분산에 미치는 영향을 수식으로 보이고, $B=64$에서 $B=512$로 8배 키웠을 때 SGD와 Adam 계열 옵티마이저에서 학습률과 워밍업(warmup)을 어떻게 조정해야 하는지 설명하세요. 또한 미니배치가 작을수록 스텝당 계산은 빠른데도 에폭(epoch) 학습 시간이 오히려 길어질 수 있는 이유와 그 조건을 함께 설명하세요.

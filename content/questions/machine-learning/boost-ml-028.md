@@ -16,7 +16,7 @@ generation:
   model: rule-based/extract_interview@1 + gemini-4-neon
   at: '2026-12-10'
 hidden:
-  reason: 'Codex 재검수(2026-12-14)에서 P0 잔존: 꼬리답안이 경사하강법 수렴 조건과 새 표본의 확률 포화를 잘못 설명함. 고친 뒤 재검수 통과 전까지 숨김'
+  reason: Codex 재검수(2026-12-14)에서 P0 잔존. 지적 문장을 고친 뒤 다시 본 재검수에서도 새 P0 2건(준완전 분리의 발산 범위, 최소제곱이 보간하지 않는다는 보강 문장). 재검수 통과 전까지 숨김
   decidedBy: human
   date: '2026-12-14'
 followUps:

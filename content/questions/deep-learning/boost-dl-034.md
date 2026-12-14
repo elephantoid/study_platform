@@ -15,10 +15,14 @@ generation:
   by: antigravity
   model: rule-based/extract_interview@1 + gemini-4-neon
   at: '2026-12-10'
-hidden:
-  reason: 'Codex 재검수(2026-12-14)에서 P0 잔존: 꼬리답안이 B=2 BN 에서 검증 성능 급락을 단정함. 고친 뒤 재검수 통과 전까지 숨김'
-  decidedBy: human
-  date: '2026-12-14'
+review:
+  by: codex
+  model: gpt-6.2-sol
+  verdict: pass
+  reasons:
+  - '#82 의 Codex 재검수 P0 잔존으로 숨겼다가, 지적 문장을 카드 전체에서 정정(fix/mle-p0-unhide)한 뒤 재검수 pass'
+  - 남은 P1·P2 5건은 반영하지 않음
+  at: '2026-12-14'
 followUps:
 - id: boost-dl-034-f1
   order: 1
