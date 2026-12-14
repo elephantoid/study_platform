@@ -12,7 +12,7 @@ reviewTarget:
   noteId: boost-ml-index
 status: draft
 generation:
-  by: claude-code
+  by: antigravity
   model: rule-based/extract_interview@1 + gemini-4-neon
   at: '2026-12-10'
 followUps:

@@ -1582,7 +1582,7 @@ boost-dl-004:
     new: '\text{z-score} = {{x-{\mu}} \over {\sigma}}'
 
 boost-dl-005:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       시그모이드 출력이 zero-centered가 아닐 때 가중치 업데이트가 지그재그로 움직이는 이유를 역전파 기울기 수식으로 설명하고, ReLU 계열에서 Xavier 초기화 대신 He 초기화를 써야 하는 이유를 분산 보존 관점에서 도출하세요.
@@ -1618,7 +1618,7 @@ boost-dl-005:
     new: $f(x) = \max(0.01x, x)$
 
 boost-ml-002:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   replace:
   - old: 최소값을 $min$, 최대값을 $max$로
     new: 최소값을 $\mathrm{min}$, 최대값을 $\mathrm{max}$로
@@ -1767,7 +1767,7 @@ boost-ml-013:
     new: '$\operatorname{Lift}(X→Y)'
 
 boost-ml-014:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   replace:
   - old: 'f_{approx}(y)=f(x)+\nabla f(x)^T(y-x)+\frac{1}{2}('
     new: 'f_{\text{approx}}(y)=f(x)+\nabla f(x)^T(y-x)+\frac{1}{2}('
@@ -1853,7 +1853,7 @@ boost-ml-021:
     new: '\text{L2 Loss Function} = \sum^n_{i=1} (y_{\text{true}} - y_{\text{predicted}})^2'
 
 boost-ml-028:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   replace:
   - old: '= sigmoid(Wx+b) ='
     new: '= \operatorname{sigmoid}(Wx+b) ='
@@ -1903,7 +1903,7 @@ boost-stat-009:
 # 2026-12-10: MLE 핵심 ML·DL 카드 5차. gemini-4-neon(agy) 초안, Claude Opus 5.5 가 모든 수치(조건수 제곱·ZeRO 단계별 메모리·
 # Successive Halving 에폭·Ring All-Reduce 통신량·파이프라인 버블 등)를 직접 검산했다. 수정 없음. dl-005·045·046 은 위 항목에 넣었다.
 boost-ml-029:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       OLS 추정량 $\hat{\beta}=(\mathbf{X}^\top \mathbf{X})^{-1}\mathbf{X}^\top \mathbf{y}$가 최소분산 선형 불편추정량(BLUE)이 되기 위한 가우스-마르코프 가정을 설명하고, 오차항의 정규성 가정이 추가될 때 최대우도추정(MLE) 및 이분산성 하의 가중최소제곱(WLS)과 어떻게 연결되는지 설명하세요.
@@ -1934,7 +1934,7 @@ boost-ml-029:
     maxScore: 10
 
 boost-ml-026:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       원 해설은 손실을 최소화하거나 가능도를 최대화하는 모델을 좋은 모델로 정의합니다. 이진 분류에서 실제 양성 비율이 1%이고 거짓음성(FN) 비용이 거짓양성(FP) 비용의 20배일 때, 교차엔트로피 손실 최소화와 최적 의사결정 임계값이 어떻게 연결되는지 베이즈 결정 이론으로 설명하세요.
@@ -1965,7 +1965,7 @@ boost-ml-026:
     maxScore: 10
 
 boost-ml-005:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       PCA와 LDA는 모두 선형 투영 기반의 피처 추출 기법이지만 목적 함수가 다릅니다. 두 기법의 최적화 식을 수식으로 비교하고, 클래스 수가 $C=4$이고 원본 특성이 $d=100$일 때 각각 축소 가능한 최대 차원 수와 두 방법의 결과가 크게 달라지는 상황을 설명하세요.
@@ -1996,7 +1996,7 @@ boost-ml-005:
     maxScore: 10
 
 boost-dl-007:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       하이퍼파라미터가 4개이고 그중 성능에 실질적으로 영향을 미치는 유효 변수가 1개뿐인 상황에서, 총 16회 평가 예산으로 그리드 서치와 랜덤 서치를 비교하세요. 각 방식이 유효 변수 축에서 시도하는 고유 값의 개수와, 랜덤 서치가 유효 변수의 상위 5% 최적 구간을 한 번도 맞히지 못할 확률을 계산해 설명하세요.
@@ -2027,7 +2027,7 @@ boost-dl-007:
     maxScore: 10
 
 boost-dl-025:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       별도의 validation 세트를 두더라도 그 위에서 수많은 모델과 하이퍼파라미터를 반복 평가해 최고 점수를 고르면 왜 낙관적 편향이 생기는지 수식으로 설명하세요. 참 정확도가 $p=0.80$ 인 모델을 $n=400$ 표본의 validation 세트로 평가할 때 표준오차도 함께 계산하세요.
@@ -2061,7 +2061,7 @@ boost-dl-025:
 # dl-008: 분산 자리에 표준편차(\sqrt{})를 썼다 → Var(W) = 1/n_in·2/(n_in+n_out)·2/n_in. LeCun 균등분포 한계는 \sqrt{3/n_in}.
 # ml-012: R^2 분자 제곱 누락·첨자 오타, adj R^2 의 (1-R^2) 가 분모에 들어감, 이진 log loss 식 깨짐.
 boost-dl-008:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   replace:
   - old: 'W \sim N(0, Var(W)), \quad Var(W) = \sqrt{\frac{1}{n_{in}}}'
     new: 'W \sim N(0, \operatorname{Var}(W)), \quad \operatorname{Var}(W) = \frac{1}{n_{\text{in}}}'
@@ -2118,7 +2118,7 @@ boost-ml-012:
 # 2026-12-10: MLE 핵심 ML·DL 카드 4차. gemini-4-neon(agy) 초안, Claude Opus 5.5 가 모든 수치(차원별 변 길이·그람 행렬·
 # 헤시안 메모리·Ring AllReduce 시간·안장점 탈출 스텝·루프라인 지연)를 직접 검산했다. 수정 없음. ml-014 는 위 항목에 넣었다.
 boost-ml-004:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       원 카드 해설은 차원이 커지면 데이터 간 거리가 기하급수적으로 멀어진다고 설명합니다. $[0,1]^d$ 단위 초입방체에 균등 분포한 데이터에서 국소 초입방체가 전체 부피의 $10\%$를 덮으려면 한 변의 길이가 얼마여야 하는지 $d=1, 10, 100$일 때 계산하고, 실제 거리 집중 현상이 어떻게 나타나는지 설명하세요.
@@ -2149,7 +2149,7 @@ boost-ml-004:
     maxScore: 10
 
 boost-ml-010:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       원 카드 해설은 커널 트릭을 저차원 공간을 고차원 공간으로 매핑하는 작업이라고 적었지만 엄밀히는 다릅니다. 커널 트릭이 쌍대(dual) 목적함수에서 실제로 수행하는 계산을 수식으로 설명하고, RBF 커널처럼 무한 차원 공간에 암묵적으로 매핑해도 SVM이 과적합에 쉽게 무너지지 않는 이유를 말하세요.
@@ -2180,7 +2180,7 @@ boost-ml-010:
     maxScore: 10
 
 boost-ml-011:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       원 카드 해설은 나이브 베이즈의 추정 확률이 예측 범주보다 덜 신뢰적이라고 지적합니다. 피처 간 강한 양의 상관이 있어 조건부 독립 가정이 깨졌는데도 0-1 분류 정확도는 꽤 높게 나오면서 사후확률은 0이나 1에 치우치는 이유를 로그 오즈(log-odds) 수식으로 설명하고, 로지스틱 회귀와 표본 효율성 관점에서 비교하세요.
@@ -2211,7 +2211,7 @@ boost-ml-011:
     maxScore: 10
 
 boost-ml-019:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       원 해설은 신경망이 직렬 구조라 100대 서버를 병렬 활용하기 어렵다고 설명합니다. 이 설명의 어떤 점이 부정확한지 짚고, 분산 학습에서 랜덤 포레스트와 동기식 데이터 병렬 신경망의 통신 패턴과 동기화 비용이 왜 근본적으로 다른지 수식을 포함해 설명하세요.
@@ -2242,7 +2242,7 @@ boost-ml-019:
     maxScore: 10
 
 boost-ml-020:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       K-means의 목적 함수를 수식으로 쓰고, 이 목적 함수가 암묵적으로 가정하는 군집의 기하학적 형태와 가우시안 혼합 모델(GMM)과의 관계를 설명하세요. 또한 이 가정이 깨지는 데이터 분포에서 어떤 실패가 발생하며 어떤 대안을 선택할지 비교하세요.
@@ -2273,7 +2273,7 @@ boost-ml-020:
     maxScore: 10
 
 boost-dl-021:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       헤시안 행렬(Hessian)의 고유값 관점에서 엄격한 극소점과 안장점(saddle point)을 구분하고, 고차원 손실 곡면에서 안장점이 많아도 풀배치 경사하강법(Full-batch GD)이 정체될 수 있는 이유와 SGD가 이를 탈출하는 원리를 설명하세요. 아울러 원 해설의 고차원 확률 직관이 가진 한계도 짚어 주세요.
@@ -2304,7 +2304,7 @@ boost-dl-021:
     maxScore: 10
 
 boost-dl-044:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       GPU는 CPU보다 연산 성능(FLOPS)과 메모리 대역폭이 모두 높지만, 실제 딥러닝 커널이 항상 연산기를 100% 활용하지는 못합니다. 루프라인 모델(Roofline model)과 연산 강도(Arithmetic Intensity)를 수식으로 정의하고, 큰 행렬 곱셈(GEMM)과 원소별 연산(ReLU·LayerNorm·Softmax)이 각각 어느 영역에 속하며 어떻게 최적화하는지 설명하세요.
@@ -2386,7 +2386,7 @@ boost-ds-019:
 # 2026-12-10: MLE 핵심 ML·DL 카드 3차. gemini-4-neon(agy) 초안, Claude Opus 5.5 가 수치·사실을 직접
 # 검산하고 표현 4곳을 고쳤다(dl-008 f2·f3, dl-034 f3, ml-028 f1). ml-002·ml-028·dl-008 은 위 KaTeX 항목에 넣었다.
 boost-dl-015:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       ReLU의 출력이 항상 $0$ 이상(non-zero-centered)일 때 다음 선형층 $z = w^\top a + b$의 가중치 업데이트가 왜 지그재그(zig-zag) 형태로 느려지는지 편미분 수식으로 설명하세요. 그리고 단일 샘플 SGD 대신 미니배치 SGD를 쓰면 이 현상이 완전히 사라지는지, 아니면 어떤 문제가 남는지 분석하세요.
@@ -2417,7 +2417,7 @@ boost-dl-015:
     maxScore: 10
 
 boost-dl-034:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       미니배치 크기 $B$가 확률적 기울기의 분산에 미치는 영향을 수식으로 보이고, $B=64$에서 $B=512$로 8배 키웠을 때 SGD와 Adam 계열 옵티마이저에서 학습률과 워밍업(warmup)을 어떻게 조정해야 하는지 설명하세요. 또한 미니배치가 작을수록 스텝당 계산이 빠른데도 에폭(epoch) 학습 시간은 오히려 길어지는 이유를 함께 설명하세요.
@@ -2448,7 +2448,7 @@ boost-dl-034:
     maxScore: 10
 
 boost-dl-035:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       계곡처럼 한 방향은 완만하고 수직 방향은 가파른 손실 곡면에서 모멘텀이 수렴을 빠르게 만드는 원리를 수식으로 설명하세요. 특히 $\gamma = 0.9$일 때 일정한 기울기 $g$가 반복되는 방향과 매 스텝 $+g$, $-g$로 부호가 번갈아 바뀌는 방향에서 정상 상태의 이동 크기 $v_t$가 각각 $\eta g$의 몇 배로 수렴하는지 계산하세요.
@@ -2479,7 +2479,7 @@ boost-dl-035:
     maxScore: 10
 
 boost-ml-006:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       PCA에서 투영된 데이터의 분산을 최대화하는 것이 왜 $L_2$ 복원 오차를 최소화하는 데이터 압축 문제와 수학적으로 동치인지 보이고, 입력 데이터를 평균 중심화(mean centering)하지 않으면 주성분이 어떻게 왜곡되는지 설명하세요.
@@ -2510,7 +2510,7 @@ boost-ml-006:
     maxScore: 10
 
 boost-dl-026:
-  author: {model: gemini-4-neon, at: 2026-12-10}
+  author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
   followUps:
   - promptMd: >-
       훈련 세트와 테스트 세트 사이에 중복 샘플이 단 하나도 없는데도 테스트 평가가 오염되어 일반화 성능이 과대 추정되는 경우가 많습니다. 전처리 단계의 통계 누수와 반복적인 모델 선택(적응적 과적합)이 각각 어떤 원리로 테스트 점수를 왜곡하는지 설명하세요.
