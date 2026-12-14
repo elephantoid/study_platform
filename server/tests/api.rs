@@ -864,3 +864,59 @@ fn private_id_may_not_shadow_a_public_card() {
     let e = errors(load_private(&dir, &private));
     assert!(e.contains("duplicate id c1"), "{e}");
 }
+
+/// `pipeline/manifests` copy with extra exam files, for `load_exams` rules (same as `ingest check`).
+fn manifests_with(name: &str, extra: &[(&str, String)]) -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("{name}-manifests-{}-{nanos}", std::process::id()));
+    fs::create_dir_all(dir.join("exams")).unwrap();
+    let src = repo().join("pipeline/manifests");
+    fs::copy(src.join("videos.json"), dir.join("videos.json")).unwrap();
+    for e in fs::read_dir(src.join("exams")).unwrap() {
+        let p = e.unwrap().path();
+        fs::copy(&p, dir.join("exams").join(p.file_name().unwrap())).unwrap();
+    }
+    for (file, text) in extra {
+        fs::write(dir.join("exams").join(file), text).unwrap();
+    }
+    dir
+}
+
+fn eip_manifest_with(standard: &str, root_topic: &str) -> String {
+    let mut v: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(repo().join("pipeline/manifests/exams/eip-w-2027.json")).unwrap(),
+    )
+    .unwrap();
+    v["standard"] = standard.into();
+    v["examSpec"]["rootTopic"] = root_topic.into();
+    v.to_string()
+}
+
+#[test]
+fn exam_manifest_name_must_match_its_standard() {
+    let dir = fixture("exam-name", &[("c1", concept("c1", ""))]);
+    let m = manifests_with(
+        "exam-name",
+        &[("y-2030.json", eip_manifest_with("x-2030", "eip-written"))],
+    );
+    let e = errors(content::load(&dir, &m.join("videos.json")));
+    assert!(e.contains("file name must be <standard>.json"), "{e}");
+}
+
+#[test]
+fn one_track_has_one_root_topic() {
+    let dir = fixture("exam-root", &[("c1", concept("c1", ""))]);
+    let m = manifests_with(
+        "exam-root",
+        &[("x-2030.json", eip_manifest_with("x-2030", "eip-w-swdev"))],
+    );
+    let e = errors(content::load(&dir, &m.join("videos.json")));
+    assert!(
+        e.contains("another exam of the same track has rootTopic"),
+        "{e}"
+    );
+}

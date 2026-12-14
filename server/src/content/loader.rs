@@ -414,6 +414,13 @@ fn load_exams(
                 continue;
             }
         };
+        if path.file_stem().and_then(|s| s.to_str()) != Some(m.standard.as_str()) {
+            errs.push(format!(
+                "exams/{name}: file name must be <standard>.json ({})",
+                m.standard
+            ));
+            continue;
+        }
         let (track, spec) = match (m.exam_spec, m.track_spec) {
             (Some(v), None) => {
                 let Some(spec) = typed::<ExamSpec>(
@@ -471,7 +478,27 @@ fn load_exams(
         }
         out.insert(m.standard, Exam { track, spec, refs });
     }
+    check_track_roots(&out, errs);
     Ok(out)
+}
+
+/// `check_exam` takes each track's root topic from any one of its exams, so they must agree
+/// (`ingest check` has the same rule).
+fn check_track_roots(exams: &HashMap<String, Exam>, errs: &mut Vec<String>) {
+    let mut roots: HashMap<_, &str> = HashMap::new();
+    let mut stds: Vec<&String> = exams.keys().collect();
+    stds.sort();
+    for std in stds {
+        let t = &exams[std].track;
+        if let Some(r) = roots.insert(t.track, &t.root_topic)
+            && r != t.root_topic
+        {
+            errs.push(format!(
+                "exams/{std}.json: another exam of the same track has rootTopic {r}, this one {}",
+                t.root_topic
+            ));
+        }
+    }
 }
 
 /// Exam-track rules the schema cannot express (CONTRACT §3.2, same as `ingest check`).

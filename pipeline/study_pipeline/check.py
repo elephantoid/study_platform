@@ -115,22 +115,70 @@ def private_location_error(private: Path, repo: Path = ROOT) -> str | None:
     return f"private overlay {private} is inside the repository but not git-ignored"  # fail closed, also without git
 
 
+def _subjects_ok(subjects: object) -> bool:
+    """`subjects` has the shape the server deserializes (loader.rs ExamSubject: integer `no` at every
+    level, string `topicId` on 주요항목)."""
+    def nums(xs: object, key: str | None) -> bool:
+        return isinstance(xs, list) and all(
+            isinstance(x, dict) and type(x.get("no")) is int and x["no"] >= 0 and (key is None or key in x) for x in xs)
+    if not nums(subjects, "items"):
+        return False
+    for s in subjects:
+        if not nums(s["items"], "details") or not all(isinstance(i.get("topicId"), str) for i in s["items"]):
+            return False
+        for i in s["items"]:
+            if not nums(i["details"], "subs") or not all(nums(d["subs"], None) for d in i["details"]):
+                return False
+    return True
+
+
+@lru_cache(maxsize=None)
+def _exam_files() -> tuple[dict[str, dict], tuple[str, ...]]:
+    """Read `pipeline/manifests/exams/*.json` with the server loader's rules (fail closed): a file that does
+    not parse, lacks `standard`/`subjects`, has a name other than `<standard>.json`, declares not exactly
+    one of examSpec/trackSpec, or whose spec or subjects are malformed is an error and is left out."""
+    schema = json.loads(SCHEMA.read_text())
+    out, problems = {}, []
+    for p in sorted((MANIFEST_DIR / "exams").glob("*.json")):
+        name = f"exams/{p.name}"
+        try:
+            t = json.loads(p.read_text())
+        except ValueError as e:
+            problems.append(f"{name}: invalid JSON ({e})")
+            continue
+        if not isinstance(t, dict) or not isinstance(t.get("standard"), str) or "subjects" not in t:
+            problems.append(f"{name}: needs a string `standard` and `subjects`")
+            continue
+        if p.stem != t["standard"]:
+            problems.append(f"{name}: file name must be <standard>.json ({t['standard']})")
+            continue
+        if ("examSpec" in t) == ("trackSpec" in t):
+            problems.append(f"{name}: declare exactly one of examSpec and trackSpec")
+            continue
+        key = "examSpec" if "examSpec" in t else "trackSpec"
+        v_spec = jsonschema.Draft202012Validator({**schema, "$ref": f"#/$defs/{key}"})
+        if errs := [f"{name} {key}: {e.message}" for e in v_spec.iter_errors(t[key])]:
+            problems += errs
+            continue
+        if not _subjects_ok(t["subjects"]):
+            problems.append(f"{name}: subjects need integer `no` at every level and a string `topicId` per 주요항목")
+            continue
+        out[t["standard"]] = t
+    roots: dict[str, set[str]] = {}
+    for t in out.values():
+        roots.setdefault(track_spec(t)["track"], set()).add(track_spec(t)["rootTopic"])
+    problems += [f"exams: track {tr} has more than one rootTopic {sorted(r)}" for tr, r in roots.items() if len(r) > 1]
+    return out, tuple(problems)
+
+
 @lru_cache(maxsize=None)
 def exam_manifests() -> dict[str, dict]:
-    """{examStandard: manifest} for every `pipeline/manifests/exams/*.json` that declares an `examSpec` or a `trackSpec`.
+    """{examStandard: manifest} for every valid `pipeline/manifests/exams/*.json` (invalid ones are errors in check()).
 
     examSpec = full mock-exam structure (eip). trackSpec = its track part only (track, rootTopic, name,
     choiceCount) for exams whose structure does not fit examSpec, e.g. cim·cca with per-subject question
     counts (CONTRACT §3.4). A manifest declares exactly one of them."""
-    out = {}
-    for p in sorted((MANIFEST_DIR / "exams").glob("*.json")):
-        try:
-            t = json.loads(p.read_text())
-        except ValueError:
-            continue
-        if isinstance(t, dict) and ("examSpec" in t or "trackSpec" in t) and "standard" in t:
-            out[t["standard"]] = t
-    return out
+    return _exam_files()[0]
 
 
 def track_spec(t: dict) -> dict:
@@ -212,15 +260,10 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
         if t.get("parentId") and t["parentId"] not in topics:
             errors.append(f"topics.yaml {t['id']}: unknown parentId {t['parentId']}")
     sources = {s.id: s for s in load_sources()}
+    errors += _exam_files()[1]
     for std, t in exam_manifests().items():
-        if ("examSpec" in t) == ("trackSpec" in t):
-            errors.append(f"manifest {std}: declare exactly one of examSpec and trackSpec")
-            continue
-        key = "examSpec" if "examSpec" in t else "trackSpec"
-        v_spec = jsonschema.Draft202012Validator({**schema, "$ref": f"#/$defs/{key}"})
-        errors += [f"manifest {std} {key}: {e.message}" for e in v_spec.iter_errors(t[key])]
-        if t[key].get("rootTopic") not in topics:
-            errors.append(f"manifest {std}: {key}.rootTopic {t[key].get('rootTopic')} is not a topic")
+        if track_spec(t)["rootTopic"] not in topics:
+            errors.append(f"manifest {std}: rootTopic {track_spec(t)['rootTopic']} is not a topic")
 
     docs: dict[str, dict[str, tuple[Path, dict, str]]] = {k: {} for k in KINDS}
     overlay = private is not None and (private / "questions").is_dir()
