@@ -22,6 +22,10 @@ from .. import config
 from .judge import AiRunner, CallError, Judge, _clip, _one_line, family_of, json_array
 
 PROMPT_ID = "lecture-xreview@1"
+# How the prompt reaches the model. ai-harness before 96aaf1a decoded stdin per 16 KB pipe chunk, so a
+# Korean character on a chunk boundary became U+FFFD in prompts over 16 KB (every xreview prompt). Reviews
+# made that way saw broken sentences; bumping this keeps them on disk but never replays them.
+TRANSPORT = "stdin-utf8@1"
 SEVERITIES = ("HIGH", "MED", "LOW")
 TIMEOUT_SEC = 1800
 
@@ -113,7 +117,7 @@ def parse_reply(text: str, ids: set[str]) -> list[dict]:
 
 
 def cache_key(rev: Judge, ledger: dict, pack: dict) -> str:
-    payload = [PROMPT_ID, rev.role, rev.expect, rev.effort, pack["transcriptSha256"],
+    payload = [PROMPT_ID, TRANSPORT, rev.role, rev.expect, rev.effort, pack["transcriptSha256"],
                [[c["id"], c["textKo"], c["cites"]] for c in kept(ledger)]]
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 

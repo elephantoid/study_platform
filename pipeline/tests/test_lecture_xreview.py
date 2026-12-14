@@ -54,3 +54,15 @@ def test_parse_keeps_only_known_severities_and_ids():
 def test_known_findings_come_from_regression_labels():
     assert len(xreview.known_findings("cs329z-2026au-l01")) == 9
     assert xreview.known_findings("cs329z-2026au-l02") == []
+
+
+def test_cache_key_changes_with_transport_so_pre_fix_reviews_are_not_replayed(monkeypatch):
+    """Reviews made while `ai` broke Korean at 16 KB stdin chunks (ai-harness before 96aaf1a) must not
+    be replayed: the reviewer saw broken sentences. The transport version is part of the key."""
+    led = {"draft": {"family": "anthropic"}, "claims": [
+        {"id": "x-l01-s01-k001", "status": "kept", "kind": "lecture", "textKo": "가", "cites": [], "order": 0, "segmentId": "x-l01-s01"}]}
+    pk = {"transcriptSha256": "0" * 64}
+    rev = xreview.reviewer_for(led)
+    now = xreview.cache_key(rev, led, pk)
+    monkeypatch.setattr(xreview, "TRANSPORT", "stdin-raw@0")
+    assert xreview.cache_key(rev, led, pk) != now

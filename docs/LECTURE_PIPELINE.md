@@ -453,6 +453,7 @@ uv run ingest lecture-xreview --only <lid> --judged <run>/repaired.json --max-ca
 
 - **왜:** 문장 판정자는 문장마다 인용 ±30초만 본다. 이웃 문장과 합쳐 생기는 오해, 강의 다른 곳과의 모순, 절 전체의 일반론(2026-11-16 검수 HIGH 15건의 유형)은 못 본다.
 - **방법:** 초안기와 다른 계열 1명(Sonnet 초안 → Codex sol high, Codex 초안 → Sonnet)이 kept 문장 전체를 **자막 전체**와 대조해 HIGH/MED/LOW 를 JSON 으로 낸다. 누락과 문체 취향은 보고하지 않는다. 회귀 라벨(`ddf2e2e.yaml`)에 그 강의의 HIGH 지적이 있으면 "다시 나오지 않았는지" 확인 목록으로 같이 준다.
+- **입력 전달 버전 (2026-12-14):** 캐시 키에 `TRANSPORT = "stdin-utf8@1"` 이 들어간다. ai-harness `96aaf1a` 이전 `ai` 는 stdin 을 16KB 조각마다 따로 디코드해서, 16KB 를 넘는 xreview 프롬프트(92~140KB)의 경계에 걸린 한글이 U+FFFD 로 깨졌다(L01 검수자가 지적한 깨진 글자 2곳이 정확히 그 자리). 그때 받은 검수 결과는 디스크에 남지만 다시 쓰지 않는다. 판정(≤23KB, 16KB 뒤는 영어 자막뿐)과 초안은 영향이 없었다.
 - **결과:** `work/<lid>/xreview/<key>.json` (문장 ID·심각도·한국어 이유, 자막 인용 없음). 고치지 않는다. HIGH 가 나오면 그 문장을 원장에서 버리거나 repair 로 다시 판정한다.
 - **공개 회귀 기준:** xreview HIGH 0. 이것은 사람 검수(`review.by: human`, 스키마 강제) 전에 통과해야 하는 기계 기준이고, 공개(`reviewed`) 자체는 여전히 사람만 바꾼다.
 
