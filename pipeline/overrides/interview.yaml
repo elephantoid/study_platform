@@ -1619,6 +1619,7 @@ boost-dl-005:
 
 boost-ml-002:
   author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
+  review: {by: codex, model: gpt-6.2-sol, verdict: pass, reasons: ["#81 재검수 fail 뒤 카드 전체 정정(fix/mle-codex-fail10)하고 재검수 pass", "남은 P1·P2 3건(반복 1건)은 반영하지 않음"], at: 2026-12-14}
   append: |-
     - **원문 보충**: 원문의 최소-최대 식과 $\frac{x - \mathrm{mean}}{\mathrm{std}}$ 식은 분모가 양수일 때만 쓴다. 값이 모두 같은 상수 피처는 분모가 0 이라, scikit-learn 의 `StandardScaler`·`MinMaxScaler` 는 기본 설정에서 이런 열을 0 으로 변환한다.
   replace:
@@ -1770,6 +1771,7 @@ boost-ml-013:
 
 boost-ml-014:
   author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
+  review: {by: codex, model: gpt-6.2-sol, verdict: pass, reasons: ["#81 재검수 fail 뒤 카드 전체 정정(fix/mle-codex-fail10)하고 재검수 pass", "남은 P1·P2 4건(반복 2건)은 반영하지 않음"], at: 2026-12-14}
   append: |-
     - **원문 수식 바로잡기**: 경사하강법 유도에서 좌변은 원함수가 아니라 2차 대리함수의 기울기 $\nabla f_{\mathrm{approx}}(y) = \nabla f(x) + \frac{1}{t}(y - x)$ 다. 뉴턴 유도도 열벡터로 쓰면 2차항의 미분이 $H(y - x)$ 다.
   replace:
@@ -1976,6 +1978,7 @@ boost-ml-026:
 
 boost-ml-005:
   author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
+  review: {by: codex, model: gpt-6.2-sol, verdict: pass, reasons: ["#81 재검수 fail 뒤 카드 전체 정정(fix/mle-codex-fail10)하고 재검수 pass", "남은 P1·P2 3건(반복 1건)은 반영하지 않음"], at: 2026-12-14}
   followUps:
   - promptMd: >-
       PCA와 LDA는 모두 선형 투영 기반의 피처 추출 기법이지만 목적 함수가 다릅니다. 두 기법의 최적화 식을 수식으로 비교하고, 클래스 수가 $C=4$이고 원본 특성이 $d=100$일 때 각각 의미 있는(분산·판별 정보가 0 이 아닌) 최대 차원 수와 두 방법의 결과가 크게 달라지는 상황을 설명하세요.
@@ -2076,6 +2079,7 @@ boost-dl-025:
 # ml-012: R^2 분자 제곱 누락·첨자 오타, adj R^2 의 (1-R^2) 가 분모에 들어감, 이진 log loss 식 깨짐.
 boost-dl-008:
   author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
+  review: {by: codex, model: gpt-6.2-sol, verdict: pass, reasons: ["#81 재검수 fail 뒤 카드 전체 정정(fix/mle-codex-fail10)하고 재검수 pass", "남은 P1·P2 3건(반복 2건)은 반영하지 않음"], at: 2026-12-14}
   append: |-
     - **원문 보충**: 원문은 Xavier 초기화가 sigmoid 와 tanh 에서 좋은 결과를 보인다고 묶지만, Glorot·Bengio(2010)는 로지스틱 sigmoid 가 평균이 양수라 깊은 층을 포화시킨다고 보고했다. Xavier 의 유도는 0 근처 기울기가 1 인 tanh 같은 0 중심 함수를 가정한다.
   replace:
@@ -2415,6 +2419,7 @@ boost-ds-019:
 # 검산하고 표현 4곳을 고쳤다(dl-008 f2·f3, dl-034 f3, ml-028 f1). ml-002·ml-028·dl-008 은 위 KaTeX 항목에 넣었다.
 boost-dl-015:
   author: {by: antigravity, model: gemini-4-neon, at: 2026-12-10}
+  review: {by: codex, model: gpt-6.2-sol, verdict: pass, reasons: ["#81 재검수 fail 뒤 카드 전체 정정(fix/mle-codex-fail10)하고 재검수 pass", "남은 P1·P2 3건(반복 1건)은 반영하지 않음"], at: 2026-12-14}
   append: |-
     - **원문 바로잡기**: Leaky ReLU 는 음수 입력에서 "음의 기울기" 가 아니라 작은 양의 기울기 $\alpha$(예: 0.01)를 가진다. 출력 $\alpha x$ 가 음수일 뿐이다.
     - ELU 는 음수 출력을 허용해 활성화 평균을 0 에 가깝게 만들 수 있지만 평균 0 을 보장하지는 않는다. SELU 의 평균 0·분산 1 은 특정 초기화와 네트워크 가정 아래의 고정점이다.
@@ -2828,6 +2833,7 @@ boost-ml-025:
 
 boost-dl-046:
   author: {model: "claude-opus-5-5 + gemini-4-neon", at: 2026-12-10}
+  review: {by: codex, model: gpt-6.2-sol, verdict: pass, reasons: ["#81 재검수 fail 뒤 카드 전체 정정(fix/mle-codex-fail10)하고 재검수 pass", "남은 P1·P2 4건(반복 1건)은 반영하지 않음"], at: 2026-12-14}
   followUps:
   - promptMd: >-
       Transformer 학습에서 시퀀스 길이 $s$ 가 커질 때 어텐션 활성값 메모리가 급증하는 이유를 설명하고, 배치 크기 $b=4$, 헤드 수 $h=32$, 시퀀스 길이 $s=4096$, 층 수 $L=32$, bf16(2바이트) 기준으로 층마다 어텐션 확률 행렬($s \times s$) 하나만 저장해도 전체 층에서 몇 GiB 가 필요한지 계산하세요. FlashAttention 이 이 병목을 어떻게 해결하는지도 설명하세요.

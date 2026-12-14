@@ -15,6 +15,14 @@ generation:
   by: antigravity
   model: rule-based/extract_interview@1 + gemini-4-neon
   at: '2026-12-10'
+review:
+  by: codex
+  model: gpt-6.2-sol
+  verdict: pass
+  reasons:
+  - '#81 재검수 fail 뒤 카드 전체 정정(fix/mle-codex-fail10)하고 재검수 pass'
+  - 남은 P1·P2 3건(반복 1건)은 반영하지 않음
+  at: '2026-12-14'
 followUps:
 - id: boost-ml-002-f1
   order: 1
