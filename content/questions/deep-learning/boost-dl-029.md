@@ -14,7 +14,7 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-12-07'
+  at: '2026-12-14'
 followUps:
 - id: boost-dl-029-f1
   order: 1
@@ -53,7 +53,7 @@ followUps:
   - 베이지안 근사로 해석
   - 추론 비용 T 배
   - 보정이 완벽하지 않아 딥 앙상블보다 약한 경우가 많음
-  modelAnswerKo: 추론 때 드롭아웃을 켠 채 같은 입력을 T 번 예측하면 매번 다른 하위 네트워크가 예측하므로 결과가 흩어집니다. 평균을 최종 예측으로, 흩어진 정도(분산이나 엔트로피)를 모델이 그 입력에 얼마나 확신이 없는지의 추정으로 씁니다. 드롭아웃 학습을 베이지안 신경망의 근사로 해석한 데서 나온 방법이라, 학습 분포 밖의 입력이나 사람 검토가 필요한 예측을 골라내는 데 씁니다. 한계는 추론 비용이 T 배라는 점과, 불확실성이 실제 오류 확률과 잘 맞지 않아 여러 모델을 따로 학습한 딥 앙상블보다 품질이 떨어지는 경우가 많다는 점입니다.
+  modelAnswerKo: 추론 때 드롭아웃을 켠 채 같은 입력을 T 번 예측하면 매번 다른 하위 네트워크가 예측하므로 결과가 흩어집니다. 평균을 최종 예측으로 쓰고, T 번 예측끼리 흩어진 정도(예측 분산이나 상호정보량)를 모델이 그 입력을 얼마나 모르는지(인식적 불확실성)의 추정으로 씁니다. 평균 예측의 엔트로피는 데이터 자체의 모호성까지 합친 전체 불확실성이라 따로 구분합니다. 드롭아웃 학습을 베이지안 신경망의 근사로 해석한 데서 나온 방법이라, 학습 분포 밖의 입력이나 사람 검토가 필요한 예측을 골라내는 데 씁니다. 한계는 추론 비용이 T 배라는 점과, 불확실성이 실제 오류 확률과 잘 맞지 않아 여러 모델을 따로 학습한 딥 앙상블보다 품질이 떨어지는 경우가 많다는 점입니다.
   maxScore: 10
 ---
 
@@ -65,8 +65,12 @@ Dropout의 효과는?
 
 ![](https://raw.githubusercontent.com/boost-devs/ai-tech-interview/HEAD/answers/img/3-deep-learning/dropout-nn.png)
 
-드롭아웃(Dropout)은 <strong>설정된 확률 $p$만큼 은닉층(hidden layer)에 있는 뉴런을 무작위로 제거하는 방법</strong>으로, 오버피팅을 방지하기 위한 방법 중 하나이다. (정확히는 출력을 0으로 만들어 더이상의 전파가 되지 않도록 한다.) 드롭아웃(Dropout)은 학습 때마다 무작위로 뉴런을 제거하므로 매번 다른 모델을 학습시키는 것으로 해석할 수 있다. 그리고 추론 시 출력에 제거 확률 $p$를 곱함으로써 앙상블 학습에서 여러 모델의 평균을 내는 효과를 얻을 수 있다.
+드롭아웃(Dropout)은 <strong>설정된 확률 $p$만큼 은닉층(hidden layer)에 있는 뉴런을 무작위로 제거하는 방법</strong>으로, 오버피팅을 방지하기 위한 방법 중 하나이다. (정확히는 출력을 0으로 만들어 더이상의 전파가 되지 않도록 한다.) 드롭아웃(Dropout)은 학습 때마다 무작위로 뉴런을 제거하므로 매번 다른 모델을 학습시키는 것으로 해석할 수 있다. 그리고 추론 시 출력에 유지 확률 $1-p$를 곱함으로써 앙상블 학습에서 여러 모델의 평균을 내는 효과를 얻을 수 있다.
 
 **References**
 - [3.13. 드롭아웃(dropout) - Dive into Deep Learning](https://ko.d2l.ai/chapter_deep-learning-basics/dropout.html)
 - [An Intuitive Explanation to Dropout - towards data science](https://towardsdatascience.com/an-intuitive-explanation-to-dropout-749c7fb5395c)
+
+---
+
+_검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있다._

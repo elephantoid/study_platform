@@ -14,7 +14,14 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-12-07'
+  at: '2026-12-14'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P1 해설(원문): 홀드아웃을 교차검증의 한 종류로 분류해 꼬리질문과 용어가 어긋남. 반영: 소유자 수정(fix/mle-gemini-boost-2)'
+  at: '2026-12-14'
 followUps:
 - id: boost-ml-022-f1
   order: 1
@@ -117,3 +124,11 @@ k-겹 교차검증 방법은 train 데이터를 k개의 fold로 나누어, 그 �
 **References**
 - [딥러닝기초 Optimization - Sally](https://bsm8734.github.io/posts/bc-d012-1-dlbasic-optimization/)
 - [교차검증(CV, Cross Validation)이란? - unhochoi](https://wooono.tistory.com/105)
+
+---
+
+### 보강
+
+_아래는 검수에서 덧붙인 내용이며 원문에 없다._
+
+- **용어**: 원문은 홀드아웃을 교차검증의 한 종류로 묶었지만, 보통은 데이터를 한 번 나눠 검증하는 것을 홀드아웃 검증, 데이터를 나눠 학습과 검증 역할을 번갈아 반복하는 것을 교차검증이라 구분한다. 원문이 든 장점(적은 데이터에서 검증 신뢰성)과 단점(오랜 학습 시간)은 k-fold 같은 교차검증에 해당한다. 아래 꼬리질문도 이 구분을 따른다.

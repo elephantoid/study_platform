@@ -14,7 +14,14 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-12-07'
+  at: '2026-12-14'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P1 해설: 원문의 ''RMSprop 은 모멘텀 계열''·''gradient 가 양수인 방향'' 이 보강에서 바로잡히지 않음. 반영: 소유자 수정(fix/mle-gemini-boost-2)'
+  at: '2026-12-14'
 followUps:
 - id: boost-dl-019-f1
   order: 1
@@ -93,3 +100,4 @@ _아래는 검수에서 덧붙인 내용이며 원문에 없다._
 - **모멘텀의 관성**: 누적된 속도 때문에 최솟값을 지나쳤다가 돌아온다.
 - **데이터 문제**: 섞지 않은 데이터, 잘못된 라벨이나 이상치가 몰린 배치.
 고차원 신경망에서는 나쁜 지역 최솟값보다 안장점과 평평한 영역이 더 흔하다는 것이 현재의 이해다.
+원문의 다른 두 표현도 바로잡는다. 기본 RMSprop 은 모멘텀을 쓰지 않는다(기울기 제곱의 이동 평균으로 보폭만 조절한다). 또 손실이 오르는 이동은 "gradient 가 양수인 방향" 이 아니라 현재 기울기와의 내적이 양수인 방향이며, 관성이 있는 모멘텀·Adam 에서 생긴다. 모멘텀이 없는 방법에서 손실이 오르는 것은 학습률이 커서 최솟값을 넘어가기 때문이다.
