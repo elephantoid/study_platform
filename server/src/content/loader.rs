@@ -123,7 +123,7 @@ pub fn load_with_private(
     // hidden card can never skip one. Cross-card checks added later (e.g. a card that points at
     // another card) must resolve against `validated` and reject an exposed card that points at
     // a hidden one; only the final split below may look at `hidden`.
-    let mut validated: Vec<(Card, bool)> = Vec::new();
+    let mut validated: Vec<(Card, Flags)> = Vec::new();
     let mut seen = HashSet::new();
     for (doc, private) in question_docs(content_dir, private_dir, &mut errs)? {
         let Some(q) = doc.typed::<QuestionFront>(&schemas.question, &mut errs) else {
@@ -159,7 +159,7 @@ pub fn load_with_private(
             &mut errs,
         );
         if errs.len() == before {
-            validated.extend(card.map(|c| (c, hidden)));
+            validated.extend(card.map(|c| (c, Flags { hidden, private })));
         }
     }
     check_card_targets(&validated, &mut errs);
@@ -171,7 +171,7 @@ pub fn load_with_private(
     // and stats, topic counts) leaves them out at once.
     let cards: Vec<Card> = validated
         .into_iter()
-        .filter_map(|(c, hidden)| (!hidden).then_some(c))
+        .filter_map(|(c, f)| (!f.hidden).then_some(c))
         .collect();
     let topic_views = topic_views(&topics, &cards);
     Ok(Store::new(
@@ -344,6 +344,8 @@ pub(crate) struct Exam {
     pub track: TrackSpec,
     pub spec: Option<ExamSpec>,
     pub refs: HashMap<String, String>,
+    /// 주요항목 topicIds marked `volatile` (amended laws, standards): cards need basis and asOf.
+    pub volatile: HashSet<String>,
 }
 
 #[derive(Deserialize)]
@@ -367,6 +369,8 @@ struct ExamItem {
     no: u32,
     #[serde(rename = "topicId")]
     topic_id: String,
+    #[serde(default)]
+    volatile: bool,
     details: Vec<ExamDetail>,
 }
 
@@ -414,6 +418,13 @@ fn load_exams(
                 continue;
             }
         };
+        if path.file_stem().and_then(|s| s.to_str()) != Some(m.standard.as_str()) {
+            errs.push(format!(
+                "exams/{name}: file name must be <standard>.json ({})",
+                m.standard
+            ));
+            continue;
+        }
         let (track, spec) = match (m.exam_spec, m.track_spec) {
             (Some(v), None) => {
                 let Some(spec) = typed::<ExamSpec>(
@@ -456,22 +467,60 @@ fn load_exams(
                 track.root_topic
             ));
         }
-        let mut refs = HashMap::new();
-        for s in &m.subjects {
-            for i in &s.items {
-                for d in &i.details {
-                    for x in &d.subs {
-                        refs.insert(
-                            format!("{}.{}.{}.{}", s.no, i.no, d.no, x.no),
-                            i.topic_id.clone(),
-                        );
-                    }
+        let (refs, volatile) = subject_index(&m.subjects);
+        out.insert(
+            m.standard,
+            Exam {
+                track,
+                spec,
+                refs,
+                volatile,
+            },
+        );
+    }
+    check_track_roots(&out, errs);
+    Ok(out)
+}
+
+/// 세세항목 ref `s.i.d.x` → 주요항목 topicId, and the `volatile` 주요항목 topicIds.
+fn subject_index(subjects: &[ExamSubject]) -> (HashMap<String, String>, HashSet<String>) {
+    let mut refs = HashMap::new();
+    let mut volatile = HashSet::new();
+    for s in subjects {
+        for i in &s.items {
+            if i.volatile {
+                volatile.insert(i.topic_id.clone());
+            }
+            for d in &i.details {
+                for x in &d.subs {
+                    refs.insert(
+                        format!("{}.{}.{}.{}", s.no, i.no, d.no, x.no),
+                        i.topic_id.clone(),
+                    );
                 }
             }
         }
-        out.insert(m.standard, Exam { track, spec, refs });
     }
-    Ok(out)
+    (refs, volatile)
+}
+
+/// `check_exam` takes each track's root topic from any one of its exams, so they must agree
+/// (`ingest check` has the same rule).
+fn check_track_roots(exams: &HashMap<String, Exam>, errs: &mut Vec<String>) {
+    let mut roots: HashMap<_, &str> = HashMap::new();
+    let mut stds: Vec<&String> = exams.keys().collect();
+    stds.sort();
+    for std in stds {
+        let t = &exams[std].track;
+        if let Some(r) = roots.insert(t.track, &t.root_topic)
+            && r != t.root_topic
+        {
+            errs.push(format!(
+                "exams/{std}.json: another exam of the same track has rootTopic {r}, this one {}",
+                t.root_topic
+            ));
+        }
+    }
 }
 
 /// Exam-track rules the schema cannot express (CONTRACT §3.2, same as `ingest check`).
@@ -506,6 +555,12 @@ fn check_exam(
             errs.push(format!("{rel}: no exam manifest for {std}"));
             continue;
         };
+        if e.volatile.contains(&q.topic_id) && (q.basis.is_none() || q.as_of.is_none()) {
+            errs.push(format!(
+                "{rel}: topic {} is amended over time; needs basis and asOf",
+                q.topic_id
+            ));
+        }
         if !q.roles.contains(&e.track.track) {
             errs.push(format!(
                 "{rel}: examStandard {std} belongs to another track"
@@ -688,15 +743,23 @@ struct Known<'a> {
     topics: &'a [TopicFront],
 }
 
+/// Where a validated card came from and whether it is exposed.
+#[derive(Clone, Copy)]
+struct Flags {
+    hidden: bool,
+    private: bool,
+}
+
 /// `reviewTarget.cardId` must name another concept card (same rule as `ingest check`).
 /// Resolved against every validated card so a target that is only hidden is reported as
-/// hidden, not missing; an exposed card may not point at a hidden one (it would link to a 404).
-fn check_card_targets(cards: &[(Card, bool)], errs: &mut Vec<String>) {
-    let concept: HashMap<&str, (bool, bool)> = cards
+/// hidden, not missing; an exposed card may not point at a hidden one (it would link to a 404),
+/// and a public card may not point at a private overlay card (missing wherever the overlay is).
+fn check_card_targets(cards: &[(Card, Flags)], errs: &mut Vec<String>) {
+    let concept: HashMap<&str, (bool, Flags)> = cards
         .iter()
-        .map(|(c, hidden)| (c.id.as_str(), (c.card_type == CardType::Concept, *hidden)))
+        .map(|(c, f)| (c.id.as_str(), (c.card_type == CardType::Concept, *f)))
         .collect();
-    for (c, hidden) in cards {
+    for (c, Flags { hidden, private }) in cards {
         let Some(t) = c.review_target.card_id.as_deref() else {
             continue;
         };
@@ -710,8 +773,14 @@ fn check_card_targets(cards: &[(Card, bool)], errs: &mut Vec<String>) {
                 "{}: reviewTarget.cardId {t} must be another concept card",
                 c.id
             )),
-            Some((true, true)) if !hidden => {
+            Some((true, f)) if f.hidden && !hidden => {
                 errs.push(format!("{}: reviewTarget.cardId {t} is hidden", c.id));
+            }
+            Some((true, f)) if f.private && !private => {
+                errs.push(format!(
+                    "{}: public card may not target private overlay card {t}",
+                    c.id
+                ));
             }
             Some(_) => {}
         }

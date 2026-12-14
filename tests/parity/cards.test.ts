@@ -64,7 +64,7 @@ function hiddenIdsOnDisk(): string[] {
       if (e.isDirectory()) walk(p);
       else if (p.endsWith(".md")) {
         const front = fs.readFileSync(p, "utf8").split("\n---", 1)[0];
-        if (/^hidden:/m.test(front)) out.push(front.match(/^id: (.+)$/m)![1].trim());
+        if (/^hidden:/m.test(front)) out.push(front.match(/^id:\s*(.+)$/m)![1].trim().replace(/^(['"])(.*)\1$/, "$2"));
       }
     }
   };

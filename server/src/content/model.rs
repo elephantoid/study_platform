@@ -146,6 +146,10 @@ pub struct QuestionFront {
     pub exam_standards: Vec<String>,
     #[serde(default)]
     pub syllabus_refs: Vec<String>,
+    /// Required on cards in a manifest `volatile` item (CONTRACT §3.4); presence only, the schema
+    /// checks the shape.
+    pub basis: Option<serde::de::IgnoredAny>,
+    pub as_of: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

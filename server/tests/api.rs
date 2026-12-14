@@ -59,10 +59,18 @@ fn types_on_disk() -> Vec<String> {
                 walk(&p, out);
             } else if p.extension().is_some_and(|x| x == "md") {
                 let text = fs::read_to_string(&p).unwrap();
-                if text.lines().any(|l| l.starts_with("hidden:")) {
+                // Frontmatter only: a body line may start with `hidden:` or `type: ` too.
+                let front = text
+                    .strip_prefix("---\n")
+                    .and_then(|s| s.split_once("\n---"))
+                    .map_or(text.as_str(), |(f, _)| f);
+                if front.lines().any(|l| l.starts_with("hidden:")) {
                     continue; // left out of the store (CONTRACT §3)
                 }
-                let t = text.lines().find_map(|l| l.strip_prefix("type: ")).unwrap();
+                let t = front
+                    .lines()
+                    .find_map(|l| l.strip_prefix("type: "))
+                    .unwrap();
                 out.push(t.trim().to_owned());
             }
         }
@@ -855,4 +863,108 @@ fn private_id_may_not_shadow_a_public_card() {
     let private = private_dir("overlay-dup", &[("c1", own("c1"))]);
     let e = errors(load_private(&dir, &private));
     assert!(e.contains("duplicate id c1"), "{e}");
+}
+
+/// `pipeline/manifests` copy with extra exam files, for `load_exams` rules (same as `ingest check`).
+fn manifests_with(name: &str, extra: &[(&str, String)]) -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("{name}-manifests-{}-{nanos}", std::process::id()));
+    fs::create_dir_all(dir.join("exams")).unwrap();
+    let src = repo().join("pipeline/manifests");
+    fs::copy(src.join("videos.json"), dir.join("videos.json")).unwrap();
+    for e in fs::read_dir(src.join("exams")).unwrap() {
+        let p = e.unwrap().path();
+        fs::copy(&p, dir.join("exams").join(p.file_name().unwrap())).unwrap();
+    }
+    for (file, text) in extra {
+        fs::write(dir.join("exams").join(file), text).unwrap();
+    }
+    dir
+}
+
+fn eip_manifest_with(standard: &str, root_topic: &str) -> String {
+    let mut v: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(repo().join("pipeline/manifests/exams/eip-w-2027.json")).unwrap(),
+    )
+    .unwrap();
+    v["standard"] = standard.into();
+    v["examSpec"]["rootTopic"] = root_topic.into();
+    v.to_string()
+}
+
+#[test]
+fn exam_manifest_name_must_match_its_standard() {
+    let dir = fixture("exam-name", &[("c1", concept("c1", ""))]);
+    let m = manifests_with(
+        "exam-name",
+        &[("y-2030.json", eip_manifest_with("x-2030", "eip-written"))],
+    );
+    let e = errors(content::load(&dir, &m.join("videos.json")));
+    assert!(e.contains("file name must be <standard>.json"), "{e}");
+}
+
+#[test]
+fn one_track_has_one_root_topic() {
+    let dir = fixture("exam-root", &[("c1", concept("c1", ""))]);
+    let m = manifests_with(
+        "exam-root",
+        &[("x-2030.json", eip_manifest_with("x-2030", "eip-w-swdev"))],
+    );
+    let e = errors(content::load(&dir, &m.join("videos.json")));
+    assert!(
+        e.contains("another exam of the same track has rootTopic"),
+        "{e}"
+    );
+}
+
+#[test]
+fn public_card_may_not_target_a_private_card() {
+    let dir = fixture_with_own_source(
+        "overlay-target",
+        &[
+            ("e1", eip("e1", "concept", "e2", "", QA)),
+            ("e2", eip("e2", "concept", "e1", "", QA)),
+            ("q1", eip("q1", "mcq", "p1", MCQ_EXTRA, QA)),
+        ],
+    );
+    let private = private_dir("overlay-target", &[("p1", own("p1"))]);
+    let e = errors(load_private(&dir, &private));
+    assert!(
+        e.contains("q1: public card may not target private overlay card p1"),
+        "{e}"
+    );
+}
+
+#[test]
+fn volatile_topic_cards_need_basis_and_as_of() {
+    let mut v: Value = serde_json::from_str(
+        &fs::read_to_string(repo().join("pipeline/manifests/exams/eip-w-2027.json")).unwrap(),
+    )
+    .unwrap();
+    for s in v["subjects"].as_array_mut().unwrap() {
+        for i in s["items"].as_array_mut().unwrap() {
+            if i["topicId"] == "eip-w-db-sql-use" {
+                i["volatile"] = true.into();
+            }
+        }
+    }
+    let m = manifests_with("volatile", &[("eip-w-2027.json", v.to_string())]);
+    let basis = "basis: [{ kind: other, ref: r }]\nasOf: 2026-12-14\n";
+    let dir = fixture(
+        "volatile",
+        &[
+            ("e1", eip("e1", "concept", "e2", basis, QA)),
+            ("e2", eip("e2", "concept", "e1", "", QA)),
+        ],
+    );
+    let e = errors(content::load(&dir, &m.join("videos.json")));
+    assert!(
+        e.contains("e2.md: topic eip-w-db-sql-use is amended over time"),
+        "{e}"
+    );
+    assert!(!e.contains("e1.md: topic"), "{e}");
 }

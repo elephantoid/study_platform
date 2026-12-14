@@ -143,6 +143,8 @@ function store(): Store {
   const mcqKeys = new Map<string, McqKey>(); // 숨긴 카드는 채점 대상도 아니다
   const openRubrics = new Map<string, OpenRubric>(); // 서술형 자가 채점용. 답안 제출 뒤 서버 액션으로만 나간다
   const seenIds = new Set<string>(); // 숨김 카드 포함 전체 검증 집합
+  const privateIds = new Set<string>(); // 오버레이 카드 id: 공개 카드가 가리키면 오버레이 없는 곳에서 깨진다
+  const publicTargets: { f: string; cardId: string }[] = [];
   const questionFiles = [
     ...walk(path.join(CONTENT, "questions")).map((f) => ({ f, priv: false })),
     ...walk(path.join(PRIVATE_CONTENT, "questions")).map((f) => ({ f, priv: true })),
@@ -157,8 +159,14 @@ function store(): Store {
           ? `${f}: private overlay cards must cite a ${SELF_OWNED} source`
           : `${f}: ${SELF_OWNED} source ${source.id} must not be used in public content/`
       );
+    // 금융 트랙 카드는 자기 Self-Owned 출처만 (스키마와 같은 규칙, CONTRACT §3.4). 이 로더는 스키마를 돌리지 않는다.
+    const roles = (front.roles as string[] | undefined) ?? [];
+    for (const [role, src] of [["cim", "cim-original"], ["cca", "cca-original"]] as const)
+      if (roles.includes(role) && source.id !== src) throw new Error(`${f}: ${role} cards must cite ${src}`);
     const { promptMd, explanationMd } = sections(body);
     const rt = (front.reviewTarget ?? {}) as { noteId?: string; segmentId?: string; cardId?: string };
+    if (priv) privateIds.add(str(front.id));
+    else if (rt.cardId) publicTargets.push({ f, cardId: rt.cardId });
     const note = rt.noteId ? notes.get(rt.noteId) : undefined;
     const segment = rt.segmentId ? segments.get(rt.segmentId) : undefined;
     const url = note
@@ -209,6 +217,9 @@ function store(): Store {
       if (r) openRubrics.set(card.id, r);
     }
   }
+
+  for (const { f, cardId } of publicTargets)
+    if (privateIds.has(cardId)) throw new Error(`${f}: public card may not target private overlay card ${cardId}`);
 
   const topics: Topic[] = rawTopics.map((t) => ({ ...t, cardCounts: { concept: 0, quiz: 0 } }));
   const parents = new Map(rawTopics.map((t) => [t.id, t.parentId]));
