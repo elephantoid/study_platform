@@ -14,6 +14,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LectureReadingView } from "@/components/lectures/lecture-reading-view";
+import { YouTubeFacade } from "@/components/lectures/youtube-facade";
 
 const YT_ORIGIN = "https://www.youtube.com";
 
@@ -35,6 +36,8 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
   const [activeSegmentId, setActiveSegmentId] = React.useState(() => segmentAt(segments, initialStart)?.id);
   const [slideIndex, setSlideIndex] = React.useState(0);
   const [prevT, setPrevT] = React.useState(tParam);
+  // null 이면 아직 iframe 을 띄우지 않았다(YouTubeFacade). 값은 iframe 을 만들 때의 시작 초이며 그 뒤로 바뀌지 않는다.
+  const [playerStart, setPlayerStart] = React.useState<number | null>(null);
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
 
   // ?t= 가 바뀌면(같은 강의로 다시 이동) 그 시각과 구간으로 맞춘다. effect 대신 렌더 중 조정.
@@ -47,17 +50,26 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
   }
 
   // 플레이어를 다시 만들지 않고 YouTube IFrame API 로 이동한다 (enablejsapi=1).
-  const firstSeek = React.useRef(true);
+  // iframe 이 막 생긴 렌더에서는 건너뛴다: src 의 start·autoplay 가 이미 그 초에서 재생한다.
+  const mountedFor = React.useRef<number | null>(null);
   React.useEffect(() => {
-    if (firstSeek.current) {
-      firstSeek.current = false;
+    if (playerStart === null) return;
+    if (mountedFor.current !== playerStart) {
+      mountedFor.current = playerStart;
       return;
     }
     const w = iframeRef.current?.contentWindow;
     if (!w) return;
     w.postMessage(JSON.stringify({ event: "command", func: "seekTo", args: [currentSec, true] }), YT_ORIGIN);
     w.postMessage(JSON.stringify({ event: "command", func: "playVideo", args: [] }), YT_ORIGIN);
-  }, [currentSec]);
+    // playerStart 는 한 번만 바뀐다(null → 시작 초). 그때의 실행은 위에서 건너뛴다.
+  }, [currentSec, playerStart]);
+
+  // 사용자가 영상 시각을 고르면 그 초로 간다. iframe 이 아직 없으면 그 초부터 재생하는 iframe 을 띄운다.
+  const seek = (sec: number) => {
+    setCurrentSec(sec);
+    setPlayerStart((p) => p ?? sec);
+  };
 
   const activeSegment = segments.find((s) => s.id === activeSegmentId) ?? segments[0];
   const shown = lecture.generatedContentShown;
@@ -68,10 +80,11 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
   const jumpToSegment = (seg: LectureSegmentView) => {
     setActiveSegmentId(seg.id);
     setSlideIndex(0);
-    setCurrentSec(seg.startSec);
+    seek(seg.startSec);
   };
 
-  const embedUrl = `https://www.youtube.com/embed/${lecture.videoId}?start=${initialStart}&rel=0&enablejsapi=1`;
+  const embedUrl =
+    playerStart === null ? null : `https://www.youtube.com/embed/${lecture.videoId}?start=${playerStart}&autoplay=1&rel=0&enablejsapi=1`;
 
   const notebookBundle = () =>
     [
@@ -83,17 +96,20 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
 
   const videoCard = (
     <Card className="overflow-hidden">
-      <div className="relative aspect-video w-full bg-slate-950">
-        <iframe
-          ref={iframeRef}
-          data-testid="youtube-embed-iframe"
-          data-current-sec={currentSec}
-          src={embedUrl}
-          title={lecture.title}
-          className="h-full w-full border-0"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-        />
+      <div className="relative aspect-video w-full bg-slate-950" data-testid="youtube-player" data-current-sec={currentSec}>
+        {embedUrl === null ? (
+          <YouTubeFacade videoId={lecture.videoId} title={lecture.title} startSec={currentSec} onPlay={() => seek(currentSec)} />
+        ) : (
+          <iframe
+            ref={iframeRef}
+            data-testid="youtube-embed-iframe"
+            src={embedUrl}
+            title={lecture.title}
+            className="h-full w-full border-0"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        )}
       </div>
       <CardContent className="space-y-3 p-4">
         <Badge variant="info" data-testid="current-timestamp-badge">
@@ -107,7 +123,7 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
   // 파이프라인 강의는 카드가 아니라 교재식 읽기 본문이다 (10–15분 분량, 문장마다 근거 시각).
   const reading = shown && segments.some((sg) => (sg.readingParagraphs?.length ?? 0) > 0);
   const jumpTo = (sec: number) => {
-    setCurrentSec(sec);
+    seek(sec);
     setActiveSegmentId(segmentAt(segments, sec)?.id);
   };
 
@@ -193,7 +209,7 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
                   onClick={() => {
                     // 카드 시각으로만 이동한다. 구간은 그대로 둬서 카드 선택이 0번으로 되돌아가지 않는다.
                     setSlideIndex(idx);
-                    setCurrentSec(u.timestampSec);
+                    seek(u.timestampSec);
                   }}
                   data-testid={`slide-unit-tab-${idx + 1}`}
                   className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold ${
@@ -218,7 +234,7 @@ export function LectureStudyView({ lecture }: { lecture: LectureView }) {
               </ul>
               <button
                 type="button"
-                onClick={() => setCurrentSec(unit.timestampSec)}
+                onClick={() => seek(unit.timestampSec)}
                 className="cursor-pointer text-xs font-semibold text-indigo-300 hover:underline"
               >
                 ▶ 영상 {formatTimestamp(unit.timestampSec)} 지점으로 이동
