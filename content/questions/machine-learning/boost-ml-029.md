@@ -29,7 +29,7 @@ followUps:
   modelAnswerKo: 'OLS가 모든 선형 불편추정량 중 최소 분산을 갖는 BLUE가 되려면 다섯 가지 가우스-마르코프 가정이 필요합니다. 파라미터에 대한 선형성, 설계 행렬의 완전 열계수($\mathbf{X}^\top \mathbf{X}$ 가역), 오차항의 조건부 평균 0($\mathbb{E}[\epsilon \mid \mathbf{X}]=0$), 동분산성과 무상관성($\operatorname{Cov}(\epsilon \mid \mathbf{X})=\sigma^2 \mathbf{I}$)입니다. 여기서 오차항의 정규성은 BLUE 성립의 필수 조건이 아닙니다.
 
 
-    여기에 정규성 가정 $\epsilon \mid \mathbf{X} \sim \mathcal{N}(0, \sigma^2 \mathbf{I})$이 추가되면 로그우도 최대화가 잔차 제곱합 최소화와 일치해 OLS가 MLE와 같아지며, 유한표본에서도 $t$ 검정과 $F$ 검정이 정확히 성립합니다. 반면 이분산성($\operatorname{Cov}(\epsilon \mid \mathbf{X})=\mathbf{\Sigma}$, 대각행렬)이 존재하면 OLS 추정량은 여전히 불편하지만 최소 분산은 잃고 표준오차가 왜곡됩니다. 이때 분산의 역수를 가중치 행렬 $\mathbf{W}=\mathbf{\Sigma}^{-1}$로 두는 WLS 추정량 $(\mathbf{X}^\top \mathbf{W}\mathbf{X})^{-1}\mathbf{X}^\top \mathbf{W}\mathbf{y}$를 사용하면 BLUE 성질을 회복합니다.'
+    여기에 정규성 가정 $\epsilon \mid \mathbf{X} \sim \mathcal{N}(0, \sigma^2 \mathbf{I})$이 추가되면 로그우도 최대화가 잔차 제곱합 최소화와 일치해 OLS가 MLE와 같아지며, 유한표본에서도 $t$ 검정과 $F$ 검정이 정확히 성립합니다. 반면 이분산성($\operatorname{Cov}(\epsilon \mid \mathbf{X})=\mathbf{\Sigma}$, 대각행렬)이 존재하면 OLS 추정량은 여전히 불편하지만 일반적으로 최소 분산을 잃고(설계에 따라 GLS 와 같아지는 경우도 있습니다), 동분산을 가정한 표준오차 추정치가 왜곡됩니다. 이때 분산의 역수를 가중치 행렬 $\mathbf{W}=\mathbf{\Sigma}^{-1}$로 두는 WLS 추정량 $(\mathbf{X}^\top \mathbf{W}\mathbf{X})^{-1}\mathbf{X}^\top \mathbf{W}\mathbf{y}$를 사용하면 BLUE 성질을 회복합니다.'
   maxScore: 10
 - id: boost-ml-029-f2
   order: 2
@@ -44,7 +44,7 @@ followUps:
   modelAnswerKo: '정규방정식은 $\mathbf{X}^\top \mathbf{X}$를 명시적으로 구성하므로 조건수가 제곱되어 $\kappa(\mathbf{X}^\top \mathbf{X})=\kappa(\mathbf{X})^2=10^8$로 폭증합니다. 배정밀도 부동소수점(float64)은 약 15~17자리의 유효 숫자를 가지므로 조건수가 $10^8$에 이르면 절반에 가까운 유효 자릿수가 손실되어 수치 오차가 크게 커집니다. 완전 공선성이 있거나 $p > n$이면 $\mathbf{X}^\top \mathbf{X}$가 특이행렬이 되어 역행렬 자체가 존재하지 않습니다. 통계적으로도 $\operatorname{Cov}(\hat{\beta} \mid \mathbf{X})=\sigma^2(\mathbf{X}^\top \mathbf{X})^{-1}$에서 작은 고유값 방향의 분산이 폭증해 데이터가 조금만 바뀌어도 계수 크기와 부호가 심하게 흔들립니다.
 
 
-    수치적 안정성은 $\mathbf{X}^\top \mathbf{X}$를 만들지 않고 QR 분해나 SVD(유사역행렬)로 해를 구해 조건수를 $\kappa(\mathbf{X})$ 수준으로 유지함으로써 개선합니다. 다만 이는 수치 오차만 줄일 뿐 다중공선성으로 인한 통계적 분산 폭증은 해결하지 못합니다. 통계적 안정화에는 피처 표준화 후 릿지 회귀 $(\mathbf{X}^\top \mathbf{X}+\lambda \mathbf{I})^{-1}\mathbf{X}^\top \mathbf{y}$처럼 모든 고유값에 $\lambda > 0$을 더해 약간의 편향과 맞바꾸어 분산을 크게 줄이거나, 중복 피처 제거·주성분 회귀를 병행합니다.'
+    수치적 안정성은 $\mathbf{X}^\top \mathbf{X}$를 만들지 않고 QR 분해나 SVD(유사역행렬)로 해를 구해 정규방정식을 만들 때 생기는 오차 증폭을 피합니다(잔차가 큰 문제에서는 해의 민감도에 $\kappa(\mathbf{X})^2\tan\theta$ 항이 남을 수 있습니다). 다만 이는 수치 오차만 줄일 뿐 다중공선성으로 인한 통계적 분산 폭증은 해결하지 못합니다. 통계적 안정화에는 피처 표준화 후 릿지 회귀 $(\mathbf{X}^\top \mathbf{X}+\lambda \mathbf{I})^{-1}\mathbf{X}^\top \mathbf{y}$처럼 모든 고유값에 $\lambda > 0$을 더해 약간의 편향과 맞바꾸어 분산을 크게 줄이거나, 중복 피처 제거·주성분 회귀를 병행합니다.'
   maxScore: 10
 - id: boost-ml-029-f3
   order: 3
@@ -59,7 +59,7 @@ followUps:
   modelAnswerKo: '정규방정식은 $\mathbf{X}^\top \mathbf{X}$ 구성에 밀집 기준 $O(np^2)$, Cholesky 분해에 $O(p^3)$ 연산이 들며, $p=5 \times 10^4$일 때 $p^2=2.5 \times 10^9$개 원소를 float64로 저장하는 데만 약 20GB가 필요합니다. 희소 입력이라도 $\mathbf{X}^\top \mathbf{X}$는 쉽게 밀집화되어 메모리와 $O(p^3)$ 분해 시간이 병목이 됩니다. 밀집 QR이나 SVD는 $O(np^2)$ 시간뿐 아니라 $np=5 \times 10^{11}$ 원소(float64 기준 약 4TB)를 전개해야 해 단일 머신에서 사실상 불가능합니다.
 
 
-    반면 켤레기울기법(CG), LSQR, 미니배치 SGD, L-BFGS 같은 반복법은 $\mathbf{X}\mathbf{v}$와 $\mathbf{X}^\top \mathbf{u}$ 형태의 희소 행렬-벡터 곱만 수행하므로 반복당 시간이 $O(\operatorname{nnz}(\mathbf{X}))$에 비례하고 작업 메모리도 $O(p)$ 수준(float64 기준 벡터당 약 400KB)에 그칩니다. 실무에서는 $p$가 수천 이하이고 밀집이면 QR/SVD나 스트리밍 정규방정식을 쓰지만, 이처럼 대규모 희소 데이터에서는 L2 정규화 선형 해가 필요하면 LSQR·CG를, 스트리밍 학습이나 L1·ElasticNet 정규화가 필요하면 미니배치 SGD·SAGA·L-BFGS 계열을 선택합니다.'
+    반면 켤레기울기법(CG), LSQR, 미니배치 SGD, L-BFGS 같은 반복법은 $\mathbf{X}\mathbf{v}$와 $\mathbf{X}^\top \mathbf{u}$ 형태의 희소 행렬-벡터 곱만 수행하므로 LSQR·CG 의 반복당 시간이 $O(\operatorname{nnz}(\mathbf{X}) + n + p)$이고(미니배치 SGD 는 배치의 비영 원소 수에 비례), 작업 메모리도 입력 행렬을 빼면 $O(n+p)$ 수준입니다(float64 기준 길이 $p$ 벡터 약 400KB, 길이 $n$ 벡터 약 80MB). 실무에서는 $p$가 수천 이하이고 밀집이면 QR/SVD나 스트리밍 정규방정식을 쓰지만, 이처럼 대규모 희소 데이터에서는 L2 정규화 선형 해가 필요하면 LSQR·CG를, 스트리밍 학습이나 L1·ElasticNet 정규화가 필요하면 미니배치 SGD·SAGA, 또는 L1 의 비매끄러움을 처리하는 OWL-QN 같은 L-BFGS 변형을 선택합니다.'
   maxScore: 10
 ---
 
@@ -103,3 +103,11 @@ $$
 - [선형회귀 - 위키백과](https://ko.wikipedia.org/wiki/%EC%84%A0%ED%98%95_%ED%9A%8C%EA%B7%80#Ordinary_least_squares)
 - [최소제곱법 - 위키백과](https://ko.wikipedia.org/wiki/%EC%B5%9C%EC%86%8C%EC%A0%9C%EA%B3%B1%EB%B2%95)
 - [데이터분석 9.회귀모형 - 집밖은 위험해 OTL](https://throwexception.tistory.com/943)
+
+---
+
+### 보강
+
+_아래는 검수에서 덧붙인 내용이며 원문에 없다._
+
+- **원문 보충**: 원문은 MSE 를 "모델을 평가할 때 쓰는 지표" 로만 설명하지만, 같은 훈련 표본에서 $\mathrm{MSE} = \mathrm{RSS}/n$ 이므로 훈련 MSE 를 최소화하는 계수가 곧 OLS 계수다. MSE 는 학습 목적함수이자 별도 평가 데이터의 성능 지표로도 쓰인다.
