@@ -15,6 +15,13 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-sonnet-5-5
   at: '2026-12-10'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P2 followUps[0]: 루브릭의 대칭 양의 정부호 전제가 모범답안에 없음. 반영: 소유자 수정(fix/mle-gemini-rest)'
+  at: '2026-12-15'
 followUps:
 - id: boost-dl-017-f1
   order: 1
@@ -26,7 +33,7 @@ followUps:
   - 0<η<2/λ_max
   - 조건수 κ=λ_max/λ_min
   - 큰 곡률이 학습률 상한·작은 곡률이 느린 축 결정
-  modelAnswerKo: '기울기는 $Hw$이므로 갱신은 $w_{t+1}=(I-\eta H)w_t$입니다. 고유값 $\lambda_i$ 방향의 오차는 매 단계 $1-\eta\lambda_i$배가 되고, 모든 방향에서 절댓값이 1보다 작아야 하므로 $0<\eta<2/\lambda_{\max}$가 필요합니다.
+  modelAnswerKo: '$H$가 대칭이면 기울기는 $\tfrac12(H+H^\top)w = Hw$이므로 갱신은 $w_{t+1}=(I-\eta H)w_t$이고, 대칭이라 실수 고유값과 직교 고유벡터로 분해할 수 있습니다. 양의 정부호($\lambda_i>0$)여야 모든 방향의 수축 조건 $|1-\eta\lambda_i|<1$ 이 $0<\eta<2/\lambda_{\max}$ 하나로 정리됩니다. 고유값 $\lambda_i$ 방향의 오차는 매 단계 $1-\eta\lambda_i$배가 되고, 모든 방향에서 절댓값이 1보다 작아야 하므로 $0<\eta<2/\lambda_{\max}$가 필요합니다.
 
 
     조건수 $\kappa=\lambda_{\max}/\lambda_{\min}$가 크면 큰 곡률 방향 때문에 학습률을 작게 제한해야 하는데 작은 곡률 방향은 그 학습률로 매우 천천히 움직입니다. 그래서 좁고 긴 골짜기에서 지그재그가 생깁니다. 입력 표준화 같은 전처리는 문제에 따라 축별 스케일을 맞춰 조건수를 낮추고 수렴을 빠르게 할 수 있습니다. $H$가 준정부호라 $\lambda_{\min}=0$이면 영공간 성분은 줄지 않고 이 조건수도 유한하지 않습니다.'
