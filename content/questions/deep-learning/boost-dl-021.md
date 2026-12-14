@@ -15,6 +15,10 @@ generation:
   by: antigravity
   model: rule-based/extract_interview@1 + gemini-4-neon
   at: '2026-12-10'
+hidden:
+  reason: 'Codex 재검수(2026-12-14)에서 P0 잔존: 꼬리답안이 표현력 한계를 최적화 실패로 분류함. 고친 뒤 재검수 통과 전까지 숨김'
+  decidedBy: human
+  date: '2026-12-14'
 followUps:
 - id: boost-dl-021-f1
   order: 1
