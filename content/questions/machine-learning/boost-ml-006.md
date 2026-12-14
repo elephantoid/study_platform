@@ -12,9 +12,16 @@ reviewTarget:
   noteId: boost-ml-index
 status: draft
 generation:
-  by: claude-code
+  by: antigravity
   model: rule-based/extract_interview@1 + gemini-4-neon
   at: '2026-12-10'
+review:
+  by: codex
+  model: gpt-6.2-sol
+  verdict: pass
+  reasons:
+  - 'P1 followUps[0]·[2]: 비중심화 첫 축이 평균 방향이 되는 조건, randomized SVD 메모리 비교, Truncated SVD 와 중심화 PCA 구분. 반영: 소유자 수정(fix/mle-gemini-boost-2)'
+  at: '2026-12-14'
 followUps:
 - id: boost-ml-006-f1
   order: 1
@@ -25,7 +32,7 @@ followUps:
   - 전체 분산은 상수이므로 복원 오차 최소화가 투영 분산 최대화와 동치
   - 잔여 복원 오차는 버린 고유값들의 합과 일치
   - 평균 중심화 미적용 시 공분산이 아닌 2차 적률 행렬 분해
-  - 첫 주성분이 데이터 분산 방향이 아닌 평균 벡터 방향으로 왜곡
+  - 평균이 공분산 최대 고유값보다 크면 첫 축이 분산 방향 대신 평균 벡터 방향으로 왜곡
   modelAnswerKo: '평균 중심화된 데이터 $x_i \in \mathbb{R}^d$를 정규직교 기저 $U_k \in \mathbb{R}^{d \times k}$($U_k^\top U_k = I_k$)로 압축·복원한 벡터는 $\hat{x}_i = U_k U_k^\top x_i$입니다. 복원 잔차 $x_i - \hat{x}_i$와 투영 벡터 $\hat{x}_i$는 서로 직교하므로 피타고라스 정리에 의해 $\|x_i\|_2^2 = \|U_k^\top x_i\|_2^2 + \|x_i - \hat{x}_i\|_2^2$가 성립합니다. 이를 전체 표본에 평균 내면 평균 제곱 복원 오차는 $\operatorname{tr}(\Sigma) - \operatorname{tr}(U_k^\top \Sigma U_k)$가 되며, 총 분산 $\operatorname{tr}(\Sigma)$는 고정이므로 복원 오차 최소화는 투영 분산 $\operatorname{tr}(U_k^\top \Sigma U_k)$ 최대화와 정확히 동치입니다. 이때 최소 복원 오차는 버려진 하위 고유값의 합 $\sum_{j=k+1}^d \lambda_j$입니다.
 
 
@@ -56,10 +63,10 @@ followUps:
   - Randomized SVD는 O(ndk) 연산으로 상위 k개만 근사
   - 희소 행렬에 직접 평균 중심화 시 밀집화되어 메모리 폭발
   - Truncated SVD 또는 암묵적 중심화 행렬-벡터 곱으로 해결
-  modelAnswerKo: '중심화된 행렬 $X \in \mathbb{R}^{2000 \times 50000}$에서 $d \times d$ 공분산 행렬을 직접 만들면 원소 수가 $2.5 \times 10^9$개로 FP64(8바이트) 기준 20 GB(약 18.6 GiB)가 필요하고 고유값 분해에 $O(d^3)$ 연산이 들어 비현실적입니다. 반면 $n \ll d$이므로 $n \times n$ 그람 행렬 $XX^\top$은 원소가 $4 \times 10^6$개, FP64 기준 32 MB(625배 절감)에 불과합니다. $XX^\top u_j = \sigma_j^2 u_j$를 $O(n^2 d + n^3)$에 구한 뒤 상위 $k$개 주성분을 $v_j = \frac{1}{\sigma_j} X^\top u_j$로 복원할 수 있습니다. 한발 더 나아가 Randomized SVD는 $X$와 $X^\top$의 소수 번 행렬 곱만으로 상위 $k$개 성분을 $O(ndk)$ 연산에 구해 정방행렬을 아예 만들지 않습니다.
+  modelAnswerKo: '중심화된 행렬 $X \in \mathbb{R}^{2000 \times 50000}$에서 $d \times d$ 공분산 행렬을 직접 만들면 원소 수가 $2.5 \times 10^9$개로 FP64(8바이트) 기준 20 GB(약 18.6 GiB)가 필요하고 고유값 분해에 $O(d^3)$ 연산이 들어 비현실적입니다. 반면 $n \ll d$이므로 $n \times n$ 그람 행렬 $XX^\top$은 원소가 $4 \times 10^6$개, FP64 기준 32 MB(625배 절감)에 불과합니다. $XX^\top u_j = \sigma_j^2 u_j$를 $O(n^2 d + n^3)$에 구한 뒤 상위 $k$개 주성분을 $v_j = \frac{1}{\sigma_j} X^\top u_j$로 복원할 수 있습니다. 한발 더 나아가 Randomized SVD는 $X$와 $X^\top$의 소수 번 행렬 곱만으로 상위 $k$개 성분을 대략 $O(ndk)$ 연산에 구해 정방행렬을 아예 만들지 않습니다(공분산 방식은 $X^\top X$ 구성에 $O(nd^2)$, 고유값 분해에 $O(d^3)$ 가 듭니다). 추가 메모리도 $O((n+d)\ell)$개 원소(스케치 폭 $\ell$)라 $\ell = 50$ 이면 수십 MB 수준입니다.
 
 
-    만약 $X$가 TF-IDF 같은 초고차원 희소 행렬이라면 모든 원소에서 열 평균 $\mu_j$를 직접 빼는 순간 대부분의 0이 $-\mu_j$로 바뀌어 행렬이 완전히 밀집(dense)되고 메모리가 폭발합니다. 이를 피하려면 중심화를 생략하고 희소 행렬에 직접 저랭크 분해를 적용하는 Truncated SVD를 쓰거나, 반복·랜덤화 SVD 내부에서 명시적으로 행렬을 수정하지 않고 $(X - \mathbf{1}\mu^\top)v = Xv - \mathbf{1}(\mu^\top v)$ 형태의 암묵적(implicit) 행렬-벡터 연산을 수행합니다.'
+    만약 $X$가 TF-IDF 같은 초고차원 희소 행렬이라면 모든 원소에서 열 평균 $\mu_j$를 직접 빼는 순간 대부분의 0이 $-\mu_j$로 바뀌어 행렬이 완전히 밀집(dense)되고 메모리가 폭발합니다. 차원 축소 자체가 목적이면 중심화를 생략하고 희소 행렬에 직접 저랭크 분해를 적용하는 Truncated SVD를 쓸 수 있지만 이는 중심화 PCA 와 다른 행렬을 분해하는 것이고, 중심화 PCA 의 주성분이 필요하면 반복·랜덤화 SVD 내부에서 명시적으로 행렬을 수정하지 않고 $(X - \mathbf{1}\mu^\top)v = Xv - \mathbf{1}(\mu^\top v)$ 형태의 암묵적(implicit) 행렬-벡터 연산을 수행합니다.'
   maxScore: 10
 ---
 

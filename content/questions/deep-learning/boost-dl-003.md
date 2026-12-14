@@ -15,6 +15,11 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
   at: '2026-12-07'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  at: '2026-12-14'
 ---
 
 ## 문제

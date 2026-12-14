@@ -3,14 +3,17 @@
 One YAML file per extractor (`notes.yaml`, `interview.yaml`), card id -> one of:
     {drop: <id of the card it duplicates>}
     {replace: [{old, new}, ...]}                      `old` must occur exactly once
-    {append: <markdown>, followUps: [...], prompt: <question>, author: {model, at}}
+    {append: <markdown>, followUps: [...], prompt: <question>, author: {model, at, by?}}
     {hidden: {reason, decidedBy, date}}               may sit next to any key but drop
     {review: {by, model, verdict, at, reasons?}}      may sit next to any key but drop
 `replace` corrects the source text. `append`, `followUps` and `prompt` are ours, not the source's:
 `append` is set apart under its own heading, `prompt` replaces a bare keyword title with an
 interview question and keeps the original title in a note, and all three need `author`, which is
 recorded in `generation.model` so the reviewer can be chosen from a different model family
-(CONTRACT §3). `hidden` is copied to the card's frontmatter; the server and the UI loader leave
+(CONTRACT §3).
+`author.by` names the tool that wrote them when it is not Claude Code (e.g. antigravity for a
+Gemini model). It replaces `generation.by`, so the schema's review gate sees the real author family.
+`hidden` is copied to the card's frontmatter; the server and the UI loader leave
 such cards out (CONTRACT §3, question `hidden`). The file stays so the decision can be undone.
 `review` is the cross-family review record (CONTRACT §3) and is copied to the card's frontmatter
 the same way, so re-extraction does not erase it. The schema checks who may review whom.
@@ -45,8 +48,8 @@ def load(path: Path) -> dict[str, dict]:
             raise ValueError(f"{qid}: hidden needs exactly {sorted(HIDDEN_KEYS)}")
         if "review" in ov and (not isinstance(ov["review"], dict) or not REVIEW_KEYS <= set(ov["review"]) <= REVIEW_KEYS | {"reasons"}):
             raise ValueError(f"{qid}: review needs {sorted(REVIEW_KEYS)} and may add reasons")
-        if "author" in ov and set(ov["author"]) != {"model", "at"}:
-            raise ValueError(f"{qid}: author needs exactly model and at")
+        if "author" in ov and not {"model", "at"} <= set(ov["author"]) <= {"model", "at", "by"}:
+            raise ValueError(f"{qid}: author needs model and at, and may add by")
     return ovs
 
 
@@ -84,7 +87,8 @@ def apply_front(qid: str, front: dict, ov: dict) -> dict:
     if "author" not in ov:
         return front
     gen = front["generation"]
-    front = {**front, "generation": {**gen, "model": f"{gen['model']} + {ov['author']['model']}", "at": str(ov["author"]["at"])}}
+    by = ov["author"].get("by", gen["by"])
+    front = {**front, "generation": {**gen, "by": by, "model": f"{gen['model']} + {ov['author']['model']}", "at": str(ov["author"]["at"])}}
     if "followUps" in ov:
         # id and order follow from the position, so they cannot disagree with it.
         front["followUps"] = [{"id": f"{qid}-f{i}", "order": i, **f} for i, f in enumerate(ov["followUps"], 1)]

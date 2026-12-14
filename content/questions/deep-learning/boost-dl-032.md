@@ -14,7 +14,15 @@ status: draft
 generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
-  at: '2026-12-07'
+  at: '2026-12-14'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P1 followUps[0]: 덜 감쇠되는 것은 ''큰 가중치'' 가 아니라 과거 기울기 제곱이 큰 가중치. 반영: 소유자 수정(fix/mle-gemini-boost-2)'
+  - 'P2 followUps[0]: PyTorch AdamW 는 lr·λ 가 곱해져 학습률과 감쇠가 완전히 분리되지 않음. 반영: 소유자 수정(fix/mle-gemini-boost-2)'
+  at: '2026-12-14'
 followUps:
 - id: boost-dl-032-f1
   order: 1
@@ -26,10 +34,10 @@ followUps:
   - AdamW 는 감쇠를 적응적 갱신과 분리해 가중치에 직접 적용
   - 일반화 향상·학습률과 감쇠 튜닝 분리
   - 편향·정규화층 파라미터는 보통 감쇠 제외
-  modelAnswerKo: '일반 SGD 에서는 손실에 (λ/2)‖w‖² 를 더하는 것과 매 단계 가중치를 조금씩 줄이는 weight decay 가 같습니다. 그런데 Adam 에 L2 항을 더하면 그 기울기 λw 도 다른 기울기와 함께 √v 로 나눠집니다. 기울기가 크게 변해 온 가중치일수록 감쇠가 약해져, 정작 큰 가중치가 덜 줄어드는 비대칭이 생깁니다.
+  modelAnswerKo: '일반 SGD 에서는 손실에 (λ/2)‖w‖² 를 더하는 것과 매 단계 가중치를 조금씩 줄이는 weight decay 가 같습니다. 그런데 Adam 에 L2 항을 더하면 그 기울기 λw 도 다른 기울기와 함께 √v 로 나눠집니다. 과거 기울기 제곱의 평균이 큰 가중치일수록 감쇠가 약해져, 가중치 크기와 무관하게 감쇠 정도가 기울기 이력에 따라 달라지는 비대칭이 생깁니다.
 
 
-    AdamW 는 감쇠를 적응적 갱신에서 떼어 내 매 단계 가중치에 직접 lr·λ·w 를 빼므로 모든 가중치가 같은 비율로 줄어듭니다. 그 결과 일반화가 좋아지고 학습률과 감쇠 계수를 따로 튜닝하기 쉬워져 트랜스포머 학습의 표준이 됐습니다. 보통 편향과 정규화층의 파라미터에는 감쇠를 적용하지 않습니다.'
+    AdamW 는 감쇠를 적응적 갱신에서 떼어 내 매 단계 가중치에 직접 lr·λ·w 를 빼므로 모든 가중치가 같은 비율로 줄어듭니다. 그 결과 일반화가 좋아지고 학습률과 감쇠 계수의 튜닝이 덜 얽혀 트랜스포머 학습의 표준이 됐습니다. 다만 PyTorch 구현처럼 lr·λ 를 곱하면 학습률을 바꿀 때 실효 감쇠도 함께 바뀝니다. 보통 편향과 정규화층의 파라미터에는 감쇠를 적용하지 않습니다.'
   maxScore: 10
 - id: boost-dl-032-f2
   order: 2

@@ -15,10 +15,18 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5 + gemini-4-neon
   at: '2026-12-10'
+review:
+  by: codex
+  model: gpt-6.2-sol
+  verdict: pass
+  reasons:
+  - 1차 codex 검수 fail(지적 반영, fix/mle-gemini-boost-2) 뒤 재검수 pass
+  - 재검수에서 남은 지적 P1·P2 3건(그중 반복 1건)은 코디네이터 지시로 이 PR 에서 반영하지 않음
+  at: '2026-12-14'
 followUps:
 - id: boost-dl-045-f1
   order: 1
-  promptMd: DDP 의 기울기 동기화에 쓰이는 Ring All-Reduce 에서 모델 파라미터 총 크기가 $M$ 바이트이고 GPU 가 $N$ 장일 때, GPU 당 통신량을 유도하고 중앙 GPU 1장이 모든 기울기를 모아 재배포하는 방식과 비교하세요. $M=1\text{ GB}$, $N=8$ 일 때 두 방식의 병목 GPU 기준 송·수신량도 계산하세요.
+  promptMd: DDP 의 기울기 동기화에 쓰이는 Ring All-Reduce 에서 전송하는 기울기 총 크기가 $M$ 바이트이고(파라미터와 같은 dtype 이라고 가정) GPU 가 $N$ 장일 때, GPU 당 통신량을 유도하고 중앙 GPU 1장이 모든 기울기를 모아 재배포하는 방식과 비교하세요. $M=1\text{ GB}$, $N=8$ 일 때 두 방식의 병목 GPU 기준 송·수신량도 계산하세요.
   hintKo: Ring All-Reduce 를 Reduce-Scatter 와 All-Gather 두 단계로 나누어 각 단계의 링 홉 수와 청크 크기를 곱해 보세요.
   rubricKeywords:
   - Reduce-Scatter와 All-Gather 두 단계로 구성
@@ -41,10 +49,10 @@ followUps:
   - 소규모 로컬 배치의 BatchNorm 통계 왜곡과 SyncBatchNorm
   - 검증 DistributedSampler 중복 패딩의 지표 왜곡
   - 조기 종료·체크포인트 등 rank 간 제어 동기화
-  modelAnswerKo: 'DDP 의 hang 과 NCCL 타임아웃은 대개 rank 간 collective 연산 불일치에서 비롯됩니다. 예를 들어 특정 rank 만 검증·조기 종료 조건을 만족해 학습 루프를 먼저 빠져나가면, 나머지 rank 는 다음 역전파의 all-reduce 에서 영원히 대기하게 됩니다. 또한 조건부 분기로 일부 파라미터가 순전파에 참여하지 않으면 해당 버킷의 기울기 훅이 발동하지 않아 동기화가 멈춥니다. 조기 종료 신호는 모든 rank 에 broadcast 로 공유하고, 체크포인트 저장은 rank 0 만 수행하되 collective 호출 순서를 일치시키며, 분기 그래프는 불필요한 미사용 파라미터를 제거하거나 `find_unused_parameters=True` 로 대응합니다.
+  modelAnswerKo: 'DDP 의 hang 과 NCCL 타임아웃은 대개 rank 간 collective 연산 불일치에서 비롯됩니다. 예를 들어 특정 rank 만 검증·조기 종료 조건을 만족해 학습 루프를 먼저 빠져나가면, 나머지 rank 는 다음 역전파의 all-reduce 에서 영원히 대기하게 됩니다. 또한 조건부 분기로 일부 파라미터가 순전파에 참여하지 않으면 해당 버킷의 리덕션이 끝나지 않아, 기본 설정에서는 다음 반복에 `Expected to have finished reduction in the prior iteration` 오류가 나거나 rank 마다 호출이 달라지면 대기·타임아웃이 생깁니다(`find_unused_parameters=True` 나 구조 수정이 필요합니다). 조기 종료 신호는 모든 rank 에 broadcast 로 공유하고, 체크포인트 저장은 rank 0 만 수행하되 collective 호출 순서를 일치시키며, 분기 그래프는 불필요한 미사용 파라미터를 제거하거나 `find_unused_parameters=True` 로 대응합니다.
 
 
-    오류 없이 검증 정확도가 떨어지는 흔한 원인은 정규화 층과 검증 평가 로직입니다. 표준 `BatchNorm` 은 각 GPU 의 로컬 마이크로배치 통계만 쓰므로 GPU 수가 늘어 로컬 배치가 2~4개로 줄면 추정 분산이 커져 성능이 하락합니다. 이때는 rank 간 통계를 동기화하는 `SyncBatchNorm` 으로 변환하거나 배치 크기에 무관한 `LayerNorm`·`GroupNorm` 을 고려합니다. 또한 검증에 `DistributedSampler` 를 그대로 쓰면 데이터 길이를 GPU 수의 배수로 맞추려 앞쪽 샘플을 중복 패딩하므로, 중복을 제거하거나 샘플 수 가중 합산으로 전역 지표를 집계해야 하며 데이터 증강 시드도 rank 별로 분리해 중복 변환을 피해야 합니다.'
+    오류 없이 검증 정확도가 떨어지는 흔한 원인은 정규화 층과 검증 평가 로직입니다. 표준 `BatchNorm` 은 각 GPU 의 로컬 마이크로배치 통계만 쓰므로 GPU 수가 늘어 로컬 배치가 2~4개로 줄면 추정 분산이 커져 성능이 하락합니다. 이때는 rank 간 통계를 동기화하는 `SyncBatchNorm` 으로 변환하거나 배치 크기에 무관한 `LayerNorm`·`GroupNorm` 을 고려합니다. 또한 검증에 `DistributedSampler` 를 그대로 쓰면 데이터 길이를 GPU 수의 배수로 맞추려 앞쪽 샘플을 중복 패딩하므로, 샘플 ID 나 패딩 마스크로 복제분을 뺀 뒤 전역 정답 수와 유효 샘플 수를 합산해야 하며(rank 별 정확도를 샘플 수로 가중 평균해도 복제분은 그대로 남습니다) 데이터 증강 시드도 rank 별로 분리해 중복 변환을 피해야 합니다.'
   maxScore: 10
 - id: boost-dl-045-f3
   order: 3
@@ -54,9 +62,9 @@ followUps:
   - TP는 층마다 빈번한 all-reduce로 노드 내부 NVLink에 배치
   - PP는 스테이지 경계 P2P 통신으로 노드 간 배치 적합
   - PP 유휴 버블 비율 (p-1)/(m+p-1) = 20% 계산
-  - FSDP는 가중치 수집·기울기 분산으로 계산과 통신 중첩
+  - FSDP는 순전파·역전파 때 가중치 all-gather, 역전파 때 기울기 reduce-scatter 를 하고 이를 계산과 중첩
   - 3D 병렬 조합 시 메모리·통신·버블 트레이드오프 조정
-  modelAnswerKo: '텐서 병렬(TP)은 어텐션과 MLP 층 내부의 행렬을 나누므로 모든 Transformer 층의 순전파·역전파마다 임계 경로 위에서 동기 all-reduce(또는 시퀀스 병렬 결합 시 reduce-scatter 와 all-gather)가 발생합니다. 통신 빈도와 지연 민감도가 매우 높으므로 반드시 고대역폭 NVLink 로 연결된 단일 노드 내부(예: 노드 내 TP=8 또는 TP=4)에만 배치합니다. 반면 파이프라인 병렬(PP)은 층을 스테이지로 나누어 경계에서만 점대점(P2P)으로 활성값과 기울기를 주고받으므로 통신량이 적어 느린 노드 간 링크에 배치하기 유리합니다.
+  modelAnswerKo: '텐서 병렬(TP)은 어텐션과 MLP 층 내부의 행렬을 나누므로 모든 Transformer 층의 순전파·역전파마다 임계 경로 위에서 동기 all-reduce(또는 시퀀스 병렬 결합 시 reduce-scatter 와 all-gather)가 발생합니다. 통신 빈도와 지연 민감도가 매우 높으므로 느린 노드 간 링크에서는 층마다 하는 집합 통신 비용이 커지므로 고대역폭 NVLink 로 연결된 단일 노드 내부(예: 노드 내 TP=8 또는 TP=4)에 두는 것이 보통입니다. 반면 파이프라인 병렬(PP)은 층을 스테이지로 나누어 경계에서만 점대점(P2P)으로 활성값과 기울기를 주고받으므로 통신량이 적어 느린 노드 간 링크에 배치하기 유리합니다.
 
 
     다만 PP 는 워밍업·쿨다운 구간에서 GPU 가 노는 파이프라인 버블이 생깁니다. 표준 1F1B 스케줄에서 스테이지 수 $p=4$, 마이크로배치 $m=12$이면 전체 스텝 시간 대비 유휴 비율은 $\frac{p-1}{m+p-1} = \frac{3}{15} = 20\%$이며, 이를 줄이려면 $m$을 늘리거나 인터리브드 스케줄을 써야 합니다. 따라서 4노드 32 GPU 에서는 모델이 1노드 합산 메모리에 들어가면 노드 내 TP=8(또는 HSDP)과 노드 간 데이터 병렬·FSDP=4 조합이 버블 없이 통신을 계산과 겹칠 수 있어 효율적이며, 1노드 메모리를 초과할 때 노드 간에 PP 또는 FSDP 를 단계적으로 도입해 메모리·통신·버블 간 균형을 맞춥니다.'

@@ -388,6 +388,7 @@ def test_override_follow_ups_get_ids_and_record_their_author():
     "{prompt: q}", "{hidden: {reason: r}}", "{hidden: yes}", "{drop: y, hidden: {reason: r, decidedBy: human, date: 2026-12-02}}",
     "{review: {by: antigravity, model: g, verdict: pass}}", "{review: {by: a, model: g, verdict: pass, at: 2026-12-10, x: 1}}",
     "{drop: y, review: {by: antigravity, model: g, verdict: pass, at: 2026-12-10}}",
+    "{append: t, author: {model: m, at: 2026-12-10, who: x}}",
 ])
 def test_override_file_rejects_malformed_entries(tmp_path, ov):
     from study_pipeline import overrides
@@ -414,6 +415,14 @@ def test_override_hidden_is_copied_to_the_front_without_touching_generation():
     out = apply_front("q1", front, {"hidden": hidden})
     assert out["hidden"] == hidden and out["generation"] is front["generation"]
     assert "hidden" not in front
+
+
+def test_override_author_by_replaces_generation_by():
+    from study_pipeline.overrides import apply_front
+    front = {"id": "q1", "generation": {"by": "claude-code", "model": "rule@1", "at": "2026-11-15"}}
+    ov = {"followUps": [{"promptMd": "a"}], "author": {"by": "antigravity", "model": "gemini-x", "at": "2026-12-10"}}
+    assert apply_front("q1", front, ov)["generation"] == {"by": "antigravity", "model": "rule@1 + gemini-x", "at": "2026-12-10"}
+    assert apply_front("q1", front, {**ov, "author": AUTHOR})["generation"]["by"] == "claude-code"
 
 
 def test_override_review_is_copied_to_the_front_with_a_string_date(tmp_path):
