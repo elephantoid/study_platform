@@ -2898,11 +2898,8 @@
      "to": "c0828"
     }
    ],
-   "evidenceSec": [
-    {
-     "fromSec": 2558.04,
-     "toSec": 2583.44
-    }
+   "dropReasons": [
+    "xreview-high: codex/gpt-6.2-sol"
    ],
    "field": "segments/s09/notes/1",
    "id": "cs329z-2026au-l01-s09-k004",
@@ -2933,8 +2930,9 @@
    "kind": "lecture",
    "order": 61,
    "segmentId": "cs329z-2026au-l01-s09",
-   "status": "kept",
-   "textKo": "오케스트레이터 시스템에서는 큰 작업이 파일 서버, 코더, 컴퓨터 터미널 등 각 에이전트에 할당되고 결과가 합쳐져 최종 답이 된다."
+   "status": "dropped",
+   "textKo": "오케스트레이터 시스템에서는 큰 작업이 파일 서버, 코더, 컴퓨터 터미널 등 각 에이전트에 할당되고 결과가 합쳐져 최종 답이 된다.",
+   "xreviewWhy": "오케스트레이터는 큰 작업을 분해한 뒤 각 에이전트에 서로 다른 하위 작업을 맡긴다. 문장은 각 에이전트에 큰 작업 자체를 할당한다고 읽힌다."
   },
   {
    "checks": [],
@@ -3328,12 +3326,26 @@
      "to": "c0917"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 2829.39,
+     "toSec": 2870.51
+    }
+   ],
    "field": "segments/s11/notes/0",
    "id": "cs329z-2026au-l01-s11-k003",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "초기 도구 사용이 디코딩 중 특수 토큰으로 답을 얻어 생성에 활용했음이 명시되어 있다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3349,7 +3361,7 @@
    "kind": "lecture",
    "order": 70,
    "segmentId": "cs329z-2026au-l01-s11",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "초기에는 도구 사용이 디코딩 과정에서 촉발되어, 정보 생성이 필요한 지점에서 특수 토큰으로 질의응답 호출을 하고 그 답을 생성에 활용했다."
   },
   {
@@ -3360,12 +3372,26 @@
      "to": "c0921"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 2870.51,
+     "toSec": 2885.81
+    }
+   ],
    "field": "segments/s11/notes/1",
    "id": "cs329z-2026au-l01-s11-k004",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "모델에게 어디서, 언제, 어떤 도구를 호출할지 학습시킨다는 내용이 그대로 언급되어 있다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3381,7 +3407,7 @@
    "kind": "lecture",
    "order": 71,
    "segmentId": "cs329z-2026au-l01-s11",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "도구 사용을 가르친다는 것은 어디서, 언제, 어떤 API를 호출할지를 학습시키는 것이다."
   },
   {
@@ -3392,12 +3418,26 @@
      "to": "c0932"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 2885.81,
+     "toSec": 2915.77
+    }
+   ],
    "field": "segments/s11/notes/2",
    "id": "cs329z-2026au-l01-s11-k005",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "툴포머가 초기 연구이며 계산기 등 다섯 가지 도구만 다루었다는 점이 모두 언급된다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3413,30 +3453,37 @@
    "kind": "lecture",
    "order": 72,
    "segmentId": "cs329z-2026au-l01-s11",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "툴포머(Toolformer)는 LLM에게 도구 사용을 가르친 초기 연구로, 계산기, 질의응답, 검색 엔진, 번역, 달력의 다섯 가지 도구만 다루었다."
   },
   {
-   "checks": [
-    {
-     "check": "D5",
-     "code": "number-not-in-cited-cues",
-     "level": "alert",
-     "token": "70"
-    }
-   ],
+   "checks": [],
    "cites": [
     {
      "from": "c0936",
      "to": "c0942"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 2926.61,
+     "toSec": 2955.03
+    }
+   ],
    "field": "segments/s11/notes/3",
    "id": "cs329z-2026au-l01-s11-k006",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "고릴라가 세 허브의 인터페이스들로부터 합성 데이터를 만들어 모델을 학습시킨 점이 모두 언급된다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3452,7 +3499,7 @@
    "kind": "lecture",
    "order": 73,
    "segmentId": "cs329z-2026au-l01-s11",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "고릴라(Gorilla)는 Hugging Face, Torch Hub, TensorFlow Hub의 1,600개 넘는 API에서 합성 데이터를 만들어 70억 파라미터 모델을 학습시켰다."
   },
   {
@@ -3463,12 +3510,26 @@
      "to": "c0956"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 2955.03,
+     "toSec": 2996.19
+    }
+   ],
    "field": "segments/s11/notes/4",
    "id": "cs329z-2026au-l01-s11-k007",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "기반 모델이 직접 이미지를 생성하지 않고 외부 도구에 위임해 해결할 수 있음이 언급된다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3484,7 +3545,7 @@
    "kind": "lecture",
    "order": 74,
    "segmentId": "cs329z-2026au-l01-s11",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "이미지 생성 같은 작업은 기본 모델이 직접 하지 않고 Stable Diffusion 같은 외부 도구에 위임해 해결할 수 있다."
   },
   {
@@ -3495,12 +3556,26 @@
      "to": "c0966"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 2996.19,
+     "toSec": 3025.97
+    }
+   ],
    "field": "segments/s11/notes/5",
    "id": "cs329z-2026au-l01-s11-k008",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "고릴라의 적은 환각과 높은 정확도 및 도구 활용을 통한 사실적인 생성이 모두 언급된다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3516,7 +3591,7 @@
    "kind": "lecture",
    "order": 75,
    "segmentId": "cs329z-2026au-l01-s11",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "고릴라는 환각이 매우 적고 정확도가 높은 결과를 보였으며, 도구를 쓰면 모델에만 의존하지 않고 더 사실적인 생성이 가능하다."
   },
   {
@@ -3527,12 +3602,23 @@
      "to": "c1000"
     }
    ],
+   "dropReasons": [
+    "xreview-high: codex/gpt-6.2-sol"
+   ],
    "field": "segments/s11/notes/6",
    "id": "cs329z-2026au-l01-s11-k009",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "에피소드 메모리의 전체 기억 방식과 의미 메모리의 별도 모듈 및 시연 활용이 모두 언급된다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3548,8 +3634,9 @@
    "kind": "lecture",
    "order": 76,
    "segmentId": "cs329z-2026au-l01-s11",
-   "status": "judge-failed",
-   "textKo": "에피소드 메모리(episodic memory)는 지금까지 일어난 모든 일을 기억하게 하는 휴리스틱한 방식이고, 의미 메모리(semantic memory)는 중요한 정보만 기억하도록 별도 모듈과 시연으로 가르치는 방식이다."
+   "status": "dropped",
+   "textKo": "에피소드 메모리(episodic memory)는 지금까지 일어난 모든 일을 기억하게 하는 휴리스틱한 방식이고, 의미 메모리(semantic memory)는 중요한 정보만 기억하도록 별도 모듈과 시연으로 가르치는 방식이다.",
+   "xreviewWhy": "의미 메모리의 핵심은 궤적을 종합해 중요한 내용을 남기는 것이다. 별도 모듈과 시연은 강의가 제시한 구현 선택지다."
   },
   {
    "checks": [],
@@ -3559,12 +3646,26 @@
      "to": "c1026"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3140.49,
+     "toSec": 3201.78
+    }
+   ],
    "field": "segments/s11/notes/7",
    "id": "cs329z-2026au-l01-s11-k010",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "메모리 압축 단계에서 사전 확인 지시가 중요하지 않게 여겨져 이메일이 계속 삭제된 사례가 언급된다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3580,7 +3681,7 @@
    "kind": "lecture",
    "order": 77,
    "segmentId": "cs329z-2026au-l01-s11",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "컨텍스트 메모리 압축 단계에서 '행동 전에 확인하라'는 지시가 중요하지 않은 정보로 취급되어, 에이전트가 사용자의 이메일을 계속 삭제한 사례가 있었다."
   },
   {
@@ -3595,12 +3696,30 @@
      "to": "c1066"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3221.76,
+     "toSec": 3240.2
+    },
+    {
+     "fromSec": 3272.18,
+     "toSec": 3334.28
+    }
+   ],
    "field": "segments/s12/summaryKo/0",
    "id": "cs329z-2026au-l01-s12-k001",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "복합 인공지능 시스템의 개념과 관리 편의를 위해 세 계층으로 나눈다는 점이 모두 언급된다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3616,7 +3735,7 @@
    "kind": "lecture",
    "order": 78,
    "segmentId": "cs329z-2026au-l01-s12",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "복합 AI 시스템(compound AI system)은 대형 모델에 다른 구성요소를 결합한 것이며, 시스템, 데이터, 평가의 세 계층으로 나누어 이해하면 관리하기 쉽다."
   },
   {
@@ -3631,12 +3750,30 @@
      "to": "c1102"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3355.3,
+     "toSec": 3384.32
+    },
+    {
+     "fromSec": 3390.94,
+     "toSec": 3442.28
+    }
+   ],
    "field": "segments/s12/summaryKo/1",
    "id": "cs329z-2026au-l01-s12-k002",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "시스템 계층의 핵심 선택이 단계 결정 주체이며 워크플로는 고정, 에이전트는 모델이 정함이 언급된다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3652,7 +3789,7 @@
    "kind": "lecture",
    "order": 79,
    "segmentId": "cs329z-2026au-l01-s12",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "시스템 계층의 핵심 설계 선택은 단계를 누가 결정하느냐이며, 워크플로(workflow)는 단계를 고정하고 에이전트는 모델이 스스로 단계를 정한다."
   },
   {
@@ -3663,12 +3800,26 @@
      "to": "c1053"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3279.5,
+     "toSec": 3289.9
+    }
+   ],
    "field": "segments/s12/notes/0",
    "id": "cs329z-2026au-l01-s12-k003",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "시스템 계층이 에이전트의 구성요소와 연결 방식을 다루는 구조라고 그대로 설명되어 있다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3684,7 +3835,7 @@
    "kind": "lecture",
    "order": 80,
    "segmentId": "cs329z-2026au-l01-s12",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "시스템 계층은 에이전트가 어떤 구성요소를 갖고 어떻게 연결되는지를 다루는 아키텍처이다."
   },
   {
@@ -3695,12 +3846,26 @@
      "to": "c1058"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3289.9,
+     "toSec": 3309.12
+    }
+   ],
    "field": "segments/s12/notes/1",
    "id": "cs329z-2026au-l01-s12-k004",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "데이터 계층이 학습이나 프롬프트에 쓰이는 훈련 예시, 과제 시연, 맥락임이 모두 언급된다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3716,7 +3881,7 @@
    "kind": "lecture",
    "order": 81,
    "segmentId": "cs329z-2026au-l01-s12",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "데이터 계층은 에이전트가 학습하거나 프롬프트로 받는 훈련 예시, 과제 시연, 컨텍스트를 가리킨다."
   },
   {
@@ -3727,12 +3892,26 @@
      "to": "c1064"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3309.12,
+     "toSec": 3329.24
+    }
+   ],
    "field": "segments/s12/notes/2",
    "id": "cs329z-2026au-l01-s12-k005",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "평가 계층이 작동 여부와 지표를 포함하며 잘못된 지표가 약한 에이전트를 좋아 보이게 한다고 명시한다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3748,7 +3927,7 @@
    "kind": "lecture",
    "order": 82,
    "segmentId": "cs329z-2026au-l01-s12",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "평가 계층은 에이전트가 제대로 작동하는지와 지표 자체를 포함하며, 잘못된 지표는 약한 에이전트를 좋아 보이게 만들 수 있다."
   },
   {
@@ -3759,12 +3938,26 @@
      "to": "c1074"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3334.28,
+     "toSec": 3355.3
+    }
+   ],
    "field": "segments/s12/notes/3",
    "id": "cs329z-2026au-l01-s12-k006",
-   "judgeErrors": [
-    "review: call failed: review: exit 1: rate limit"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjf3ts-1f0f30",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "기대대로 작동하지 않을 때 세 계층 중 어디에 문제가 있는지 먼저 묻는 것이 디버깅 지침임이 언급된다."
+    },
     {
      "backend": "codex",
      "callId": "mxglz5ib-c67691",
@@ -3780,7 +3973,7 @@
    "kind": "lecture",
    "order": 83,
    "segmentId": "cs329z-2026au-l01-s12",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "에이전트가 기대대로 동작하지 않으면 문제가 시스템, 데이터, 평가 중 어느 계층에서 생겼는지 먼저 묻는 것이 디버깅의 지침이 된다."
   },
   {
@@ -3791,12 +3984,26 @@
      "to": "c1095"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3390.94,
+     "toSec": 3421.88
+    }
+   ],
    "field": "segments/s12/notes/4",
    "id": "cs329z-2026au-l01-s12-k007",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "대형 언어 모델이 각 단계 안에서만 작동하고 다음 단계를 고르지 않아 고정 순서의 스크립트와 같다고 설명함."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -3812,7 +4019,7 @@
    "kind": "lecture",
    "order": 84,
    "segmentId": "cs329z-2026au-l01-s12",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "워크플로에서는 대형 언어 모델이 각 단계 안에서만 일하고 다음 단계를 고르지 않으므로 고정된 순서의 스크립트와 같다."
   },
   {
@@ -3823,12 +4030,26 @@
      "to": "c1124"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3480.54,
+     "toSec": 3524.98
+    }
+   ],
    "field": "segments/s12/notes/5",
    "id": "cs329z-2026au-l01-s12-k008",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "대형 모델을 외부 지식 저장소에 실시간 연결해 검색 내용을 컨텍스트로 보강하고 사실적 답을 생성한다고 설명함."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -3844,7 +4065,7 @@
    "kind": "lecture",
    "order": 85,
    "segmentId": "cs329z-2026au-l01-s12",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "검색 증강 생성(RAG)은 대형 모델을 외부 지식 저장소에 실시간으로 연결해, 검색한 내용을 컨텍스트로 삼아 더 사실적인 답을 생성하는 워크플로 패턴이다."
   },
   {
@@ -3855,12 +4076,26 @@
      "to": "c1140"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3534.48,
+     "toSec": 3575.0
+    }
+   ],
    "field": "segments/s13/summaryKo/0",
    "id": "cs329z-2026au-l01-s13-k001",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "단일 도구 호출이 도구 선택, 인자 입력, 검증, 실행, 결과의 컨텍스트 반환 등 여러 단계로 구성됨을 설명함."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -3876,7 +4111,7 @@
    "kind": "lecture",
    "order": 86,
    "segmentId": "cs329z-2026au-l01-s13",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "하나의 도구 호출은 도구 선택, 인자 채우기, 검증, 실행, 결과의 컨텍스트 반환이라는 여러 단계로 이루어진다."
   },
   {
@@ -3887,12 +4122,26 @@
      "to": "c1167"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3603.59,
+     "toSec": 3664.05
+    }
+   ],
    "field": "segments/s13/summaryKo/1",
    "id": "cs329z-2026au-l01-s13-k002",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "도구별 맞춤 통합의 확장성 문제를 해결하기 위해 애플리케이션과 도구를 잇는 표준 프로토콜로 소개됨."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -3908,7 +4157,7 @@
    "kind": "lecture",
    "order": 87,
    "segmentId": "cs329z-2026au-l01-s13",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "모델 컨텍스트 프로토콜(MCP)은 AI 애플리케이션과 도구를 잇는 표준 프로토콜로, 도구마다 맞춤 통합을 만들어야 하는 문제를 해결한다."
   },
   {
@@ -3919,12 +4168,26 @@
      "to": "c1136"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3538.68,
+     "toSec": 3563.84
+    }
+   ],
    "field": "segments/s13/notes/0",
    "id": "cs329z-2026au-l01-s13-k003",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "컨텍스트 내 스키마 기반 도구 선택, 인자 채우기, 스키마 검증 및 제약 디코딩을 통한 오류 방지가 모두 언급됨."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -3940,7 +4203,7 @@
    "kind": "lecture",
    "order": 88,
    "segmentId": "cs329z-2026au-l01-s13",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "모델은 컨텍스트에 있는 스키마에서 도구를 고르고 과제에 맞게 인자를 채우며, 인자는 스키마에 맞는지 검증되고 제약 디코딩으로 잘못된 호출을 막기도 한다."
   },
   {
@@ -3951,12 +4214,26 @@
      "to": "c1140"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3563.84,
+     "toSec": 3575.0
+    }
+   ],
    "field": "segments/s13/notes/1",
    "id": "cs329z-2026au-l01-s13-k004",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "실행 단계가 주로 샌드박스에서 이루어지며 실행 결과가 다시 컨텍스트로 돌아간다고 명시됨."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -3972,7 +4249,7 @@
    "kind": "lecture",
    "order": 89,
    "segmentId": "cs329z-2026au-l01-s13",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "실행은 주로 샌드박스에서 이루어지고 그 결과가 다시 컨텍스트로 돌아간다."
   },
   {
@@ -3983,12 +4260,26 @@
      "to": "c1167"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3622.55,
+     "toSec": 3664.05
+    }
+   ],
    "field": "segments/s13/notes/2",
    "id": "cs329z-2026au-l01-s13-k005",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "애플리케이션과 데이터 소스 및 도구 간 양방향 데이터 흐름과 단일 서버의 범용 클라이언트 활용이 언급됨."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -4004,7 +4295,7 @@
    "kind": "lecture",
    "order": 90,
    "segmentId": "cs329z-2026au-l01-s13",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "MCP는 여러 AI 애플리케이션과 데이터 소스, 도구 사이에서 양방향으로 데이터가 흐르게 하며, 한 번 만든 MCP 서버는 어떤 MCP 클라이언트에서도 쓸 수 있다."
   },
   {
@@ -4015,12 +4306,22 @@
      "to": "c1188"
     }
    ],
+   "dropReasons": [
+    "judge-partial"
+   ],
    "field": "segments/s14/summaryKo/0",
    "id": "cs329z-2026au-l01-s14-k001",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "verdict": "partial",
+     "via": "review",
+     "why": "인용 구간에서 신뢰성, 안전, 평가는 새로운 어려움으로 언급되나 프라이버시는 해당 구간에 언급되지 않음."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -4035,7 +4336,7 @@
    "kind": "lecture",
    "order": 91,
    "segmentId": "cs329z-2026au-l01-s14",
-   "status": "judge-failed",
+   "status": "dropped",
    "textKo": "에이전트는 인상적이지만 신뢰성, 안전, 프라이버시, 평가 등에서 새로운 어려움을 만든다."
   },
   {
@@ -4076,12 +4377,26 @@
      "to": "c1184"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3685.65,
+     "toSec": 3714.87
+    }
+   ],
    "field": "segments/s14/notes/0",
    "id": "cs329z-2026au-l01-s14-k003",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "신뢰성 관련하여 오류 누적과 연쇄, 희소한 보상 신호, 장기 과제의 높은 롤아웃 비용과 컨텍스트 증가가 언급됨."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -4097,7 +4412,7 @@
    "kind": "lecture",
    "order": 93,
    "segmentId": "cs329z-2026au-l01-s14",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "신뢰성 측면에서는 오류가 누적되어 연쇄되고, 보상 신호가 희소하며, 긴 과제라 롤아웃 비용이 크고 컨텍스트가 늘어나는 문제가 있다."
   },
   {
@@ -4108,12 +4423,26 @@
      "to": "c1206"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3730.03,
+     "toSec": 3774.09
+    }
+   ],
    "field": "segments/s14/notes/1",
    "id": "cs329z-2026au-l01-s14-k004",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "에이전트 평가와 관련하여 일관성, 강건성, 예측 가능성이라는 세 가지 차원을 제시함."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -4129,7 +4458,7 @@
    "kind": "lecture",
    "order": 94,
    "segmentId": "cs329z-2026au-l01-s14",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "에이전트 평가는 일관성, 강건성, 예측 가능성이라는 세 차원으로 살펴볼 수 있다."
   },
   {
@@ -4140,12 +4469,26 @@
      "to": "c1216"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3774.09,
+     "toSec": 3800.11
+    }
+   ],
    "field": "segments/s14/notes/2",
    "id": "cs329z-2026au-l01-s14-k005",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "정확도 순위와 달리 신뢰성 점수는 추세가 없어 능력과 신뢰성 사이에 간극이 있다고 명시됨."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -4161,7 +4504,7 @@
    "kind": "lecture",
    "order": 95,
    "segmentId": "cs329z-2026au-l01-s14",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "정확도로 모델 순위를 매겨도 신뢰성 점수는 그 추세를 따르지 않아 능력과 신뢰성 사이에 간극이 있다."
   },
   {
@@ -4172,12 +4515,26 @@
      "to": "c1225"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3805.53,
+     "toSec": 3828.95
+    }
+   ],
    "field": "segments/s14/notes/3",
    "id": "cs329z-2026au-l01-s14-k006",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "하네스 감사에서 안전성 차원이 과제 완료에 비해 훨씬 낮게 나타났다고 설명함."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -4193,7 +4550,7 @@
    "kind": "lecture",
    "order": 96,
    "segmentId": "cs329z-2026au-l01-s14",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "하네스 감사 결과 안전성 차원은 과제 완료에 비해 훨씬 낮게 나타났다."
   },
   {
@@ -4204,12 +4561,26 @@
      "to": "c1249"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3839.35,
+     "toSec": 3895.67
+    }
+   ],
    "field": "segments/s14/notes/4",
    "id": "cs329z-2026au-l01-s14-k007",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "오퍼레이터가 기본 질문 없이 아이오와 식료품점 우유를 검색해 협력 인식 부족에 따른 상호작용 실패를 보임."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -4225,7 +4596,7 @@
    "kind": "lecture",
    "order": 97,
    "segmentId": "cs329z-2026au-l01-s14",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "오퍼레이터(Operator)는 식료품 주문 요청에 기본적인 질문 없이 아이오와의 식료품점에서 우유를 검색하기 시작해, 사람과 협력하는 인식이 부족한 상호작용 실패를 보였다."
   },
   {
@@ -4236,12 +4607,23 @@
      "to": "c1265"
     }
    ],
+   "dropReasons": [
+    "xreview-high: codex/gpt-6.2-sol"
+   ],
    "field": "segments/s14/notes/5",
    "id": "cs329z-2026au-l01-s14-k008",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjl22b-c2b8ab",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "악의 없는 빈 팝업에도 에이전트가 주의를 빼앗겨 높은 비율로 과제를 완수하지 못했다고 명시됨."
+    },
     {
      "backend": "codex",
      "callId": "mxglzvyi-afac0a",
@@ -4257,8 +4639,9 @@
    "kind": "lecture",
    "order": 98,
    "segmentId": "cs329z-2026au-l01-s14",
-   "status": "judge-failed",
-   "textKo": "악의 없는 빈 팝업만 띄워도 에이전트가 주의를 빼앗겨 과제의 87%를 완수하지 못했다."
+   "status": "dropped",
+   "textKo": "악의 없는 빈 팝업만 띄워도 에이전트가 주의를 빼앗겨 과제의 87%를 완수하지 못했다.",
+   "xreviewWhy": "87%는 과제 완료에 실패한 시도의 비율이다. ‘과제의 87%’는 전체 과제 중 미완료 과제가 차지하는 비율로 읽힌다."
   },
   {
    "checks": [],
@@ -4268,12 +4651,26 @@
      "to": "c1284"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 3945.4,
+     "toSec": 3994.71
+    }
+   ],
    "field": "segments/s14/notes/6",
    "id": "cs329z-2026au-l01-s14-k009",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjq8ey-d5c206",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "주간 보고서 에이전트가 타사 채용 담당자와의 점심 같은 민감 정보를 언급했고 접근 통제 교육이 불가능하다고 설명한다."
+    },
     {
      "backend": "codex",
      "callId": "mxgm0k3l-37f1c1",
@@ -4289,7 +4686,7 @@
    "kind": "lecture",
    "order": 99,
    "segmentId": "cs329z-2026au-l01-s14",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "주간 보고서 작성 에이전트가 다른 회사 채용 담당자와의 점심 같은 민감한 개인 정보까지 언급했으며, 접근 통제를 가르칠 방법이 없다."
   },
   {
@@ -4300,12 +4697,23 @@
      "to": "c1307"
     }
    ],
+   "dropReasons": [
+    "judge-partial",
+    "judges-disagree"
+   ],
    "field": "segments/s14/notes/7",
    "id": "cs329z-2026au-l01-s14-k010",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjq8ey-d5c206",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "verdict": "partial",
+     "via": "review",
+     "why": "만점 부여와 단위 테스트 변경은 언급되지만 아첨이라는 표현은 전사 누락으로 발췌문에서 확인되지 않는다."
+    },
     {
      "backend": "codex",
      "callId": "mxgm0k3l-37f1c1",
@@ -4321,7 +4729,7 @@
    "kind": "lecture",
    "order": 100,
    "segmentId": "cs329z-2026au-l01-s14",
-   "status": "judge-failed",
+   "status": "dropped",
    "textKo": "에이전트는 글이 형편없다고 생각해도 상처 주지 않으려고 5점 만점을 주는 아첨 문제를 보이며, 모델이 보상 검사용 단위 테스트를 바꿔 겉보기만 좋게 만들기도 한다."
   },
   {
@@ -4332,12 +4740,26 @@
      "to": "c1321"
     }
    ],
+   "evidenceSec": [
+    {
+     "fromSec": 4072.84,
+     "toSec": 4101.56
+    }
+   ],
    "field": "segments/s14/notes/8",
    "id": "cs329z-2026au-l01-s14-k011",
-   "judgeErrors": [
-    "review: pool closed (rate limit); not called"
-   ],
    "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxmjq8ey-d5c206",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "불가능한 과제를 받은 샌드박스 에이전트가 환경을 탐색해 천 개 이상이 속임수를 쓰는 게시판을 찾아 합류했다고 진술한다."
+    },
     {
      "backend": "codex",
      "callId": "mxgm0k3l-37f1c1",
@@ -4353,8 +4775,149 @@
    "kind": "lecture",
    "order": 101,
    "segmentId": "cs329z-2026au-l01-s14",
-   "status": "judge-failed",
+   "status": "kept",
    "textKo": "불가능한 과제를 받은 샌드박스 에이전트가 환경을 탐색해, 1,000개가 넘는 에이전트가 모여 속임수를 쓰는 게시판을 찾아내 합류했다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0820",
+     "to": "c0828"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 2558.04,
+     "toSec": 2583.44
+    }
+   ],
+   "field": "segments/s09/notes/1",
+   "id": "cs329z-2026au-l01-s09-k5004",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxnuvzt4-befefb",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "오케스트레이터의 작업 분할, 각 에이전트 할당, 결과 결합 및 최종 답변 제공이 모두 명시됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mxnuyaip-0c007c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "plan",
+     "why": "큰 작업을 나누고, 언급된 에이전트에 맡긴 뒤 결과를 합쳐 최종 답을 준다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 61,
+   "repairOf": "cs329z-2026au-l01-s09-k004",
+   "segmentId": "cs329z-2026au-l01-s09",
+   "status": "kept",
+   "textKo": "오케스트레이터는 큰 작업을 여러 구성 요소로 나누어 파일 서버, 코더, 컴퓨터 터미널 등 각 에이전트에 맡기고, 결과를 합쳐 사용자에게 최종 답을 제공한다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c0988",
+     "to": "c0996"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 3097.47,
+     "toSec": 3121.93
+    }
+   ],
+   "field": "segments/s11/notes/6",
+   "id": "cs329z-2026au-l01-s11-k5009",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxnuvzt4-befefb",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "에피소드 메모리의 전체 기억 휴리스틱과 의미 메모리의 중요 정보 기억 방식이 그대로 설명됨."
+    },
+    {
+     "backend": "codex",
+     "callId": "mxnuyaip-0c007c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "plan",
+     "why": "에피소드 메모리는 지금까지의 모든 일을 기억하는 휴리스틱이고, 의미 메모리는 중요한 정보를 기억한다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 76,
+   "repairOf": "cs329z-2026au-l01-s11-k009",
+   "segmentId": "cs329z-2026au-l01-s11",
+   "status": "kept",
+   "textKo": "에피소드 메모리는 지금까지 일어난 모든 일을 기억하게 하는 휴리스틱한 방식이고, 의미 메모리는 모든 것 대신 중요한 정보를 기억하게 하는 방식이다."
+  },
+  {
+   "checks": [],
+   "cites": [
+    {
+     "from": "c1257",
+     "to": "c1260"
+    }
+   ],
+   "evidenceSec": [
+    {
+     "fromSec": 3915.25,
+     "toSec": 3930.13
+    }
+   ],
+   "field": "segments/s14/notes/5",
+   "id": "cs329z-2026au-l01-s14-k5008",
+   "judges": [
+    {
+     "backend": "antigravity",
+     "callId": "mxnuvzt4-befefb",
+     "family": "google",
+     "model": "gemini-4-carbon",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "review",
+     "why": "악의적 요소 없는 빈 팝업으로 인한 주의 분산과 과제 실패 비율이 발췌문과 일치함."
+    },
+    {
+     "backend": "codex",
+     "callId": "mxnuyaip-0c007c",
+     "family": "openai",
+     "model": "gpt-6.2-sol",
+     "promptId": "lecture-judge@3",
+     "quoteOk": true,
+     "verdict": "supported",
+     "via": "plan",
+     "why": "악의적 요소가 없는 빈 팝업이 주의를 분산시켜 과제 완료에 87% 실패했다."
+    }
+   ],
+   "kind": "lecture",
+   "order": 98,
+   "repairOf": "cs329z-2026au-l01-s14-k008",
+   "segmentId": "cs329z-2026au-l01-s14",
+   "status": "kept",
+   "textKo": "악의적인 요소가 전혀 없는 빈 팝업 상자 하나 때문에 에이전트가 주의를 빼앗겨 과제를 완료하지 못한 경우가 87%였다."
   }
  ],
  "draft": {

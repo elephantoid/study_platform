@@ -97,7 +97,7 @@ uv run ingest lecture-sample --labels ~/.cache/study-platform/raw/work/labels/<n
 | D2 | 인용이 문장의 구간 안(±30초) | drop |
 | D3 | 범위가 앞으로 흐르고 겹치지 않음 / 같은 필드 안에서 문장 순서가 30초 넘게 거꾸로 가면 경보 / 카드 `timestampSec` 이 구간 안에 있고 단조 증가 | drop / 경보 |
 | D4 | 영문 용어가 인용 cue ±60초에 있음. 대소문자·하이픈 무시, 복수형, 2~3단어 결합(SWE-bench), 약어 머리글자, 6자 이상은 편집 거리 1, 별칭(`pipeline/overrides/aliases.yaml`) | 경보 |
-| D5 | 숫자(ISO 날짜, 1,600, 95%, "다섯 가지" 같은 한국어 수사)가 인용 cue ±60초에 있음. 영어 수사("one thousand six hundred", "fifty percent")도 셈 | 경보 |
+| D5 | 숫자(ISO 날짜, 1,600, 95%, "다섯 가지" 같은 한국어 수사)가 인용 cue ±60초에 있음. 영어 수사("one thousand six hundred", "fifty percent")도 셈. 단위는 값으로 비교한다: 문장의 "70억"은 7000000000 이고 자막의 "7 billion"과 맞는다. 맨 "70"은 "70억"의 근거가 되지 않는다 (2026-12-15) | 경보 |
 | D6 | 슬라이드 번호는 PDF 덱이 있을 때만 쓸 수 있고 `deckPageCount` 이하여야 함. 홈페이지 URL 은 덱이 아니다. 파일 단위로는 기존 `check.slide_provenance` 를 재사용 | drop |
 | D7 | 자막 12단어 연속 복사. `ingest check` 와 같은 함수(`check.find_copy`·`shingles_of`) | drop |
 | D8 | 메타 문장은 팩의 `m*` 출처를 인용해야 하고 값(날짜·숫자·용어)이 그 출처에 있어야 함 | drop |
@@ -187,6 +187,11 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
   uv run ingest lecture-repair --only <lid> --judged <run>/judged.json --max-calls 9   # -> <run>/repaired.json
   uv run ingest lecture-render --only <lid> --judged <run>/repaired.json
   ```
+- **교차 검수 HIGH 고쳐 쓰기 (`--xreview-high`, 2026-12-15 주인 결정):** 판정자 둘은 supported 였지만 교차 검수(P5)가 HIGH 로 본 문장만 고친다. 이 원장에 대한 xreview 결과가 있어야 한다. HIGH 문장을 `xreview-high: <검수자>` 로 버리고 검수 이유를 `xreviewWhy` 에 남긴다. 프롬프트에는 판정자 이유 대신 그 이유가 들어간다. 판정 drop 은 건드리지 않는다. `checks.run` 이 상태를 다시 계산하므로 판정 뒤에 같은 drop 을 한 번 더 적용한다. 고친 문장은 판정자 2명과 교차 검수를 다시 통과해야 한다.
+  ```sh
+  uv run ingest lecture-repair --only <lid> --judged <run>/judged.json --xreview-high --max-calls 3   # Sonnet 1 + 판정 2
+  ```
+  - L01 실측: s09-k004·s11-k009·s14-k008 → 고친 3문장 모두 kept, 재검수 HIGH 0 / MED 10 / LOW 2.
 - **실측 (2026-12-02, L01 두 강의, 호출 18회 성공·0 실패):**
   - CME295: 대상 23 → 고친 23, kept 20 · dropped 3 (range-too-long 2, judge-partial 1). kept 90 → 110.
   - CS329Z: 대상 20 → 고친 20, kept 16 · dropped 4 (judge-partial·judges-disagree). kept 87 → 103.

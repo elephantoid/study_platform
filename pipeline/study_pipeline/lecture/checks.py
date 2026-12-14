@@ -17,6 +17,7 @@ D4/D5 are alerts, not drops: ASR spelling and paraphrase make them noisy (report
 import json
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal
 from fnmatch import fnmatch
 from functools import lru_cache
 
@@ -75,6 +76,10 @@ _SLIDE_REFS = [
 ]
 _NUM = re.compile(r"(?<![A-Za-z0-9_.\-])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)")
 _DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+# A Korean large-number unit right after the digits: 70억 is 7,000,000,000, not 70 (2026-12-15, L01 "7 billion").
+_KO_SCALE = {"천": 10**3, "만": 10**4, "억": 10**8, "조": 10**12}
+_KO_SCALED = re.compile(r"(?<![A-Za-z0-9_.\-])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?([천만억조])")
+_EN_SCALED = re.compile(r"(?<![A-Za-z0-9_.\-])(\d+(?:\.\d+)?)\s+(thousand|million|billion|trillion)\b", re.I)
 _KO_NATIVE = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10}
 _KO_COUNTER = re.compile(
     r"(?<![가-힣])(" + "|".join(sorted(_KO_NATIVE, key=len, reverse=True)) + r")\s?(가지|갈래|개|단계|명|축|번|종|층|요소|계층|부분|범주|유형)"
@@ -119,11 +124,18 @@ def _num_value(s: str) -> str:
     return str(int(float(s))) if float(s).is_integer() else str(float(s))
 
 
+def _scaled(digits: str, scale: int) -> str:
+    return _num_value(str(Decimal(digits.replace(",", "")) * scale))
+
+
 def numbers(text: str) -> list[str]:
     """Numbers the claim asserts, as normalized strings. Slide refs and digits glued to terms (GPT-4) excluded."""
     text = _strip_slide_refs(text)
     out = _DATE.findall(text)  # an ISO date is one token, not three numbers
     text = _DATE.sub(" ", text)
+    for m in _KO_SCALED.finditer(text):  # the scaled value only: a bare 70 in the cues must not back 70억
+        out.append(_scaled(m.group(1), _KO_SCALE[m.group(2)]))
+    text = _KO_SCALED.sub(" ", text)
     out += [_num_value(m.group(1)) for m in _NUM.finditer(text)]
     out += [str(_KO_NATIVE[m.group(1)]) for m in _KO_COUNTER.finditer(text)]
     return list(dict.fromkeys(out))
@@ -139,7 +151,7 @@ _EN_UNITS = {w: i for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"
     " seventeen eighteen nineteen".split())}
 _EN_TENS = {w: 10 * i for i, w in enumerate("_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()) if w != "_"}
-_EN_SCALE = {"hundred": 100, "thousand": 1000, "million": 10**6, "billion": 10**9}
+_EN_SCALE = {"hundred": 100, "thousand": 1000, "million": 10**6, "billion": 10**9, "trillion": 10**12}
 _EN_ORD = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10}
 
 
@@ -150,6 +162,7 @@ def evidence_numbers(text: str) -> set[str]:
     'and' after a scale word. 'two and three' stays 2 and 3, never 5.
     """
     vals = set(_DATE.findall(text)) | {_num_value(m.group(1)) for m in _NUM.finditer(_DATE.sub(" ", text))}
+    vals |= {_scaled(m.group(1), _EN_SCALE[m.group(2).lower()]) for m in _EN_SCALED.finditer(text)}  # "7 billion" -> 7000000000 (the digits and the word stay too)
     total = cur = prev = None
 
     def flush():

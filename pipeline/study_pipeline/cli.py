@@ -54,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--topics", nargs="*", help="lecture-render: topicIds for a shell built from the videos manifest when no lecture file exists")
     ap.add_argument("--cached-only", action="store_true", help="lecture-chunkjudge: no calls; report the sentences both judges have answered (partial)")
     ap.add_argument("--audit-labels", help="lecture-label: the owner's filled audit/sheet.md or .csv; prints the model labels' error rate. lecture-chunkjudge: also compares both judges with the owner on the audited cards")
+    ap.add_argument("--xreview-high", action="store_true",
+                    help="lecture-repair: drop and rewrite only the HIGH sentences of this ledger's cross review (P5), not the judge drops")
     ap.add_argument("--apply", action="store_true", help="lecture-publish: when every gate passes, set status reviewed with the owner-delegation review block")
     ap.add_argument("--at", help="lecture-publish --apply: review date (YYYY-MM-DD), default today")
     args = ap.parse_args(argv)

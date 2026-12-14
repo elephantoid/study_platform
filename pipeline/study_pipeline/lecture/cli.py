@@ -469,8 +469,16 @@ def cmd_repair(args) -> int:
     except (ValueError, pack.PackError) as e:
         print(f"lecture-repair: {e}", file=sys.stderr)
         return 1
-    cands = repair.candidates(led)
-    todo = repair.plan(led, pk, draft.DRAFT_ROUTES)
+    only = None
+    if getattr(args, "xreview_high", False):
+        xr = publish.xreview_result(led, pk)
+        if not xr or xr["counts"]["HIGH"] == 0:
+            print("lecture-repair --xreview-high: no cross review with HIGH findings for exactly this ledger "
+                  "(run lecture-xreview first)", file=sys.stderr)
+            return 1
+        led, only = repair.drop_xreview_high(led, xr)
+    cands = repair.candidates(led, only)
+    todo = repair.plan(led, pk, draft.DRAFT_ROUTES, only=only)
     judge_ub = 2 * -(-len(cands) // judge.MAX_BATCH)
     print(f"lecture-repair {lid}: {len(cands)} repairable dropped claims; estimate repair {len(todo)} + judges ≤ {judge_ub} "
           f"= {len(todo) + judge_ub} calls, budget {args.max_calls}")
@@ -480,12 +488,16 @@ def cmd_repair(args) -> int:
     if not _preflight(runner):
         return 1
     try:
-        fixed, rst = repair.run(led, pk, runner, args.max_calls, draft.DRAFT_ROUTES)
+        fixed, rst = repair.run(led, pk, runner, args.max_calls, draft.DRAFT_ROUTES, only=only)
         checked = checks.run(fixed, pk, front=_lecture_front(lid))
         judged, jst = judge.run(checked, pk, runner, args.max_calls - rst.ok, max_failures=max(args.max_calls, 1) - rst.failed)
     except judge.BudgetError as e:
         print(f"lecture-repair: {e}", file=sys.stderr)
         return 1
+    if only is not None:
+        # checks.run recomputes every status from checks + cached verdicts, so the cross review's drop
+        # (both judges said supported) would come back as kept. Apply it again on the final ledger.
+        judged, _ = repair.drop_xreview_high(judged, xr)
     if errs := ledger.validate(judged):
         print("lecture-repair: produced an invalid ledger:\n  " + "\n  ".join(errs[:10]), file=sys.stderr)
         return 1

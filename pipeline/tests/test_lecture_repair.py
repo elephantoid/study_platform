@@ -53,3 +53,31 @@ def test_repair_keeps_the_drafter_family(pk, raw_dir, monkeypatch):  # noqa: F81
     assert "plan" not in raw_dir()  # codex would change the family; agy full -> claude route
     assert [r.who.family for r in repair.routes_for(source(pk), draft.DRAFT_ROUTES)] == ["anthropic", "anthropic"]
     assert json.dumps(fixed, ensure_ascii=False).count("repairOf") == 2
+
+
+def test_xreview_high_drops_and_repairs_only_those_with_the_reviewer_reason(pk, raw_dir):  # noqa: F811
+    """A cross-review HIGH sentence was kept by both judges; repair gets the reviewer's reason, not theirs,
+    and the judge drops already in the ledger are not touched (owner: rewrite only the HIGH sentences)."""
+    src = source(pk)
+    ok = claim("두 판정자가 맞다고 한 문장이다.", seg=S2, n=5, cites=(("c0010", "c0011"),))
+    ok.update(status="kept", judges=[{"family": "google", "model": "g", "verdict": "supported", "why": "맞다"},
+                                     {"family": "openai", "model": "o", "verdict": "supported", "why": "맞다"}])
+    src["claims"].append(ok)
+    xr = {"reviewer": "codex/x", "counts": {"HIGH": 1, "MED": 0, "LOW": 0},
+          "findings": [{"id": ok["id"], "severity": "HIGH", "why": "비율의 분모를 잘못 읽게 한다"},
+                       {"id": f"{S1}-k001", "severity": "MED", "why": "무관"}]}
+    out, only = repair.drop_xreview_high(src, xr)
+    assert only == {ok["id"]}
+    c = next(x for x in out["claims"] if x["id"] == ok["id"])
+    assert (c["status"], c["dropReasons"], c["xreviewWhy"]) == ("dropped", ["xreview-high: codex/x"], "비율의 분모를 잘못 읽게 한다")
+    assert ledger.validate(out) == []
+    assert [x["id"] for x in repair.candidates(out, only)] == [ok["id"]]
+    assert len(repair.candidates(out)) == 4  # without `only` the judge drops are candidates too
+    p = repair.render_prompt(repair.batches(out, only)[0], pk)
+    assert "reviewers: 비율의 분모를 잘못 읽게 한다\n" in p
+    fixed, st = repair.run(out, pk, judge.AiRunner(), 1, draft.DRAFT_ROUTES, only=only)
+    assert st.ok == 1 and [x["repairOf"] for x in fixed["claims"] if x.get("repairOf")] == [ok["id"]]
+    rechecked, _ = judge.run(checks.run(fixed, pk), pk, judge.AiRunner(), 2)  # status recomputed: kept again
+    assert next(x for x in rechecked["claims"] if x["id"] == ok["id"])["status"] == "kept"
+    final, again = repair.drop_xreview_high(rechecked, xr)  # so lecture-repair applies the drop once more
+    assert again == only and next(x for x in final["claims"] if x["id"] == ok["id"])["status"] == "dropped"

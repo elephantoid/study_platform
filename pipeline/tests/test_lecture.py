@@ -356,10 +356,28 @@ def test_regression_baseline_on_failed_files():
     ("a hundred and five", {"105"}, set()),
     ("the fifth session", {"5"}, set()),
     ("on 2025-09-26 we met", {"2025-09-26"}, {"2025"}),
+    ("trained a 7 billion parameter model", {"7000000000", "7"}, {"70"}),  # digits + scale word
+    ("1.5 million users", {"1500000"}, set()),
 ])
 def test_evidence_numbers(text, has, hasnt):
     got = checks.evidence_numbers(text)
     assert has <= got and not (hasnt & got), got
+
+
+@pytest.mark.parametrize("text, want", [
+    ("70억 파라미터 모델이다.", ["7000000000"]),  # not 70: a bare 70 in the cues must not back 70억
+    ("3만 명이 썼다.", ["30000"]),
+    ("1.1억 개, 2천 개다.", ["110000000", "2000"]),
+    ("API 1,600개다.", ["1600"]),
+])
+def test_claim_numbers_carry_korean_scale_units(text, want):
+    assert checks.numbers(text) == want
+
+
+@pytest.mark.parametrize("cue, alert", [("7 billion", False), ("seventy", True), ("7 million", True)])
+def test_korean_scale_matches_only_the_same_value(cue, alert):
+    w = checks.Window(f"they trained a {cue} parameter model")
+    assert (checks.numbers("70억 파라미터 모델을 학습시켰다.")[0] not in w.nums) is alert
 
 
 def test_acronym_needs_content_words():
