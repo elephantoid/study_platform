@@ -59,10 +59,18 @@ fn types_on_disk() -> Vec<String> {
                 walk(&p, out);
             } else if p.extension().is_some_and(|x| x == "md") {
                 let text = fs::read_to_string(&p).unwrap();
-                if text.lines().any(|l| l.starts_with("hidden:")) {
+                // Frontmatter only: a body line may start with `hidden:` or `type: ` too.
+                let front = text
+                    .strip_prefix("---\n")
+                    .and_then(|s| s.split_once("\n---"))
+                    .map_or(text.as_str(), |(f, _)| f);
+                if front.lines().any(|l| l.starts_with("hidden:")) {
                     continue; // left out of the store (CONTRACT §3)
                 }
-                let t = text.lines().find_map(|l| l.strip_prefix("type: ")).unwrap();
+                let t = front
+                    .lines()
+                    .find_map(|l| l.strip_prefix("type: "))
+                    .unwrap();
                 out.push(t.trim().to_owned());
             }
         }
