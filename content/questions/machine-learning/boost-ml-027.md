@@ -15,6 +15,13 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-sonnet-5-5
   at: '2026-12-10'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - '재검수: 이전 지적(P0 배깅·부트스트랩, P1 결측치) 해결 확인'
+  at: '2026-12-15'
 followUps:
 - id: boost-ml-027-f1
   order: 1

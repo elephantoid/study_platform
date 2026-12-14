@@ -1720,6 +1720,7 @@ boost-dl-006:
 
 boost-ml-001:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 R² 정의) 해결 확인"], at: 2026-12-15}
   append: |-
     - **R² 정의 바로잡기**: 원문은 R² 를 "정답값 분산 대비 예측값 분산의 비율" 이라고 하지만, 일반 정의는 $R^2 = 1 - \frac{\sum_i (y_i - \hat{y}_i)^2}{\sum_i (y_i - \bar{y})^2}$ 다. 분산 비율 $\mathrm{Var}(\hat{y})/\mathrm{Var}(y)$ 가 이것과 같은 것은 절편이 있는 OLS 의 학습 데이터뿐이다. 예를 들어 $\hat{y} = -y$ 나 큰 상수 편향이 있어도 분산 비율은 1 이 될 수 있다. 테스트 데이터에서 R² 는 음수도 될 수 있다(평균만 예측하는 것보다 나쁠 때).
   replace:
@@ -3097,17 +3098,18 @@ boost-dl-017:
 
 boost-ml-023:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 교차검증, P1 분기 이득) 해결 확인", "P1 followUps[0]: 사후 가지치기에서 이득이 음수인 상위 분기도 남을 수 있음. 반영: 소유자 수정(fix/mle-gemini-rest)"], at: 2026-12-15}
   append: |-
     - **원문 바로잡기**: 원문은 XGBoost 가 "매 iteration 마다 교차검증을 수행한다" 고 하지만, 보통의 학습(`xgb.train`, `XGBClassifier.fit`)은 교차검증을 하지 않는다. 별도 함수 `xgboost.cv()` 를 부르면 K 개 폴드 모델을 한 라운드씩 함께 키우며 라운드마다 교차검증 지표를 내므로, 최적 부스팅 라운드를 고를 때 쓴다.
   followUps:
   - promptMd: >-
       XGBoost의 2차 테일러 목적함수에서 리프 가중치와 분기 이득이 어떻게 나오는지 설명하세요. `min_child_weight`는 무엇을 제한합니까?
     hintKo: 리프별 1차·2차 미분 합을 각각 G, H로 두고 가중치에 대해 최소화하세요.
-    rubricKeywords: ["g_i·h_i로 2차 근사", "최적 리프 가중치 −G/(H+λ)", "좌·우 분리 전후 점수 차이에서 γ 차감", "γ 를 뺀 이득이 양수가 아닌 분기는 쓰지 않음(사전 차단 또는 max_depth 까지 키운 뒤 사후 가지치기)", "min_child_weight는 Hessian 합의 하한"]
+    rubricKeywords: ["g_i·h_i로 2차 근사", "최적 리프 가중치 −G/(H+λ)", "좌·우 분리 전후 점수 차이에서 γ 차감", "γ 뺀 이득이 양수 아닌 분기는 사전 차단하거나, max_depth 까지 키운 뒤 리프 쪽부터 가지치기", "min_child_weight는 Hessian 합의 하한"]
     modelAnswerKo: |-
       새 트리 $f$를 더할 때 손실을 $\sum_i[g_if(x_i)+\tfrac12h_if(x_i)^2]+\gamma T+\tfrac12\lambda\sum_jw_j^2$로 근사합니다. 리프의 합을 $G=\sum g_i$, $H=\sum h_i$라 하면 가중치에 대한 미분은 $G+(H+\lambda)w$이고, 이를 0으로 놓은 최적 가중치는 $w^*=-G/(H+\lambda)$입니다.
 
-      분기 이득은 $\tfrac12[G_L^2/(H_L+\lambda)+G_R^2/(H_R+\lambda)-G^2/(H+\lambda)]-\gamma$이고, 이 값이 양수가 아닌 분기는 최종 트리에 남기지 않습니다. 구현에 따라 분기를 평가할 때 바로 막기도 하고, 상위 분기의 이득이 음수여도 하위에서 큰 이득이 날 수 있으므로 `max_depth` 까지 키운 뒤 리프 쪽부터 거슬러 올라가며 이득이 음수인 분기를 지우기도 합니다(사후 가지치기). 로지스틱 손실에서는 $g=p-y$, $h=p(1-p)$입니다. `min_child_weight`는 단순 샘플 수가 아니라 자식 노드의 Hessian 합이 너무 작은 분기를 막아 신뢰하기 어려운 리프를 제한합니다.
+      분기 이득은 $\tfrac12[G_L^2/(H_L+\lambda)+G_R^2/(H_R+\lambda)-G^2/(H+\lambda)]-\gamma$이고, 구현에 따라 이 값이 양수가 아닌 분기를 평가할 때 바로 막기도 하고(사전 차단), 상위 분기의 이득이 음수여도 하위에서 큰 이득이 날 수 있으므로 `max_depth` 까지 키운 뒤 두 자식이 모두 리프인 분기부터 거슬러 올라가며 이득이 음수인 분기를 리프로 합치기도 합니다(사후 가지치기). 사후 가지치기에서는 아래 분기가 남으면 자기 이득이 음수인 상위 분기도 최종 트리에 남습니다. 로지스틱 손실에서는 $g=p-y$, $h=p(1-p)$입니다. `min_child_weight`는 단순 샘플 수가 아니라 자식 노드의 Hessian 합이 너무 작은 분기를 막아 신뢰하기 어려운 리프를 제한합니다.
     maxScore: 10
   - promptMd: >-
       XGBoost가 결측값의 기본 분기 방향을 학습하는 원리와, 학습·서빙의 결측 패턴이 달라질 때 생기는 문제를 설명하세요.
@@ -3130,6 +3132,7 @@ boost-ml-023:
 
 boost-ml-027:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 배깅·부트스트랩, P1 결측치) 해결 확인"], at: 2026-12-15}
   append: |-
     - **원문 바로잡기 ①**: 배깅·랜덤 포레스트는 평균으로 분산을 줄일 뿐 편향은 줄이지 못하므로, 편향이 작고 분산이 큰 **깊은** 트리를 결합한다. 원문처럼 "작은(얕은) 트리 50개" 를 결합해 편향을 줄이는 것은 부스팅의 방식이다.
     - **원문 바로잡기 ②**: 배깅은 원본 데이터를 작은 데이터셋으로 "나누는" 것이 아니라, 크기 $M$ 인 원본에서 같은 크기 $M$ 으로 복원 추출한 부트스트랩 표본을 여러 개 만든다(표본 하나에 고유 행이 평균 약 63.2% 들어간다).
@@ -3165,6 +3168,7 @@ boost-ml-027:
 
 boost-dl-020:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 역전파 대상) 해결 확인"], at: 2026-12-15}
   append: |-
     - **원문 바로잡기**: 원문은 역전파로 "출력층 output 에 대한 입력층 input data 의 기울기" 를 구한다고 하지만, 학습에서 역전파가 미분하는 것은 모델 출력이 아니라 스칼라 손실 $L$ 이고, 최종 목표는 각 층의 가중치·편향에 대한 기울기 $\partial L / \partial W^{(l)}, \partial L / \partial b^{(l)}$ 다. 중간 활성화의 기울기는 이를 구하려고 거꾸로 전달하는 값이며, 입력 데이터에 대한 기울기 $\partial L / \partial x$ 는 saliency map·적대적 예제 같은 특수 목적에서만 구한다.
   followUps:

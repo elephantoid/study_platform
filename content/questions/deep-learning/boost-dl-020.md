@@ -15,6 +15,13 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-sonnet-5-5
   at: '2026-12-10'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - '재검수: 이전 지적(P0 역전파 대상) 해결 확인'
+  at: '2026-12-15'
 followUps:
 - id: boost-dl-020-f1
   order: 1
