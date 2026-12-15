@@ -15,6 +15,13 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-sonnet-5-5
   at: '2026-12-10'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - '재검수: 이전 지적(P0 역전파 대상) 해결 확인'
+  at: '2026-12-15'
 followUps:
 - id: boost-dl-020-f1
   order: 1
@@ -86,3 +93,11 @@ Back Propagation에 대해서 쉽게 설명 한다면?
 **References**
 - [딥러닝 역전파 backpropagation이란? - 프라이데이](https://ganghee-lee.tistory.com/31)
 - [3.14. 순전파(forward propagation), 역전파(back propagation), 연산 그래프 - Dive into Deep Learning](https://ko.d2l.ai/chapter_deep-learning-basics/backprop.html)
+
+---
+
+### 보강
+
+_아래는 검수에서 덧붙인 내용이며 원문에 없다._
+
+- **원문 바로잡기**: 원문은 역전파로 "출력층 output 에 대한 입력층 input data 의 기울기" 를 구한다고 하지만, 학습에서 역전파가 미분하는 것은 모델 출력이 아니라 스칼라 손실 $L$ 이고, 최종 목표는 각 층의 가중치·편향에 대한 기울기 $\partial L / \partial W^{(l)}, \partial L / \partial b^{(l)}$ 다. 중간 활성화의 기울기는 이를 구하려고 거꾸로 전달하는 값이며, 입력 데이터에 대한 기울기 $\partial L / \partial x$ 는 saliency map·적대적 예제 같은 특수 목적에서만 구한다.

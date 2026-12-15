@@ -1681,6 +1681,7 @@ boost-ds-017:
 
 boost-dl-006:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["P1 followUps[0]: 그룹·시간 누수의 방향이 거꾸로 읽힘(학습↔train-dev 누수). 반영: 소유자 수정(fix/mle-gemini-rest)"], at: 2026-12-15}
   replace:
   - old: '($L_2 Regularization$)'
     new: '($L_2$ Regularization)'
@@ -1696,7 +1697,7 @@ boost-dl-006:
     modelAnswerKo: |-
       먼저 학습 손실 자체가 충분히 낮은지 봅니다. 학습 손실도 높으면 과소적합이나 최적화 문제일 수 있습니다. 학습 데이터와 같은 분포에서 일부를 떼어 학습에 쓰지 않은 train-dev 세트를 만들고, 학습 대비 train-dev 격차가 크면 같은 분포 안의 일반화 문제라는 증거가 됩니다. 데이터 양을 늘리며 이 격차가 줄어드는지도 확인합니다.
 
-      train-dev는 좋은데 실제 검증 세트만 나쁘면 시간·사용자·수집 경로나 라벨 품질 차이를 의심합니다. 같은 사용자나 문서가 양쪽에 섞였는지 그룹·시간 단위로 다시 나눠 누수를 확인하고, 큰 손실을 내는 샘플을 직접 열어 라벨 오류도 점검합니다. 원인을 구분한 뒤에야 정규화, 데이터 추가, 분포에 맞는 재수집 중 맞는 처방을 고릅니다.
+      train-dev는 좋은데 실제 검증 세트만 나쁘면 시간·사용자·수집 경로나 라벨 품질 차이를 의심합니다. 학습 세트와 무작위로 나눈 train-dev 사이에 같은 사용자나 문서가 섞이면 train-dev 손실만 낮게 나와 그룹을 외운 것을 분포 차이로 착각할 수 있으므로, train-dev 도 그룹·시간 단위로 다시 나눠 확인하고, 큰 손실을 내는 샘플을 직접 열어 라벨 오류도 점검합니다. 원인을 구분한 뒤에야 정규화, 데이터 추가, 분포에 맞는 재수집 중 맞는 처방을 고릅니다.
     maxScore: 10
   - promptMd: >-
       조기 종료와 하이퍼파라미터 탐색을 같은 검증 세트로 수백 번 반복한 뒤 그 점수를 최종 성능으로 보고하면 왜 문제가 되나요? 어떻게 설계해 피하겠습니까?
@@ -1719,6 +1720,9 @@ boost-dl-006:
 
 boost-ml-001:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 R² 정의) 해결 확인"], at: 2026-12-15}
+  append: |-
+    - **R² 정의 바로잡기**: 원문은 R² 를 "정답값 분산 대비 예측값 분산의 비율" 이라고 하지만, 일반 정의는 $R^2 = 1 - \frac{\sum_i (y_i - \hat{y}_i)^2}{\sum_i (y_i - \bar{y})^2}$ 다. 분산 비율 $\mathrm{Var}(\hat{y})/\mathrm{Var}(y)$ 가 이것과 같은 것은 절편이 있는 OLS 의 학습 데이터뿐이다. 예를 들어 $\hat{y} = -y$ 나 큰 상수 편향이 있어도 분산 비율은 1 이 될 수 있다. 테스트 데이터에서 R² 는 음수도 될 수 있다(평균만 예측하는 것보다 나쁠 때).
   replace:
   - old: 'F1 = \frac{2}{\frac{1}{recall} + \frac{1}{precision}} = 2 * \frac{precision * recall}{precision + recall}'
     new: 'F_1 = \frac{2}{\frac{1}{\mathrm{recall}} + \frac{1}{\mathrm{precision}}} = 2 \cdot \frac{\mathrm{precision} \cdot \mathrm{recall}}{\mathrm{precision} + \mathrm{recall}}'
@@ -1821,6 +1825,7 @@ boost-ml-014:
 
 boost-ml-021:
   author: {model: claude-opus-5-5, at: 2026-12-14}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적 4건(정규화 정의, L2 제곱, L1 부호 조건, 절편) 해결 확인"], at: 2026-12-15}
   append: |-
     원문 도입부도 바로잡는다. 정규화(regularization)는 일반화(generalization) 성능을 높이려는 기법이지 같은 말이 아니고, 벌점을 받아 줄어드는 것은 입력 피처값이 아니라 모델의 **가중치**다. L2 정규화에서 더하는 벌점은 L2 노름 $\sqrt{\sum W_j^2}$ 가 아니라 그 제곱 $\sum W_j^2$ 다(제곱하지 않으면 0 에서 꺾여 가중치 벡터 전체가 0 이 될 수 있다). 절편 $W_0$ 은 보통 벌점 합에서 뺀다.
 
@@ -2589,6 +2594,7 @@ boost-dl-026:
 # 원문 해설이 틀리거나 낡은 곳은 append 로 바로잡는다(원문은 그대로 둔다). claude-opus-5-5 작성, 다른 계열 검수 전.
 boost-ml-018:
   author: {model: claude-opus-5-5, at: 2026-12-14}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 FPR·TPR 정의) 해결 확인"], at: 2026-12-15}
   append: |-
     - **정의 바로잡기**: 원문이 "모델이 참이라고 예측하는 경우" 를 FPR 과 TPR 로 나눈 것은 틀렸다. 예측 양성은 FP(오탐)와 TP(정탐) 두 경우로 나뉜다. ROC 곡선의 두 축은 실제 클래스를 분모로 하는 비율이다: $\mathrm{FPR} = \frac{FP}{FP+TN} = P(\hat{y}=1 \mid y=0)$, $\mathrm{TPR} = \frac{TP}{TP+FN} = P(\hat{y}=1 \mid y=1)$. 예측 양성을 분모로 하면 정밀도와 FDR 이 된다.
     - **임계값과 곡선**: 분류기는 점수를 내고, 임계값을 높은 값에서 낮은 값으로 내리며 그때마다 (FPR, TPR) 을 찍은 것이 ROC 곡선이다. 곡선 위 한 점이 임계값 하나다.
@@ -2651,6 +2657,7 @@ boost-ml-022:
 
 boost-ml-024:
   author: {model: claude-opus-5-5, at: 2026-12-14}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적 4건(배깅 편향, 부스팅 방식, 유사 잔차, 온라인 학습) 해결 확인"], at: 2026-12-15}
   append: |-
     - **배깅은 편향을 줄이지 못한다**: 원문은 배깅이 높은 편향의 과소적합도 해결한다고 하지만, 같은 종류 모델의 평균은 편향을 그대로 두고 분산만 줄인다(아래 꼬리질문 1). 과소적합에는 부스팅이나 표현력이 더 큰 모델이 맞다.
     - **부스팅의 방식**: 오답 샘플의 가중치를 높여 다음 모델을 학습하는 것은 AdaBoost 의 방식이다. GBM·XGBoost 는 샘플 가중치 대신 손실의 음의 기울기(유사 잔차)를 다음 트리가 맞춘다(XGBoost 는 2차 근사까지 쓴다).
@@ -2682,6 +2689,7 @@ boost-ml-024:
 
 boost-dl-028:
   author: {model: claude-opus-5-5, at: 2026-12-14}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 BN 추론 통계, P1 Post-LN 기울기) 해결 확인", "P2 followUps[2]: 루브릭과 모범답안의 흔한 실수 초점이 다름. 반영: 소유자 수정(fix/mle-gemini-rest)"], at: 2026-12-15}
   append: |-
     - **학습과 추론의 차이**: 학습 때는 미니배치의 평균·분산을 쓰고, 이동 평균으로 전체 평균·분산을 따로 쌓아 둔다. 추론 때는 그 이동 평균을 쓴다(PyTorch 의 `model.eval()`). 이 전환을 빼먹으면 배치 구성에 따라 같은 입력의 출력이 달라진다.
     - **장점 3 의 한계**: 미니배치 통계의 잡음이 약한 규제 효과를 내는 것은 맞지만, Dropout 이나 weight decay 를 대신한다고 일반화할 수는 없다. 실제로 BN 을 쓰는 ResNet 계열도 weight decay 를 함께 쓴다.
@@ -2705,15 +2713,16 @@ boost-dl-028:
     maxScore: 10
   - promptMd: 미세조정할 때 사전학습 모델의 배치 정규화 층을 어떻게 다뤄야 하나요? 데이터가 적을 때 흔한 실수는 무엇인가요?
     hintKo: 이동 평균 통계가 새 데이터의 작은 배치로 덮어쓰이면 무슨 일이 생기는지 보세요.
-    rubricKeywords: ["작은 새 데이터 배치로 이동 평균이 덮어쓰여 사전학습 통계 손상", "BN 층을 eval 모드로 고정(통계 동결)", "γ·β 만 학습하거나 함께 동결", "train/eval 모드 전환 누락으로 검증 점수 흔들림", "도메인 차이가 크고 데이터가 충분하면 통계 재추정"]
+    rubricKeywords: ["작은 새 데이터 배치로 이동 평균이 덮어쓰여 사전학습 통계 손상", "BN 층을 eval 모드로 고정(통계 동결)", "γ·β 만 학습하거나 함께 동결", "가중치 동결만으로는 train 모드 BN 통계 갱신이 안 멈추고, 검증 때 eval 누락 시 점수 흔들림", "도메인 차이가 크고 데이터가 충분하면 통계 재추정"]
     modelAnswerKo: |-
       데이터가 적어 배치가 작은 상태로 학습 모드에서 미세조정하면, 사전학습 때 큰 데이터로 쌓은 이동 평균과 분산이 새 데이터의 작고 잡음 많은 배치 통계로 덮어쓰여 성능이 오히려 떨어집니다. 그래서 흔히 BN 층을 eval 모드로 고정해 통계를 동결하고, 스케일 γ 와 이동 β 만 학습하거나 그것도 함께 동결합니다.
 
-      흔한 실수는 모델 전체에 train 모드를 켜 둔 채 일부 층만 동결했다고 생각하는 것입니다. 가중치를 동결해도 BN 통계는 train 모드에서 계속 바뀝니다. 반대로 새 도메인이 사전학습 데이터와 크게 다르고 데이터가 충분하다면 통계를 다시 추정하는 편이 낫습니다. 어느 쪽이든 검증은 eval 모드로 합니다.
+      흔한 실수는 모델 전체에 train 모드를 켜 둔 채 일부 층만 동결했다고 생각하는 것입니다. 가중치를 동결해도 BN 통계는 train 모드에서 계속 바뀝니다. 반대로 새 도메인이 사전학습 데이터와 크게 다르고 데이터가 충분하다면 통계를 다시 추정하는 편이 낫습니다. 어느 쪽이든 검증은 eval 모드로 합니다. 검증 때 eval 전환을 빼먹으면 배치 통계가 쓰여 같은 모델의 검증 점수가 배치 구성에 따라 흔들립니다.
     maxScore: 10
 
 boost-dl-029:
   author: {model: claude-opus-5-5, at: 2026-12-14}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 드롭아웃 추론 스케일, P1 MC dropout 불확실성 구분) 해결 확인"], at: 2026-12-15}
   replace:
   - old: 추론 시 출력에 제거 확률 $p$를 곱함으로써
     new: 추론 시 출력에 유지 확률 $1-p$를 곱함으로써
@@ -2957,6 +2966,7 @@ boost-dl-003:
 
 boost-dl-030:
   author: {model: claude-opus-5-5, at: 2026-12-14}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 배치 크기 1 BN 동작) 해결 확인"], at: 2026-12-15}
   replace:
   - old: 추론 시에는 학습 데이터 전체에 대한 평균과 분산을 계산하여 적용을 해야 한다.
     new: 추론 시에는 학습 중에 이동 평균(running mean·running variance)으로 쌓아 둔 평균과 분산을 고정해 적용해야 한다(원 논문은 학습 데이터 전체의 통계를 쓰는 방식으로 설명하지만, 구현은 이동 평균으로 근사한다).
@@ -3022,6 +3032,9 @@ boost-dl-041:
 # gpt-6.2-sol(codex, call mxglgzih-ef0a24) 교차 검수 지적을 직접 확인해 반영했다.
 boost-dl-002:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["P1 해설(원문): 활성화 함수 이름 유래를 '값을 높이거나 낮춰서'로 설명. 반영: 소유자 수정(fix/mle-gemini-rest)"], at: 2026-12-15}
+  append: |-
+    - **원문 바로잡기**: 원문은 "입력 값을 더 높게 혹은 더 낮게 만들 수 있기 때문에 활성화 함수라고 불린다" 고 하지만, 이름은 생물학적 뉴런이 입력 가중합에 반응해 발화(활성화)하는지를 정한다는 데서 왔다. 값을 키우거나 줄이는 것은 선형 스케일링도 하는 일이고, ReLU 처럼 입력을 줄이지 않는 활성화도 있다. 핵심은 비선형성이다.
   followUps:
   - promptMd: >-
       교차 엔트로피에 label smoothing을 적용하면 타깃과 기울기가 어떻게 바뀌며, 어떤 상황에서 도움이 되거나 해가 될 수 있나요?
@@ -3053,13 +3066,14 @@ boost-dl-002:
 
 boost-dl-017:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["P2 followUps[0]: 루브릭의 대칭 양의 정부호 전제가 모범답안에 없음. 반영: 소유자 수정(fix/mle-gemini-rest)"], at: 2026-12-15}
   followUps:
   - promptMd: >-
       대칭 양의 정부호 $H$를 갖는 이차 손실 $L(w)=\tfrac12 w^\top H w$에 경사하강법을 쓸 때 수렴하는 학습률 조건과, 헤시안 조건수가 클 때 느려지는 이유를 설명하세요.
     hintKo: 갱신을 w_next = (I − ηH)w로 쓰고 고유벡터 방향별로 나누세요.
     rubricKeywords: ["H가 대칭 양의 정부호라는 전제", "고유 방향의 수축률 1−ηλ_i", "0<η<2/λ_max", "조건수 κ=λ_max/λ_min", "큰 곡률이 학습률 상한·작은 곡률이 느린 축 결정"]
     modelAnswerKo: |-
-      기울기는 $Hw$이므로 갱신은 $w_{t+1}=(I-\eta H)w_t$입니다. 고유값 $\lambda_i$ 방향의 오차는 매 단계 $1-\eta\lambda_i$배가 되고, 모든 방향에서 절댓값이 1보다 작아야 하므로 $0<\eta<2/\lambda_{\max}$가 필요합니다.
+      $H$가 대칭이면 기울기는 $\tfrac12(H+H^\top)w = Hw$이므로 갱신은 $w_{t+1}=(I-\eta H)w_t$이고, 대칭이라 실수 고유값과 직교 고유벡터로 분해할 수 있습니다. 양의 정부호($\lambda_i>0$)여야 모든 방향의 수축 조건 $|1-\eta\lambda_i|<1$ 이 $0<\eta<2/\lambda_{\max}$ 하나로 정리됩니다. 고유값 $\lambda_i$ 방향의 오차는 매 단계 $1-\eta\lambda_i$배가 되고, 모든 방향에서 절댓값이 1보다 작아야 하므로 $0<\eta<2/\lambda_{\max}$가 필요합니다.
 
       조건수 $\kappa=\lambda_{\max}/\lambda_{\min}$가 크면 큰 곡률 방향 때문에 학습률을 작게 제한해야 하는데 작은 곡률 방향은 그 학습률로 매우 천천히 움직입니다. 그래서 좁고 긴 골짜기에서 지그재그가 생깁니다. 입력 표준화 같은 전처리는 문제에 따라 축별 스케일을 맞춰 조건수를 낮추고 수렴을 빠르게 할 수 있습니다. $H$가 준정부호라 $\lambda_{\min}=0$이면 영공간 성분은 줄지 않고 이 조건수도 유한하지 않습니다.
     maxScore: 10
@@ -3084,15 +3098,18 @@ boost-dl-017:
 
 boost-ml-023:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 교차검증, P1 분기 이득) 해결 확인", "P1 followUps[0]: 사후 가지치기에서 이득이 음수인 상위 분기도 남을 수 있음. 반영: 소유자 수정(fix/mle-gemini-rest)"], at: 2026-12-15}
+  append: |-
+    - **원문 바로잡기**: 원문은 XGBoost 가 "매 iteration 마다 교차검증을 수행한다" 고 하지만, 보통의 학습(`xgb.train`, `XGBClassifier.fit`)은 교차검증을 하지 않는다. 별도 함수 `xgboost.cv()` 를 부르면 K 개 폴드 모델을 한 라운드씩 함께 키우며 라운드마다 교차검증 지표를 내므로, 최적 부스팅 라운드를 고를 때 쓴다.
   followUps:
   - promptMd: >-
       XGBoost의 2차 테일러 목적함수에서 리프 가중치와 분기 이득이 어떻게 나오는지 설명하세요. `min_child_weight`는 무엇을 제한합니까?
     hintKo: 리프별 1차·2차 미분 합을 각각 G, H로 두고 가중치에 대해 최소화하세요.
-    rubricKeywords: ["g_i·h_i로 2차 근사", "최적 리프 가중치 −G/(H+λ)", "좌·우 분리 전후 점수 차이에서 γ 차감", "음의 이득은 분기하지 않음", "min_child_weight는 Hessian 합의 하한"]
+    rubricKeywords: ["g_i·h_i로 2차 근사", "최적 리프 가중치 −G/(H+λ)", "좌·우 분리 전후 점수 차이에서 γ 차감", "γ 뺀 이득이 양수 아닌 분기는 사전 차단하거나, max_depth 까지 키운 뒤 리프 쪽부터 가지치기", "min_child_weight는 Hessian 합의 하한"]
     modelAnswerKo: |-
       새 트리 $f$를 더할 때 손실을 $\sum_i[g_if(x_i)+\tfrac12h_if(x_i)^2]+\gamma T+\tfrac12\lambda\sum_jw_j^2$로 근사합니다. 리프의 합을 $G=\sum g_i$, $H=\sum h_i$라 하면 가중치에 대한 미분은 $G+(H+\lambda)w$이고, 이를 0으로 놓은 최적 가중치는 $w^*=-G/(H+\lambda)$입니다.
 
-      분기 이득은 $\tfrac12[G_L^2/(H_L+\lambda)+G_R^2/(H_R+\lambda)-G^2/(H+\lambda)]-\gamma$이고, 양수가 아니면 분기하지 않습니다. 로지스틱 손실에서는 $g=p-y$, $h=p(1-p)$입니다. `min_child_weight`는 단순 샘플 수가 아니라 자식 노드의 Hessian 합이 너무 작은 분기를 막아 신뢰하기 어려운 리프를 제한합니다.
+      분기 이득은 $\tfrac12[G_L^2/(H_L+\lambda)+G_R^2/(H_R+\lambda)-G^2/(H+\lambda)]-\gamma$이고, 구현에 따라 이 값이 양수가 아닌 분기를 평가할 때 바로 막기도 하고(사전 차단), 상위 분기의 이득이 음수여도 하위에서 큰 이득이 날 수 있으므로 `max_depth` 까지 키운 뒤 두 자식이 모두 리프인 분기부터 거슬러 올라가며 이득이 음수인 분기를 리프로 합치기도 합니다(사후 가지치기). 사후 가지치기에서는 아래 분기가 남으면 자기 이득이 음수인 상위 분기도 최종 트리에 남습니다. 로지스틱 손실에서는 $g=p-y$, $h=p(1-p)$입니다. `min_child_weight`는 단순 샘플 수가 아니라 자식 노드의 Hessian 합이 너무 작은 분기를 막아 신뢰하기 어려운 리프를 제한합니다.
     maxScore: 10
   - promptMd: >-
       XGBoost가 결측값의 기본 분기 방향을 학습하는 원리와, 학습·서빙의 결측 패턴이 달라질 때 생기는 문제를 설명하세요.
@@ -3115,6 +3132,11 @@ boost-ml-023:
 
 boost-ml-027:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 배깅·부트스트랩, P1 결측치) 해결 확인"], at: 2026-12-15}
+  append: |-
+    - **원문 바로잡기 ①**: 배깅·랜덤 포레스트는 평균으로 분산을 줄일 뿐 편향은 줄이지 못하므로, 편향이 작고 분산이 큰 **깊은** 트리를 결합한다. 원문처럼 "작은(얕은) 트리 50개" 를 결합해 편향을 줄이는 것은 부스팅의 방식이다.
+    - **원문 바로잡기 ②**: 배깅은 원본 데이터를 작은 데이터셋으로 "나누는" 것이 아니라, 크기 $M$ 인 원본에서 같은 크기 $M$ 으로 복원 추출한 부트스트랩 표본을 여러 개 만든다(표본 하나에 고유 행이 평균 약 63.2% 들어간다).
+    - **원문 바로잡기 ③**: 분산 감소와 과적합 완화는 결측치 처리와 관계가 없다. 랜덤 포레스트가 결측치를 다룰 수 있는지는 구현체의 별도 기능(CART 의 대리 분할, proximity 기반 대체, scikit-learn 1.4 이상의 결측 분기 방향 학습 등)에 달려 있다.
   followUps:
   - promptMd: >-
       제곱오차의 기대 일반화 오차를 편향, 분산, 줄일 수 없는 잡음으로 분해하고, 랜덤 포레스트의 깊이와 트리 수가 각 항에 어떤 영향을 주는지 설명하세요.
@@ -3146,6 +3168,9 @@ boost-ml-027:
 
 boost-dl-020:
   author: {model: claude-sonnet-5-5, at: 2026-12-10}
+  review: {by: antigravity, model: gemini-4-carbon, verdict: pass, reasons: ["재검수: 이전 지적(P0 역전파 대상) 해결 확인"], at: 2026-12-15}
+  append: |-
+    - **원문 바로잡기**: 원문은 역전파로 "출력층 output 에 대한 입력층 input data 의 기울기" 를 구한다고 하지만, 학습에서 역전파가 미분하는 것은 모델 출력이 아니라 스칼라 손실 $L$ 이고, 최종 목표는 각 층의 가중치·편향에 대한 기울기 $\partial L / \partial W^{(l)}, \partial L / \partial b^{(l)}$ 다. 중간 활성화의 기울기는 이를 구하려고 거꾸로 전달하는 값이며, 입력 데이터에 대한 기울기 $\partial L / \partial x$ 는 saliency map·적대적 예제 같은 특수 목적에서만 구한다.
   followUps:
   - promptMd: >-
       수치 미분, forward-mode 자동 미분, reverse-mode 자동 미분의 비용을 비교하고, 딥러닝이 역전파를 쓰는 이유와 대가를 설명하세요.

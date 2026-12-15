@@ -15,6 +15,14 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-sonnet-5-5
   at: '2026-12-10'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - '재검수: 이전 지적(P0 교차검증, P1 분기 이득) 해결 확인'
+  - 'P1 followUps[0]: 사후 가지치기에서 이득이 음수인 상위 분기도 남을 수 있음. 반영: 소유자 수정(fix/mle-gemini-rest)'
+  at: '2026-12-15'
 followUps:
 - id: boost-ml-023-f1
   order: 1
@@ -24,12 +32,12 @@ followUps:
   - g_i·h_i로 2차 근사
   - 최적 리프 가중치 −G/(H+λ)
   - 좌·우 분리 전후 점수 차이에서 γ 차감
-  - 음의 이득은 분기하지 않음
+  - γ 뺀 이득이 양수 아닌 분기는 사전 차단하거나, max_depth 까지 키운 뒤 리프 쪽부터 가지치기
   - min_child_weight는 Hessian 합의 하한
   modelAnswerKo: '새 트리 $f$를 더할 때 손실을 $\sum_i[g_if(x_i)+\tfrac12h_if(x_i)^2]+\gamma T+\tfrac12\lambda\sum_jw_j^2$로 근사합니다. 리프의 합을 $G=\sum g_i$, $H=\sum h_i$라 하면 가중치에 대한 미분은 $G+(H+\lambda)w$이고, 이를 0으로 놓은 최적 가중치는 $w^*=-G/(H+\lambda)$입니다.
 
 
-    분기 이득은 $\tfrac12[G_L^2/(H_L+\lambda)+G_R^2/(H_R+\lambda)-G^2/(H+\lambda)]-\gamma$이고, 양수가 아니면 분기하지 않습니다. 로지스틱 손실에서는 $g=p-y$, $h=p(1-p)$입니다. `min_child_weight`는 단순 샘플 수가 아니라 자식 노드의 Hessian 합이 너무 작은 분기를 막아 신뢰하기 어려운 리프를 제한합니다.'
+    분기 이득은 $\tfrac12[G_L^2/(H_L+\lambda)+G_R^2/(H_R+\lambda)-G^2/(H+\lambda)]-\gamma$이고, 구현에 따라 이 값이 양수가 아닌 분기를 평가할 때 바로 막기도 하고(사전 차단), 상위 분기의 이득이 음수여도 하위에서 큰 이득이 날 수 있으므로 `max_depth` 까지 키운 뒤 두 자식이 모두 리프인 분기부터 거슬러 올라가며 이득이 음수인 분기를 리프로 합치기도 합니다(사후 가지치기). 사후 가지치기에서는 아래 분기가 남으면 자기 이득이 음수인 상위 분기도 최종 트리에 남습니다. 로지스틱 손실에서는 $g=p-y$, $h=p(1-p)$입니다. `min_child_weight`는 단순 샘플 수가 아니라 자식 노드의 Hessian 합이 너무 작은 분기를 막아 신뢰하기 어려운 리프를 제한합니다.'
   maxScore: 10
 - id: boost-ml-023-f2
   order: 2
@@ -88,3 +96,11 @@ XGBoost의 장점은 다음과 같다.
 **References**
 - [머신러닝 알고리즘-XGBoost - RosyPark](https://rosypark.tistory.com/59)
 - [Gradient Boosting Algorithm의 직관적인 이해 - DeepPlay](https://3months.tistory.com/368)
+
+---
+
+### 보강
+
+_아래는 검수에서 덧붙인 내용이며 원문에 없다._
+
+- **원문 바로잡기**: 원문은 XGBoost 가 "매 iteration 마다 교차검증을 수행한다" 고 하지만, 보통의 학습(`xgb.train`, `XGBClassifier.fit`)은 교차검증을 하지 않는다. 별도 함수 `xgboost.cv()` 를 부르면 K 개 폴드 모델을 한 라운드씩 함께 키우며 라운드마다 교차검증 지표를 내므로, 최적 부스팅 라운드를 고를 때 쓴다.

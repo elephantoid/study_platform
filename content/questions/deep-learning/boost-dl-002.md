@@ -15,6 +15,13 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-sonnet-5-5
   at: '2026-12-10'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P1 해설(원문): 활성화 함수 이름 유래를 ''값을 높이거나 낮춰서''로 설명. 반영: 소유자 수정(fix/mle-gemini-rest)'
+  at: '2026-12-15'
 followUps:
 - id: boost-dl-002-f1
   order: 1
@@ -95,3 +102,11 @@ Cost Function과 Activation Function은 무엇인가요?
 - [5. 결과 값을 비교하는 방식(Cost function) - 대소니](https://daeson.tistory.com/166)
 - [Activation Functions에 대해 알아보자 - Steve-Lee's Deep Insight](https://deepinsight.tistory.com/113)
 - [활성화 함수(activation function)을 사용하는 이유 - 프라이데이](https://ganghee-lee.tistory.com/30)
+
+---
+
+### 보강
+
+_아래는 검수에서 덧붙인 내용이며 원문에 없다._
+
+- **원문 바로잡기**: 원문은 "입력 값을 더 높게 혹은 더 낮게 만들 수 있기 때문에 활성화 함수라고 불린다" 고 하지만, 이름은 생물학적 뉴런이 입력 가중합에 반응해 발화(활성화)하는지를 정한다는 데서 왔다. 값을 키우거나 줄이는 것은 선형 스케일링도 하는 일이고, ReLU 처럼 입력을 줄이지 않는 활성화도 있다. 핵심은 비선형성이다.

@@ -15,6 +15,13 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-sonnet-5-5
   at: '2026-12-10'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - '재검수: 이전 지적(P0 R² 정의) 해결 확인'
+  at: '2026-12-15'
 followUps:
 - id: boost-ml-001-f1
   order: 1
@@ -149,3 +156,11 @@ R Squared는 **분산을 기반으로 예측 성능을 평가하는 지표**를 
 ---
 
 _검수에서 원문의 오류를 바로잡았다. 원문은 위 출처에 있다._
+
+---
+
+### 보강
+
+_아래는 검수에서 덧붙인 내용이며 원문에 없다._
+
+- **R² 정의 바로잡기**: 원문은 R² 를 "정답값 분산 대비 예측값 분산의 비율" 이라고 하지만, 일반 정의는 $R^2 = 1 - \frac{\sum_i (y_i - \hat{y}_i)^2}{\sum_i (y_i - \bar{y})^2}$ 다. 분산 비율 $\mathrm{Var}(\hat{y})/\mathrm{Var}(y)$ 가 이것과 같은 것은 절편이 있는 OLS 의 학습 데이터뿐이다. 예를 들어 $\hat{y} = -y$ 나 큰 상수 편향이 있어도 분산 비율은 1 이 될 수 있다. 테스트 데이터에서 R² 는 음수도 될 수 있다(평균만 예측하는 것보다 나쁠 때).

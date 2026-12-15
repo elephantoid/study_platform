@@ -15,6 +15,13 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-sonnet-5-5
   at: '2026-12-10'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - '재검수: 이전 지적(P0 배깅·부트스트랩, P1 결측치) 해결 확인'
+  at: '2026-12-15'
 followUps:
 - id: boost-ml-027-f1
   order: 1
@@ -87,3 +94,13 @@ Random Forest는 여러 의사 결정 나무를 생성한 후에 다수결(hard 
 - [Bagging, Boosting, Bootstrapping - 곽동현, New Sight](https://newsight.tistory.com/247)
 - [Bagging(Bootstrap aggregating, 배깅)알고리즘 - InCastle](https://m.blog.naver.com/PostView.nhn?blogId=ysd2876&logNo=221219689884&proxyReferer=https:%2F%2Fwww.google.com%2F)
 - [머신러닝: Random Forest 특징, 개념, 장점, 단점](https://jjeongil.tistory.com/908)
+
+---
+
+### 보강
+
+_아래는 검수에서 덧붙인 내용이며 원문에 없다._
+
+- **원문 바로잡기 ①**: 배깅·랜덤 포레스트는 평균으로 분산을 줄일 뿐 편향은 줄이지 못하므로, 편향이 작고 분산이 큰 **깊은** 트리를 결합한다. 원문처럼 "작은(얕은) 트리 50개" 를 결합해 편향을 줄이는 것은 부스팅의 방식이다.
+- **원문 바로잡기 ②**: 배깅은 원본 데이터를 작은 데이터셋으로 "나누는" 것이 아니라, 크기 $M$ 인 원본에서 같은 크기 $M$ 으로 복원 추출한 부트스트랩 표본을 여러 개 만든다(표본 하나에 고유 행이 평균 약 63.2% 들어간다).
+- **원문 바로잡기 ③**: 분산 감소와 과적합 완화는 결측치 처리와 관계가 없다. 랜덤 포레스트가 결측치를 다룰 수 있는지는 구현체의 별도 기능(CART 의 대리 분할, proximity 기반 대체, scikit-learn 1.4 이상의 결측 분기 방향 학습 등)에 달려 있다.

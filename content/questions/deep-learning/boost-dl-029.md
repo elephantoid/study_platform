@@ -15,6 +15,13 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-opus-5-5
   at: '2026-12-14'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - '재검수: 이전 지적(P0 드롭아웃 추론 스케일, P1 MC dropout 불확실성 구분) 해결 확인'
+  at: '2026-12-15'
 followUps:
 - id: boost-dl-029-f1
   order: 1

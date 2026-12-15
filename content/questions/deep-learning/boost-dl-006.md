@@ -15,6 +15,13 @@ generation:
   by: claude-code
   model: rule-based/extract_interview@1 + claude-sonnet-5-5
   at: '2026-12-10'
+review:
+  by: antigravity
+  model: gemini-4-carbon
+  verdict: pass
+  reasons:
+  - 'P1 followUps[0]: 그룹·시간 누수의 방향이 거꾸로 읽힘(학습↔train-dev 누수). 반영: 소유자 수정(fix/mle-gemini-rest)'
+  at: '2026-12-15'
 followUps:
 - id: boost-dl-006-f1
   order: 1
@@ -29,7 +36,7 @@ followUps:
   modelAnswerKo: '먼저 학습 손실 자체가 충분히 낮은지 봅니다. 학습 손실도 높으면 과소적합이나 최적화 문제일 수 있습니다. 학습 데이터와 같은 분포에서 일부를 떼어 학습에 쓰지 않은 train-dev 세트를 만들고, 학습 대비 train-dev 격차가 크면 같은 분포 안의 일반화 문제라는 증거가 됩니다. 데이터 양을 늘리며 이 격차가 줄어드는지도 확인합니다.
 
 
-    train-dev는 좋은데 실제 검증 세트만 나쁘면 시간·사용자·수집 경로나 라벨 품질 차이를 의심합니다. 같은 사용자나 문서가 양쪽에 섞였는지 그룹·시간 단위로 다시 나눠 누수를 확인하고, 큰 손실을 내는 샘플을 직접 열어 라벨 오류도 점검합니다. 원인을 구분한 뒤에야 정규화, 데이터 추가, 분포에 맞는 재수집 중 맞는 처방을 고릅니다.'
+    train-dev는 좋은데 실제 검증 세트만 나쁘면 시간·사용자·수집 경로나 라벨 품질 차이를 의심합니다. 학습 세트와 무작위로 나눈 train-dev 사이에 같은 사용자나 문서가 섞이면 train-dev 손실만 낮게 나와 그룹을 외운 것을 분포 차이로 착각할 수 있으므로, train-dev 도 그룹·시간 단위로 다시 나눠 확인하고, 큰 손실을 내는 샘플을 직접 열어 라벨 오류도 점검합니다. 원인을 구분한 뒤에야 정규화, 데이터 추가, 분포에 맞는 재수집 중 맞는 처방을 고릅니다.'
   maxScore: 10
 - id: boost-dl-006-f2
   order: 2
