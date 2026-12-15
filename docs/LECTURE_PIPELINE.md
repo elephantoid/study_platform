@@ -192,6 +192,8 @@ D4·D5 는 drop 이 아니라 경보다. ASR 표기(Reflexion/reflection)와 의
   uv run ingest lecture-repair --only <lid> --judged <run>/judged.json --xreview-high --max-calls 3   # Sonnet 1 + 판정 2
   ```
   - L01 실측: s09-k004·s11-k009·s14-k008 → 고친 3문장 모두 kept, 재검수 HIGH 0 / MED 10 / LOW 2.
+  - **재수리와 제외 (2026-12-16 주인 결정):** 고친 문장이 다시 HIGH 면 한 번 더 고쳐 쓸 수 있다(ID `k5000+n`, `repairOf` = 고친 문장). 판정 drop 된 고친 문장은 다시 고치지 않는다. 재검사 때는 이전 회차의 `xreview-high` drop 까지 모두 다시 적용한다. 그래도 HIGH 면 `--xreview-high --no-rewrite` 로 호출 없이 빼서 `excluded.json` 을 만들고, 그 원장으로 교차 검수와 공개 게이트를 다시 돈다. 공개할 때 review 기록에 뺀 문장(고쳐 쓰기 사슬의 끝)과 이유가 남는다.
+  - L02 실측: HIGH 8 → 고친 뒤 HIGH 3 → 재수리 뒤 HIGH 1 → 뺀 뒤 HIGH 2(앞 회차 MED 가 HIGH 로, 새 지적 1). 수렴하지 않아 draft 로 두었다.
 - **실측 (2026-12-02, L01 두 강의, 호출 18회 성공·0 실패):**
   - CME295: 대상 23 → 고친 23, kept 20 · dropped 3 (range-too-long 2, judge-partial 1). kept 90 → 110.
   - CS329Z: 대상 20 → 고친 20, kept 16 · dropped 4 (judge-partial·judges-disagree). kept 87 → 103.

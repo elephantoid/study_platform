@@ -115,13 +115,25 @@ def xreview_result(ledger: dict, pack: dict, root: Path | None = None) -> dict |
     return json.loads(p.read_text()) if p.exists() else None
 
 
+def excluded_by_xreview(ledger: dict) -> list[dict]:
+    """Sentences the cross review rated HIGH that left the body with no rewrite after them (owner 2026-12-15:
+    after one more repair, a sentence still HIGH is excluded and the review record says so)."""
+    rewritten = {c.get("repairOf") for c in ledger["claims"]}  # only the end of a rewrite chain counts
+    return [{"id": c["id"], "why": c.get("xreviewWhy", "")} for c in ledger["claims"]
+            if c["status"] == "dropped" and c["id"] not in rewritten
+            and any(r.split(":")[0] == "xreview-high" for r in c.get("dropReasons") or [])]
+
+
 def review_block(at: str, report: dict) -> dict:
     g = report["gates"]
-    return {"by": "human", "model": "machine-gate " + PROMPT_NOTE, "verdict": "pass",
-            "reasons": [DELEGATION,
-                        f"기계 검수: 미판정 0, xreview HIGH 0 ({g['xreview']['reviewer']}), "
-                        f"canary {g['canary']['caught']}/{g['canary']['total']} 검출, 파일=원장 렌더 일치"],
-            "at": at}
+    reasons = [DELEGATION,
+               f"기계 검수: 미판정 0, xreview HIGH 0 ({g['xreview']['reviewer']}), "
+               f"canary {g['canary']['caught']}/{g['canary']['total']} 검출, 파일=원장 렌더 일치"]
+    if ex := report.get("excluded"):
+        reasons.append("교차 검수 HIGH 가 고쳐 쓴 뒤에도 남아 본문에서 뺀 문장 "
+                       + ", ".join(f"{e['id'].rsplit('-', 2)[-2]}-{e['id'].rsplit('-', 1)[-1]}" for e in ex)
+                       + ": " + " / ".join(e["why"] for e in ex))
+    return {"by": "human", "model": "machine-gate " + PROMPT_NOTE, "verdict": "pass", "reasons": reasons, "at": at}
 
 
 def with_review(front: dict, review: dict) -> dict:

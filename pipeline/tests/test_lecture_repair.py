@@ -79,5 +79,48 @@ def test_xreview_high_drops_and_repairs_only_those_with_the_reviewer_reason(pk, 
     assert st.ok == 1 and [x["repairOf"] for x in fixed["claims"] if x.get("repairOf")] == [ok["id"]]
     rechecked, _ = judge.run(checks.run(fixed, pk), pk, judge.AiRunner(), 2)  # status recomputed: kept again
     assert next(x for x in rechecked["claims"] if x["id"] == ok["id"])["status"] == "kept"
-    final, again = repair.drop_xreview_high(rechecked, xr)  # so lecture-repair applies the drop once more
-    assert again == only and next(x for x in final["claims"] if x["id"] == ok["id"])["status"] == "dropped"
+    final = repair.restore_xreview_drops(out, rechecked)  # so lecture-repair applies the drop once more
+    assert next(x for x in final["claims"] if x["id"] == ok["id"])["status"] == "dropped"
+
+
+def test_a_rewrite_flagged_high_by_the_cross_review_is_rewritten_once_more(pk, raw_dir):  # noqa: F811
+    """Owner 2026-12-15: a rewrite that the cross review still rates HIGH gets one more rewrite (new id
+    k5000+n, repairOf = the rewrite). Judge drops of rewrites stay final; the CLI caps it at one round."""
+    src = source(pk)
+    fixed, _ = repair.run(src, pk, judge.AiRunner(), 1, draft.DRAFT_ROUTES)
+    judged, _ = judge.run(checks.run(fixed, pk), pk, judge.AiRunner(), 2)
+    rid = f"{S1}-k5001"
+    assert next(c for c in judged["claims"] if c["id"] == rid)["status"] == "kept"
+    assert repair.candidates(judged) == []  # kept rewrites and repaired originals are not candidates
+    xr = {"reviewer": "codex/x", "counts": {"HIGH": 1, "MED": 0, "LOW": 0},
+          "findings": [{"id": rid, "severity": "HIGH", "why": "단위를 잘못 풀었다"}]}
+    out, only = repair.drop_xreview_high(judged, xr)
+    assert [c["id"] for c in repair.candidates(out, only)] == [rid]
+    again, st = repair.run(out, pk, judge.AiRunner(), 1, draft.DRAFT_ROUTES, only=only)
+    assert st.ok == 1 and [(c["id"], c["repairOf"]) for c in again["claims"] if c.get("repairOf") == rid] == [(f"{S1}-k10001", rid)]
+    assert ledger.validate(again) == []
+    # the second round's re-check must not bring back the first round's drops (L02 2026-12-15: kept 100 -> 111)
+    first = {"reviewer": "codex/x", "counts": {"HIGH": 1, "MED": 0, "LOW": 0},
+             "findings": [{"id": f"{S2}-k5002", "severity": "HIGH", "why": "처음 검수"}]}
+    r1, _ = repair.drop_xreview_high(judged, first)
+    r2, only2 = repair.drop_xreview_high(r1, xr)
+    rechecked, _ = judge.run(checks.run(r2, pk), pk, judge.AiRunner(), 2)
+    assert {c["id"] for c in rechecked["claims"] if c["status"] == "dropped"} & {rid, f"{S2}-k5002"} == set()  # the bug
+    final = repair.restore_xreview_drops(r2, rechecked)
+    assert {c["id"]: c["status"] for c in final["claims"] if c["id"] in (rid, f"{S2}-k5002")} == {rid: "dropped", f"{S2}-k5002": "dropped"}
+
+
+def test_still_high_after_repair_is_excluded_and_named_in_the_review_record(pk, raw_dir):  # noqa: F811
+    from study_pipeline.lecture import publish
+    src = source(pk)
+    fixed, _ = repair.run(src, pk, judge.AiRunner(), 1, draft.DRAFT_ROUTES)
+    judged, _ = judge.run(checks.run(fixed, pk), pk, judge.AiRunner(), 2)
+    rid = f"{S1}-k5001"
+    xr = {"reviewer": "codex/x", "counts": {"HIGH": 1, "MED": 0, "LOW": 0},
+          "findings": [{"id": rid, "severity": "HIGH", "why": "단위를 잘못 풀었다"}]}
+    out, _ = repair.drop_xreview_high(judged, xr)  # what --no-rewrite writes
+    assert publish.excluded_by_xreview(out) == [{"id": rid, "why": "단위를 잘못 풀었다"}]  # not its original k001
+    rep = {"gates": {"xreview": {"reviewer": "codex/x"}, "canary": {"caught": 6, "total": 6}},
+           "excluded": publish.excluded_by_xreview(out)}
+    assert publish.review_block("2026-12-15", rep)["reasons"][-1].endswith("s01-k5001: 단위를 잘못 풀었다")
+    assert len(publish.review_block("2026-12-15", {**rep, "excluded": []})["reasons"]) == 2
