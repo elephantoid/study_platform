@@ -477,6 +477,12 @@ def cmd_repair(args) -> int:
                   "(run lecture-xreview first)", file=sys.stderr)
             return 1
         led, only = repair.drop_xreview_high(led, xr)
+        if getattr(args, "no_rewrite", False):
+            # Owner 2026-12-15: a sentence still HIGH after its one more repair leaves the body; no call.
+            dest = src.parent / "excluded.json"
+            dest.write_text(ledger.dump(led))
+            print(f"lecture-repair {lid}: excluded {len(only)} HIGH sentences without rewriting: {sorted(only)}\n  -> {dest}")
+            return 0
     cands = repair.candidates(led, only)
     todo = repair.plan(led, pk, draft.DRAFT_ROUTES, only=only)
     judge_ub = 2 * -(-len(cands) // judge.MAX_BATCH)
@@ -495,9 +501,9 @@ def cmd_repair(args) -> int:
         print(f"lecture-repair: {e}", file=sys.stderr)
         return 1
     if only is not None:
-        # checks.run recomputes every status from checks + cached verdicts, so the cross review's drop
-        # (both judges said supported) would come back as kept. Apply it again on the final ledger.
-        judged, _ = repair.drop_xreview_high(judged, xr)
+        # checks.run recomputes every status, so cross-review drops (this round's and earlier rounds')
+        # would come back as kept. Apply them again on the final ledger.
+        judged = repair.restore_xreview_drops(led, judged)
     if errs := ledger.validate(judged):
         print("lecture-repair: produced an invalid ledger:\n  " + "\n  ".join(errs[:10]), file=sys.stderr)
         return 1
@@ -596,7 +602,7 @@ def cmd_publish(args) -> int:
     cov = publish.coverage(led, pk, titles)
     report = {"tool": publish.PROMPT_NOTE, "lectureId": lid, "ledgerSha256": sha, "pass": ok, "gates": gates,
               "termAlerts": publish.alerts(led, "D4"), "track": pk.get("track"),
-              "canaries": can_rows, "coverage": cov}
+              "canaries": can_rows, "coverage": cov, "excluded": publish.excluded_by_xreview(led)}
     out = publish.out_path(lid, sha)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n")
