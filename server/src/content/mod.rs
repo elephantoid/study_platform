@@ -9,7 +9,9 @@ mod schema;
 
 use std::collections::HashMap;
 
-pub use loader::{LoadError, SELF_OWNED, load, load_with_private};
+pub use loader::{
+    LoadError, PAST_EXAM_LICENSE, PRIVATE_LICENSES, SELF_OWNED, load, load_with_private,
+};
 use model::{Card, ExamSpec, Topic};
 
 #[derive(Debug)]

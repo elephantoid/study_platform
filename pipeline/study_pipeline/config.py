@@ -17,6 +17,9 @@ MANIFEST_DIR = ROOT / "pipeline" / "manifests"
 # questions/ and calc/. Outside the repo by default; a missing directory means public content only.
 PRIVATE_CONTENT = Path(os.environ.get("STUDY_PRIVATE_CONTENT_DIR") or Path.home() / ".local" / "share" / "study-platform" / "private")
 SELF_OWNED = "Self-Owned"
+# Licenses whose cards live only in the private overlay (CONTRACT §3.4 Self-Owned, §3.5 past exams).
+PRIVATE_LICENSES = (SELF_OWNED, "Third-Party-Private")
+PAST_EXAM_LICENSE = "Third-Party-Private"
 OVERRIDES_DIR = ROOT / "pipeline" / "overrides"
 
 # Per-source cap on playlist size. IBM playlists are long; the MVP takes the first 20.
