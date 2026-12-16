@@ -927,6 +927,8 @@ fn past_exam_needs_provenance_and_a_resolution_when_disputed() {
     assert!(e.contains("p2.md: pastExam refs answer {1, 2}"), "{e}");
     let resolved = disputed.replace(" }\n", ", resolution: 'cross-review: 2' }\n");
     assert!(past_fixture("past-resolved", &[("p2", past("p2", &resolved))]).is_ok());
+    let blank = disputed.replace(" }\n", ", resolution: ' ' }\n");
+    assert!(past_fixture("past-blank", &[("p2", past("p2", &blank))]).is_err());
 }
 
 /// `pipeline/manifests` copy with extra exam files, for `load_exams` rules (same as `ingest check`).

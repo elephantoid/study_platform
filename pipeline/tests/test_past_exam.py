@@ -107,3 +107,15 @@ def test_past_exam_only_on_exam_track_mcq():
                  "roles": ["mle"], "reviewTarget": {"noteId": "n"}, "status": "draft",
                  "generation": {"by": "claude-code", "model": "t", "at": "2026-12-17"}, "pastExam": PAST}
     assert errors("question", interview)
+
+
+@pytest.mark.parametrize("bad", [[], "x", {"round": "2022-1", "origin": "official", "refs": "A"}])
+def test_malformed_past_exam_is_reported_not_crashing(tmp_path, bad):
+    errs = run(tmp_path, {}, {"eip-past-q1": mcq("eip-past-q1", "eip-past", bad)})
+    assert errs and all("eip-past-q1" in e for e in errs)
+
+
+def test_blank_resolution_does_not_count(tmp_path):
+    past = {**PAST, "refs": [*PAST["refs"], {"name": "B", "retrievedAt": "2026-12-17", "answerIndex": 2}], "resolution": " "}
+    errs = run(tmp_path, {}, {"eip-past-q1": mcq("eip-past-q1", "eip-past", past)})
+    assert any("needs resolution" in e for e in errs)

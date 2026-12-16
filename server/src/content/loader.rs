@@ -255,7 +255,11 @@ fn past_exam_errors(rel: &str, q: &QuestionFront, past_source: bool, errs: &mut 
         ));
     }
     let disputed = answers.len() > 1 || answers.iter().any(|&a| Some(a) != q.answer_index);
-    if disputed && pe.resolution.is_none() {
+    let resolved = pe
+        .resolution
+        .as_deref()
+        .is_some_and(|r| !r.trim().is_empty());
+    if disputed && !resolved {
         errs.push(format!(
             "{rel}: pastExam refs answer {answers:?} but answerIndex is {:?}; needs resolution",
             q.answer_index

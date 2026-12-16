@@ -1850,7 +1850,8 @@
         "resolution": {
           "type": "string",
           "minLength": 1,
-          "description": "출처 정답이 서로 다르거나 카드 answerIndex 와 다를 때 필수: 교차 검수로 확정한 근거(ingest check, 서버 로더)"
+          "description": "출처 정답이 서로 다르거나 카드 answerIndex 와 다를 때 필수: 교차 검수로 확정한 근거(ingest check, 서버 로더)",
+          "pattern": "\\S"
         }
       }
     }

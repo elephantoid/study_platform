@@ -120,12 +120,13 @@ def past_exam_errors(f: dict, past_source: bool) -> list[str]:
     pe = f.get("pastExam")
     if past_source != (pe is not None):
         return ["past-exam source and pastExam go together"]
-    if pe is None:
-        return []
-    answers = {r["answerIndex"] for r in pe.get("refs") or [] if "answerIndex" in r}
+    if not isinstance(pe, dict) or not isinstance(pe.get("refs"), list):
+        return []  # the schema already reported the shape
+    answers = {r["answerIndex"] for r in pe["refs"] if isinstance(r, dict) and isinstance(r.get("answerIndex"), int)}
     n = len(f.get("choices") or [])
     out = [f"pastExam ref answerIndex {a} is out of range" for a in sorted(answers) if a >= n]
-    if (len(answers) > 1 or answers - {f.get("answerIndex")}) and not pe.get("resolution"):
+    resolution = pe.get("resolution")
+    if (len(answers) > 1 or answers - {f.get("answerIndex")}) and not (isinstance(resolution, str) and resolution.strip()):
         out.append(f"pastExam refs answer {sorted(answers)} but answerIndex is {f.get('answerIndex')}; needs resolution")
     return out
 

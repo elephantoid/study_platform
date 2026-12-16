@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import YAML from "yaml";
+import { placementError, sourceError } from "./private-source";
 import type {
   Attribution,
   CardSummary,
@@ -42,14 +43,10 @@ const MANIFEST = path.join(ROOT, "pipeline", "manifests", "videos.json");
 const PRIVATE_CONTENT =
   process.env.STUDY_PRIVATE_CONTENT_DIR ||
   path.join(os.homedir(), ".local", "share", "study-platform", "private");
-const SELF_OWNED = "Self-Owned";
-/** 기출 원문·복원 기출(CONTRACT §3.5). Self-Owned 와 함께 비공개 오버레이에만 있다. */
-const PAST_EXAM_LICENSE = "Third-Party-Private";
-const PRIVATE_LICENSES = [SELF_OWNED, PAST_EXAM_LICENSE];
 
 
 type Front = Record<string, unknown>;
-type Source = { id: string; url: string; license: string; reuse: Attribution["reuse"]; attribution: string };
+type Source = { id: string; url: string; kind: string; license: string; reuse: Attribution["reuse"]; attribution: string };
 type RawLecture = Front & { segments?: Front[]; syllabus?: LectureSyllabus };
 
 type Store = {
@@ -101,7 +98,11 @@ function store(): Store {
   if (cache && process.env.NODE_ENV === "production") return cache;
 
   const sources = new Map<string, Source>(
-    (YAML.parse(fs.readFileSync(path.join(CONTENT, "sources.yaml"), "utf8")) as Source[]).map((s) => [s.id, s])
+    (YAML.parse(fs.readFileSync(path.join(CONTENT, "sources.yaml"), "utf8")) as Source[]).map((s) => {
+      const e = sourceError(s);
+      if (e) throw new Error(`sources.yaml: ${e}`);
+      return [s.id, s];
+    })
   );
   const rawTopics = YAML.parse(fs.readFileSync(path.join(CONTENT, "topics.yaml"), "utf8")) as Omit<
     Topic,
@@ -156,15 +157,8 @@ function store(): Store {
     const { front, body } = splitFront(fs.readFileSync(f, "utf8"));
     const source = sources.get(str(front.sourceId));
     if (!source) throw new Error(`${f}: unknown sourceId ${str(front.sourceId)}`);
-    if (priv !== PRIVATE_LICENSES.includes(source.license))
-      throw new Error(
-        priv
-          ? `${f}: private overlay cards must cite a ${PRIVATE_LICENSES.join(" or ")} source`
-          : `${f}: ${source.license} source ${source.id} must not be used in public content/`
-      );
-    // 기출 카드는 문항별 출처 기록(pastExam)과 함께 간다. 출처별 정답 비교는 서버 로더·ingest check 가 한다.
-    if ((source.license === PAST_EXAM_LICENSE) !== (front.pastExam !== undefined))
-      throw new Error(`${f}: past-exam source and pastExam go together`);
+    const placement = placementError(f, priv, source, front);
+    if (placement) throw new Error(placement);
     // 금융 트랙 카드는 자기 Self-Owned 출처만 (스키마와 같은 규칙, CONTRACT §3.4). 이 로더는 스키마를 돌리지 않는다.
     const roles = (front.roles as string[] | undefined) ?? [];
     for (const [role, src] of [["cim", "cim-original"], ["cca", "cca-original"]] as const)
