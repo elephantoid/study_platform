@@ -10,7 +10,7 @@ from dataclasses import replace
 import pytest
 
 from study_pipeline import check, sources
-from study_pipeline.config import SELF_OWNED
+from study_pipeline.config import PRIVATE_LICENSES, SELF_OWNED
 
 
 @pytest.fixture
@@ -54,7 +54,7 @@ def test_overlay_card_with_self_owned_source_passes(tmp_path, own_source):
 
 def test_overlay_card_must_cite_self_owned(tmp_path, own_source):
     errs = run(tmp_path, {}, {"p1": "jbee-interview-beginner"})
-    assert errs == [f"private:questions/algorithm/p1.md: private overlay cards must cite a {SELF_OWNED} source"]
+    assert errs == [f"private:questions/algorithm/p1.md: private overlay cards must cite a {' or '.join(PRIVATE_LICENSES)} source"]
 
 
 def test_self_owned_in_public_content_is_refused(tmp_path, own_source):

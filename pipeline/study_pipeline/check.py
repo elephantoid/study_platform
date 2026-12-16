@@ -12,7 +12,7 @@ from pathlib import Path
 import jsonschema
 import yaml
 
-from .config import CONTENT, LECTURE_ID, MANIFEST_DIR, RAW_DIR, ROOT, SCHEMA, SELF_OWNED
+from .config import CONTENT, LECTURE_ID, MANIFEST_DIR, RAW_DIR, PAST_EXAM_LICENSE, PRIVATE_LICENSES, ROOT, SCHEMA
 from .sources import load as load_sources
 
 KINDS = {"questions": "question", "notes": "studyNote", "lectures": "lecture"}
@@ -114,6 +114,22 @@ def private_location_error(private: Path, repo: Path = ROOT) -> str | None:
     if r.returncode == 0:
         return None
     return f"private overlay {private} is inside the repository but not git-ignored"  # fail closed, also without git
+
+def past_exam_errors(f: dict, past_source: bool) -> list[str]:
+    """CONTRACT §3.5: pastExam goes with a past-exam source, and a disputed answer needs its resolution."""
+    pe = f.get("pastExam")
+    if past_source != (pe is not None):
+        return ["past-exam source and pastExam go together"]
+    if not isinstance(pe, dict) or not isinstance(pe.get("refs"), list):
+        return []  # the schema already reported the shape
+    answers = {r["answerIndex"] for r in pe["refs"] if isinstance(r, dict) and isinstance(r.get("answerIndex"), int)}
+    n = len(f.get("choices") or [])
+    out = [f"pastExam ref answerIndex {a} is out of range" for a in sorted(answers) if a >= n]
+    resolution = pe.get("resolution")
+    if (len(answers) > 1 or answers - {f.get("answerIndex")}) and not (isinstance(resolution, str) and resolution.strip()):
+        out.append(f"pastExam refs answer {sorted(answers)} but answerIndex is {f.get('answerIndex')}; needs resolution")
+    return out
+
 
 
 def _subjects_ok(subjects: object) -> bool:
@@ -295,9 +311,11 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
         for fid, (rel, f, body) in items.items():
             src = sources.get(f.get("sourceId"))
             in_private = str(rel).startswith("private:")
-            if src is not None and in_private != (src.license == SELF_OWNED):
-                errors.append(f"{rel}: private overlay cards must cite a {SELF_OWNED} source" if in_private
-                              else f"{rel}: {SELF_OWNED} source {src.id} must not be used in public content/")
+            if src is not None and in_private != (src.license in PRIVATE_LICENSES):
+                errors.append(f"{rel}: private overlay cards must cite a {' or '.join(PRIVATE_LICENSES)} source" if in_private
+                              else f"{rel}: {src.license} source {src.id} must not be used in public content/")
+            if src is not None and kind == "questions":
+                errors += [f"{rel}: {e}" for e in past_exam_errors(f, src.license == PAST_EXAM_LICENSE)]
             if src is None:
                 errors.append(f"{rel}: unknown sourceId {f.get('sourceId')}")
             elif src.reuse == "link_only":

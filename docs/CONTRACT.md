@@ -19,7 +19,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 | `app/`, `components/`, `lib/demo/` | AG | 화면, UI 컴포넌트, 데모 세션 데이터 |
 | `content/sources.yaml`, `content/topics.yaml` | 공용 | 계약 변경 PR 로만 고친다 |
 | `content/schema.json`, `docs/CONTRACT.md` | 공용 | 계약 변경 PR 로만 고친다 |
-| 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR` (repo 밖) | CC (주인 비공개 저장소) | `Self-Owned` 카드·계산 spec. 공개 repo 에 넣지 않는다 (§3.4) |
+| 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR` (repo 밖) | CC (주인 비공개 저장소) | `Self-Owned` 카드·계산 spec (§3.4), `Third-Party-Private` 기출 카드 (§3.5). 공개 repo 에 넣지 않는다 |
 | `docs/` (그 외) | CC | 계획 문서 정본 |
 
 ## 2. 브랜치·PR
@@ -57,7 +57,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 
 주인 결정 2026-12-02 (트랙은 `roleId: eip`, 필기만, 자체 제작 콘텐츠는 CC-BY-4.0). 근거와 설계는 `docs/EIP_RESEARCH.md`.
 
-- **콘텐츠 소스**: `sources.yaml` 의 `eip-original` (`kind: original`, `reuse: verbatim`, `license: CC-BY-4.0`) 하나다. 국가기술자격 시험문제는 한국산업인력공단 저작물이고 공공누리 대상이 아니다. **기출 원문, 기억 복원 문제, 외부 사이트 문항·해설은 넣지 않는다.** 프롬프트에 외부 문항을 넣고 "변형"하는 것도 금지한다. 카드는 출제기준 세세항목과 표준 지식으로 새로 쓴다. `kind: original` 의 `attribution` 은 "실제 기출 아님" 을 포함해야 한다(스키마). 그러면 출처 배지(§5)에 그대로 나온다.
+- **콘텐츠 소스**: `sources.yaml` 의 `eip-original` (`kind: original`, `reuse: verbatim`, `license: CC-BY-4.0`) 하나다. 국가기술자격 시험문제는 한국산업인력공단 저작물이고 공공누리 대상이 아니다. **기출 원문, 기억 복원 문제, 외부 사이트 문항·해설은 공개 content/ 에 넣지 않는다**(비공개 오버레이 수록은 §3.5). 프롬프트에 외부 문항을 넣고 "변형"하는 것도 금지한다. 카드는 출제기준 세세항목과 표준 지식으로 새로 쓴다. `kind: original` 의 `attribution` 은 "실제 기출 아님" 을 포함해야 한다(스키마). 그러면 출처 배지(§5)에 그대로 나온다.
 - **토픽**: `eip-written`(시험) → 과목 4개(과락 단위) → 주요항목 20개. 카드의 `topicId` 는 주요항목이다. 트리의 정본은 `pipeline/manifests/exams/eip-w-2027.json` 이다. 항목 **명칭만** 담았고, 공단 원문(HWP)과 대조하기 전이다(`verifiedAgainstOriginal: false`, 주인 확인 필요).
 - **시험 구조(examSpec)**: 시험 트랙마다 `pipeline/manifests/exams/<examStandard>.json` 의 `examSpec` 이 정본이다(주인 결정 2026-12-02, AG 추천): 트랙 roleId, 루트 토픽, 과목 수, 과목당 문항 수, 시간, 과락 비율, 합격 평균 비율, 보기 수. 스키마 `$defs/examSpec` 이 형식을 정하고, 검사기·서버 로더·웹(대시보드·모의고사)이 여기서 읽는다. 새 시험은 manifest(`exams/<examStandard>.json`, 파일 이름 = `standard`)와 스키마 열거값(`$defs/examStandard`, 새 트랙이면 `$defs/examTrack`·`$defs/roleId` 도), 새 트랙이면 서버 `RoleId`·웹 `ROLE_IDS`·`ROLE_NAMES`(`EXAM_TRACKS` 는 examSpec 트랙만)와 `topics.yaml` 루트 토픽을 함께 추가한다. 한 트랙의 manifest 들은 같은 `rootTopic` 을 써야 하고, 읽을 수 없거나 형식이 틀린 manifest 는 검사기·서버 모두 오류다(fail closed). 구조가 examSpec 에 맞지 않는 시험(과목별 문항 수가 다르거나 부별 합격 기준이 있는 cim·cca)은 `examSpec` 대신 그 트랙 부분만 담은 `trackSpec`(track·rootTopic·name·choiceCount, `$defs/trackSpec`)을 둔다. manifest 는 둘 중 하나만 갖는다. `trackSpec` 시험은 카드 검사(트랙·루트 토픽·보기 수·세세항목)는 같고 모의고사·시험 대시보드는 없다(웹 `EXAM_TRACKS` 는 examSpec 트랙만). 서버·웹 이미지는 `pipeline/manifests/exams/` 를 함께 싣는다.
 - **카드 규칙** (스키마 + `ingest check`, 서버 로더도 같은 결과를 낸다):
@@ -85,6 +85,18 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - **기준일**: manifest 의 `volatile` 세부과목(투운사 세제·금융상품·부동산상품·자본시장법규·협회규정, 신용분석사 회계 3개) 카드는 `basis`(1차 근거: 법령 조문·기준서·산식)와 `asOf`(확인일)가 필수다(`ingest check`). 트랙 밖 카드는 `basis`·`asOf`·`calc` 를 쓰지 않는다.
 - **계산 문제**: 투운사·신용분석사 mcq 는 `calc`(true/false)를 명시한다. `true` 면 오버레이 `calc/<cardId>.yaml` 이 정답을 다시 계산해야 한다(`ingest calc-verify`, 코드 실행 없는 산식 평가).
 - 검수는 §3 흐름 그대로다(`status: draft`, 다른 계열 + 사람). 검수자도 비공개 디렉터리를 공개 위치로 옮기지 않는다.
+
+## 3.5 기출 문항 (past-exam, 비공개 오버레이 전용)
+
+주인 결정 2026-12-17: 공단 공개 원문과 시중 복원 기출을 **원문 그대로** 수록하되, 공개 repo 에는 넣지 않는다. 시험 트랙 공통 규칙이다(eip 가 처음, SKCT 등 다른 시험도 같은 규칙). 근거(저작권·공공누리 범위)는 `docs/EIP_RESEARCH.md` §8.
+
+- **위치**: 카드는 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR`(기본 `~/.local/share/study-platform/private`, 주인 비공개 저장소 `study-platform-private`)의 `questions/<topicId>/` 에만 둔다. 그 저장소도 작업 브랜치·PR 로만 바꾸고 병합은 주인 허락 후다. 공개 repo 에는 schema·출처 메타·로더 코드·합성 테스트만 있다.
+- **출처**: `sources.yaml` 에 시험별 출처 하나(`kind: past-exam`, `license: Third-Party-Private`, `reuse: verbatim`)를 둔다. eip 는 `eip-past`. 스키마가 `past-exam` ⇔ `Third-Party-Private` 를 묶는다. `Third-Party-Private` 는 `Self-Owned` 와 함께 **비공개 라이선스**(`PRIVATE_LICENSES`)다: 오버레이 카드는 둘 중 하나만, 공개 카드는 둘 다 금지(`ingest check`·서버·웹 로더 같은 규칙).
+- **문항별 출처(`pastExam`, 필수)**: `round`(회차, 예 `2022-1`), `number`(원 문항 번호), `originalSubject`(출처의 과목명, 구 출제기준이면 구 과목), `origin`(`official` 공단 공개 원문 / `recalled` 수험생 복원), `refs[]`(확인한 책·사이트마다 `name`·`url`·`retrievedAt`·그 출처의 정답 `answerIndex`). 출처 `past-exam` 카드와 `pastExam` 은 함께 간다. `pastExam` 은 시험 트랙 mcq 에만 쓴다(스키마).
+- **정답이 갈릴 때**: `refs[].answerIndex` 가 서로 다르거나 카드 `answerIndex` 와 다르면 `resolution`(교차 검수로 확정한 근거)이 필수다(`ingest check`·서버 로더). `pastExam` 은 API 응답에 싣지 않는다(출처별 정답이 들어 있다).
+- **원문과 해설**: `## 문제` 지문과 `choices` 는 출처 원문 그대로 옮긴다(오탈자만 고치고 고친 것은 `resolution` 이나 해설에 적는다). 출처의 해설 문장은 옮기지 않고 `## 해설` 은 새로 쓴다(싼 모델 초안 → 다른 계열 교차 검수).
+- **출제기준 매핑**: 카드의 `topicId`·`syllabusRefs`·`examStandards` 는 **현행 출제기준**(eip 는 `eip-w-2027`)을 따른다. 판단은 문제 내용(세세항목)으로 하고 출처 과목 번호로 하지 않는다(`EIP_RESEARCH.md` §2.3). 현행 기준에서 삭제된 범위의 문제는 수록하지 않고, 오버레이 저장소의 제외 목록에 회차·번호·사유만 남긴다.
+- 유료 서비스 로그인이나 접근 제한은 우회하지 않는다. 공개로 열람 가능한 출처만 쓴다.
 
 ## 3.1 ID·본문 규칙
 

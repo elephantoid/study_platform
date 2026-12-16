@@ -67,6 +67,10 @@ fn read(path: &Path) -> Result<String, LoadError> {
 /// License of sources whose cards live only in the private overlay (owner decision 2026-12-02,
 /// `docs/EXAMS_FINANCE.md` §10). Such cards never enter the public `content/`.
 pub const SELF_OWNED: &str = "Self-Owned";
+/// Past exams (CONTRACT §3.5): third-party originals kept verbatim, private overlay only.
+pub const PAST_EXAM_LICENSE: &str = "Third-Party-Private";
+/// Licenses whose cards live only in the private overlay.
+pub const PRIVATE_LICENSES: [&str; 2] = [SELF_OWNED, PAST_EXAM_LICENSE];
 
 /// Load and validate everything. `content_dir` holds `schema.json`, `sources.yaml`,
 /// `topics.yaml`, `notes/`, `questions/`; `manifest` is `pipeline/manifests/videos.json`.
@@ -76,7 +80,7 @@ pub fn load(content_dir: &Path, manifest: &Path) -> Result<Store, LoadError> {
 
 /// [`load`] plus the private overlay: `private_dir/questions/**/*.md`, validated with the same
 /// rules against the public schema, sources and topics. A missing directory adds nothing.
-/// Overlay cards must cite a [`SELF_OWNED`] source and public cards must not.
+/// Overlay cards must cite a [`PRIVATE_LICENSES`] source and public cards must not.
 pub fn load_with_private(
     content_dir: &Path,
     manifest: &Path,
@@ -131,6 +135,14 @@ pub fn load_with_private(
         };
         if let Some(e) = overlay_license_error(&doc.rel, private, &q.source_id, &sources) {
             errs.push(e);
+            continue;
+        }
+        let past_source = sources
+            .get(&q.source_id)
+            .is_some_and(|s| s.license == PAST_EXAM_LICENSE);
+        let before_past = errs.len();
+        past_exam_errors(&doc.rel, &q, past_source, &mut errs);
+        if errs.len() != before_past {
             continue;
         }
         if !seen.insert(q.id.clone()) {
@@ -201,7 +213,7 @@ fn question_docs(
     Ok(out)
 }
 
-/// `Self-Owned` sources belong to the private overlay and only there.
+/// [`PRIVATE_LICENSES`] sources belong to the private overlay and only there.
 fn overlay_license_error(
     rel: &str,
     private: bool,
@@ -209,15 +221,49 @@ fn overlay_license_error(
     sources: &HashMap<String, Source>,
 ) -> Option<String> {
     let src = sources.get(source_id)?;
-    match (private, src.license == SELF_OWNED) {
+    match (private, PRIVATE_LICENSES.contains(&src.license.as_str())) {
         (true, false) => Some(format!(
-            "{rel}: private overlay cards must cite a {SELF_OWNED} source"
+            "{rel}: private overlay cards must cite a {} source",
+            PRIVATE_LICENSES.join(" or ")
         )),
         (false, true) => Some(format!(
-            "{rel}: {SELF_OWNED} source {} must not be used in public content/",
-            src.id
+            "{rel}: {} source {} must not be used in public content/",
+            src.license, src.id
         )),
         _ => None,
+    }
+}
+
+/// CONTRACT §3.5, same rules as `ingest check` `past_exam_errors`.
+fn past_exam_errors(rel: &str, q: &QuestionFront, past_source: bool, errs: &mut Vec<String>) {
+    let Some(pe) = &q.past_exam else {
+        if past_source {
+            errs.push(format!("{rel}: past-exam source and pastExam go together"));
+        }
+        return;
+    };
+    if !past_source {
+        errs.push(format!("{rel}: past-exam source and pastExam go together"));
+        return;
+    }
+    let answers: std::collections::BTreeSet<usize> =
+        pe.refs.iter().filter_map(|r| r.answer_index).collect();
+    let n = q.choices.as_ref().map_or(0, Vec::len);
+    for a in answers.iter().filter(|&&a| a >= n) {
+        errs.push(format!(
+            "{rel}: pastExam ref answerIndex {a} is out of range"
+        ));
+    }
+    let disputed = answers.len() > 1 || answers.iter().any(|&a| Some(a) != q.answer_index);
+    let resolved = pe
+        .resolution
+        .as_deref()
+        .is_some_and(|r| !r.trim().is_empty());
+    if disputed && !resolved {
+        errs.push(format!(
+            "{rel}: pastExam refs answer {answers:?} but answerIndex is {:?}; needs resolution",
+            q.answer_index
+        ));
     }
 }
 

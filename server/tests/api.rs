@@ -841,7 +841,7 @@ fn private_card_must_cite_a_self_owned_source() {
     let e = errors(load_private(&dir, &private));
     assert!(
         e.contains(
-            "private:questions/algorithm/p1.md: private overlay cards must cite a Self-Owned source"
+            "private:questions/algorithm/p1.md: private overlay cards must cite a Self-Owned or Third-Party-Private source"
         ),
         "{e}"
     );
@@ -863,6 +863,72 @@ fn private_id_may_not_shadow_a_public_card() {
     let private = private_dir("overlay-dup", &[("c1", own("c1"))]);
     let e = errors(load_private(&dir, &private));
     assert!(e.contains("duplicate id c1"), "{e}");
+}
+
+// ---------- past exams (CONTRACT §3.5): Third-Party-Private, overlay only ----------
+
+const PAST: &str = "pastExam: { round: '2022-1', number: 3, origin: official, refs: [{ name: A, retrievedAt: 2026-12-17, answerIndex: 1 }] }\n";
+
+fn past(id: &str, past_exam: &str) -> String {
+    eip(id, "mcq", "e1", &format!("{MCQ_EXTRA}{past_exam}"), QA)
+        .replace("sourceId: eip-original", "sourceId: eip-past")
+}
+
+fn past_fixture(name: &str, private: &[(&str, String)]) -> Result<Store, LoadError> {
+    let dir = fixture(
+        name,
+        &[(
+            "e1",
+            eip("e1", "concept", "e1", "", QA).replace("reviewTarget: { cardId: e1 }\n", ""),
+        )],
+    );
+    load_private(&dir, &private_dir(name, private))
+}
+
+#[tokio::test]
+async fn past_exam_card_loads_from_the_overlay_without_leaking_its_key() {
+    let store = past_fixture("past-ok", &[("p1", past("p1", PAST))]).unwrap();
+    let (status, v) = get(store, "/api/cards/p1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(v["attribution"]["license"], content::PAST_EXAM_LICENSE);
+    let body = v.to_string();
+    assert!(
+        !body.contains("answerIndex") && !body.contains("pastExam"),
+        "{body}"
+    );
+}
+
+#[test]
+fn past_exam_card_is_refused_in_public_content() {
+    let e = errors(load_fixture(&fixture(
+        "past-leak",
+        &[("p1", past("p1", PAST))],
+    )));
+    assert!(
+        e.contains("Third-Party-Private source eip-past must not be used in public content/"),
+        "{e}"
+    );
+}
+
+#[test]
+fn past_exam_needs_provenance_and_a_resolution_when_disputed() {
+    let disputed = PAST.replace(
+        "answerIndex: 1 }]",
+        "answerIndex: 1 }, { name: B, retrievedAt: 2026-12-17, answerIndex: 2 }]",
+    );
+    let e = errors(past_fixture(
+        "past-bad",
+        &[("p1", past("p1", "")), ("p2", past("p2", &disputed))],
+    ));
+    assert!(
+        e.contains("p1.md: past-exam source and pastExam go together"),
+        "{e}"
+    );
+    assert!(e.contains("p2.md: pastExam refs answer {1, 2}"), "{e}");
+    let resolved = disputed.replace(" }\n", ", resolution: 'cross-review: 2' }\n");
+    assert!(past_fixture("past-resolved", &[("p2", past("p2", &resolved))]).is_ok());
+    let blank = disputed.replace(" }\n", ", resolution: ' ' }\n");
+    assert!(past_fixture("past-blank", &[("p2", past("p2", &blank))]).is_err());
 }
 
 /// `pipeline/manifests` copy with extra exam files, for `load_exams` rules (same as `ingest check`).
