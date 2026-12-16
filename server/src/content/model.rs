@@ -18,6 +18,8 @@ pub enum RoleId {
     Cim,
     /// Exam track: 신용분석사 (owner decision 2026-12-02, cards only in the private overlay).
     Cca,
+    /// Exam track: SKCT 인지역량 (2026-12-17, self-made public cards; recalled ones only in the private overlay).
+    Skct,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

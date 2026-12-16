@@ -86,6 +86,17 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - **계산 문제**: 투운사·신용분석사 mcq 는 `calc`(true/false)를 명시한다. `true` 면 오버레이 `calc/<cardId>.yaml` 이 정답을 다시 계산해야 한다(`ingest calc-verify`, 코드 실행 없는 산식 평가).
 - 검수는 §3 흐름 그대로다(`status: draft`, 다른 계열 + 사람). 검수자도 비공개 디렉터리를 공개 위치로 옮기지 않는다.
 
+## 3.6 시험 트랙 (skct, SKCT 인지역량)
+
+주인 지시 2026-12-17 ("SKTC 기출문제 추가" → SK그룹 종합역량검사 SKCT 로 해석). 근거와 설계는 `docs/SKCT_RESEARCH.md`. §3.2(eip)의 카드 규칙(트랙 단독 `roles`, `concept`·`mcq` 만, `examStandards`·`syllabusRefs`·`reviewTarget.cardId` 필수, 꼬리질문 없음, mcq `## 해설` 은 제출 뒤에만)을 그대로 따르고, 아래만 다르다.
+
+- **범위**: 인지역량 5개 영역(언어이해·자료해석·창의수리·언어추리·수열추리)만. 심층역량(인성)·실행역량(상황판단)은 정답이 하나로 정해진 문항이 아니라 넣지 않는다.
+- **manifest**: `pipeline/manifests/exams/skct-2026.json` 의 `trackSpec`(보기 5개). SK 는 영역·문항 수·시간·합격 기준을 공식으로 공개하지 않아 `examSpec`(과락·합격 비율 필수)을 쓸 수 없고 모의고사도 없다. 영역은 수험 자료가 일치하는 값이고, 유형(`syllabusRefs` = 파트.영역.유형군.유형)은 study_platform 이 나눈 학습 단위다(`verifiedAgainstOriginal: false`).
+- **공개 카드**: `skct-original`(`kind: original`, CC-BY-4.0, "실제 기출 아님") 하나. 유형만 본뜨고 지문·숫자·상황을 새로 만든다. 복원 기출을 프롬프트에 넣고 "변형"하는 것도 금지한다(§3.2 와 같다).
+- **복원 기출**: 시중 복원 문제 원문은 출판사·작성자의 저작물이라 공개 repo 에 넣지 않는다. 비공개 오버레이(`STUDY_PRIVATE_CONTENT_DIR`)에만 두고, 문제별 출처·회차·출처별 정답은 정처기 복원 문제와 같은 제3자 비공개 계약을 쓴다(그 계약 PR 이 정본이다).
+- **정답 검산**: 계산·전수 탐색으로 답이 정해지는 mcq(자료해석·창의수리·수열추리·언어추리 배치)는 `pipeline/tests/test_skct_answers.py` 가 정답 보기를 코드로 다시 계산한다. 새 계산 카드는 같은 PR 에서 이 테스트에 넣는다.
+- 검수는 §3 흐름 그대로다(생성 계열과 다른 계열이 검수, `published` 는 사람만).
+
 ## 3.1 ID·본문 규칙
 
 - **강의 ID** `<sourceId>-l<NN>`, **구간 ID** `<lectureId>-s<NN>`. 둘 다 `pipeline/manifests/videos.json` 이 정본이다. AG 는 강의 파일을 만들 때 manifest 의 `lectureId` 와 `segments[].id/startSec/endSec` 를 그대로 쓴다.
@@ -103,7 +114,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 정본 구현은 Rust 서버 `server/` 이고 엔드포인트·필드는 `docs/API.md` 가 자세히 적는다 (PR #7). 문항 경로는 **`GET /api/cards/{id}`·`GET /api/cards`** 로 통일한다 (예전 `/api/questions/:id` 는 쓰지 않는다). 서버에 아직 없는 엔드포인트(대시보드·강의·채점, API.md §6)는 아래 타입이 정본이다. 복습은 서버에 구현됐고(API.md §4) 아래 타입은 그 응답의 요약이다. UI 는 서버를 호출하기 전까지 `lib/content/load.ts`(서버 전용)가 같은 모양을 `content/` 에서 만들고, `tests/parity/` 가 실제 서버 응답과 필드 단위로 비교한다 (CI `web` 의 `parity` job).
 
 ```ts
-type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca";   // 시험 트랙: eip 정보처리기사 필기 (§3.2), cim 투자자산운용사·cca 신용분석사 (§3.4)
+type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca" | "skct";   // 시험 트랙: eip 정보처리기사 필기 (§3.2), cim 투자자산운용사·cca 신용분석사 (§3.4), skct SKCT 인지역량 (§3.6)
 type ContentStatus = "draft" | "reviewed" | "published";
 
 type Attribution = { sourceId: string; license: string; reuse: "verbatim" | "summary_link" | "link_only"; attribution: string; url: string };
