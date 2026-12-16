@@ -1,0 +1,162 @@
+{
+ "standard": "skct-2026",
+ "title": "SKCT 인지역량 영역·유형 (2026년 구성)",
+ "issuer": "SK㈜ (SK그룹 공동 채용 검사)",
+ "url": "https://sk.co.kr/en/careers/policy.jsp",
+ "transcribedFrom": "https://community.linkareer.com/employment_data/6396376",
+ "transcribedAt": "2026-12-17",
+ "verifiedAgainstOriginal": false,
+ "note": "SK 는 SKCT 의 영역·문항 수·시간을 공식 페이지에 공개하지 않는다(sk.co.kr 은 'critical thinking, situational judgment, work personality' 를 잰다는 한 문장뿐, 2026-12-17 확인). 영역 5개와 영역당 20문항·15분은 수험 커뮤니티 자료가 일치하는 값이다. 보기 5개도 공식 확인 전이다. details·subs(유형)는 study_platform 이 나눈 학습 단위다. 심층역량(인성)·실행역량(상황판단)은 정답이 하나로 정해진 문항이 아니라 넣지 않았다. syllabusRefs = 파트.영역.유형군.유형 (docs/SKCT_RESEARCH.md)",
+ "trackSpec": {
+  "track": "skct",
+  "rootTopic": "skct",
+  "name": "SKCT 종합역량검사",
+  "choiceCount": 5
+ },
+ "format": {
+  "cognitive": {
+   "areas": 5,
+   "questionsPerArea": 20,
+   "minutesPerArea": 15,
+   "totalMinutes": 75,
+   "tools": "화면 안 계산기·메모장만 (커뮤니티 자료)",
+   "passRule": "공표되지 않음"
+  },
+  "deep": {
+   "note": "심층역량(인성·가치관) — 범위 밖"
+  },
+  "execution": {
+   "note": "실행역량(상황판단) — 계열사·회차별 유무가 다르다는 자료가 있다. 범위 밖"
+  }
+ },
+ "subjects": [
+  {
+   "no": 1,
+   "name": "인지역량",
+   "topicId": "skct-cog",
+   "items": [
+    {
+     "no": 1,
+     "name": "언어이해",
+     "topicId": "skct-verbal",
+     "details": [
+      {
+       "no": 1,
+       "name": "독해",
+       "subs": [
+        {
+         "no": 1,
+         "name": "내용 일치·불일치"
+        },
+        {
+         "no": 2,
+         "name": "주제·추론"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "no": 2,
+     "name": "자료해석",
+     "topicId": "skct-data",
+     "details": [
+      {
+       "no": 1,
+       "name": "도표 해석",
+       "subs": [
+        {
+         "no": 1,
+         "name": "증감률·비중 계산"
+        },
+        {
+         "no": 2,
+         "name": "옳은 설명 판단"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "no": 3,
+     "name": "창의수리",
+     "topicId": "skct-math",
+     "details": [
+      {
+       "no": 1,
+       "name": "방정식 응용",
+       "subs": [
+        {
+         "no": 1,
+         "name": "속력·농도·작업량"
+        },
+        {
+         "no": 2,
+         "name": "원가·정가·이익"
+        }
+       ]
+      },
+      {
+       "no": 2,
+       "name": "경우의 수",
+       "subs": [
+        {
+         "no": 1,
+         "name": "경우의 수·확률"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "no": 4,
+     "name": "언어추리",
+     "topicId": "skct-logic",
+     "details": [
+      {
+       "no": 1,
+       "name": "명제",
+       "subs": [
+        {
+         "no": 1,
+         "name": "삼단논법·대우"
+        }
+       ]
+      },
+      {
+       "no": 2,
+       "name": "조건 추리",
+       "subs": [
+        {
+         "no": 1,
+         "name": "배치·진실과 거짓"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "no": 5,
+     "name": "수열추리",
+     "topicId": "skct-series",
+     "details": [
+      {
+       "no": 1,
+       "name": "수열",
+       "subs": [
+        {
+         "no": 1,
+         "name": "등차·등비·계차"
+        },
+        {
+         "no": 2,
+         "name": "복합 규칙"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

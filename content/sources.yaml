@@ -122,6 +122,19 @@
   reuse: verbatim
   attribution: "study_platform 자체 제작 (CC BY 4.0) · 공개 면접 가이드의 주제 범위만 참고 · 실제 기출 아님"
   checkedAt: 2026-12-07
+
+# --- SKCT 인지역량 (자체 제작, 2026-12-17: CC-BY-4.0, eip-original 과 같은 원칙) ---
+# SKCT 문항은 SK 의 저작물이고 공식 기출·예제는 공개되지 않는다. 시중 복원 기출은 출판사·작성자의 저작물이라 공개 repo 에 넣지 않는다
+# (복원 문제는 비공개 오버레이 전용, CONTRACT §3.6). 이 출처의 카드는 영역·유형만 본떠 지문·숫자를 새로 만든다 (docs/SKCT_RESEARCH.md).
+# url 은 SK 가 SKCT 를 공식으로 언급한 유일한 페이지다 (근거 표시).
+- id: skct-original
+  url: https://sk.co.kr/en/careers/policy.jsp
+  kind: original
+  license: CC-BY-4.0
+  reuse: verbatim
+  attribution: "study_platform 자체 제작 (CC BY 4.0) · SKCT 인지역량 영역·유형을 본뜬 연습 문제 · 실제 기출 아님"
+  checkedAt: 2026-12-17
+
 # --- 투자자산운용사·신용분석사 (자체 제작, 주인 결정 2026-12-02: Self-Owned, 비공개, 재배포 안 함) ---
 # 카드는 이 공개 repo 에 넣지 않는다. 비공개 오버레이(STUDY_PRIVATE_CONTENT_DIR)에만 있고, ingest check·서버가 공개 쪽 사용을 막는다 (CONTRACT §3.4).
 # 기출·교재 원문·요약은 쓰지 않는다. url 은 시험범위를 공고한 공식 페이지다 (근거 표시).

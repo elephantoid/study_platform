@@ -108,3 +108,16 @@
 - { id: cca-credit-cf, name: "현금흐름분석", parentId: cca-credit, roles: { cca: 3 } }
 - { id: cca-credit-market, name: "시장환경분석", parentId: cca-credit, roles: { cca: 2 } }
 - { id: cca-rating-case, name: "신용평가 종합사례", parentId: cca-rating, roles: { cca: 3 } }
+
+# --- SKCT (시험 트랙 skct, SK그룹 종합역량검사, 2026-12-17) ---
+# 트리 정본은 pipeline/manifests/exams/skct-2026.json (CONTRACT §3.6). 공식 출제기준이 없어 영역은 수험 자료 기준, 유형은 study_platform 이 나눈 학습 단위다.
+# 인지역량 5개 영역이 각 20문항·15분으로 같아 가중치는 모두 3. 심층역량(인성)·실행역량(상황판단)은 정답이 하나인 문항이 아니라 범위 밖.
+- id: skct
+  name: SKCT 종합역량검사
+  roles: { skct: 3 }
+- { id: skct-cog, name: "인지역량", parentId: skct, roles: { skct: 3 } }
+- { id: skct-verbal, name: "언어이해", parentId: skct-cog, roles: { skct: 3 } }
+- { id: skct-data, name: "자료해석", parentId: skct-cog, roles: { skct: 3 } }
+- { id: skct-math, name: "창의수리", parentId: skct-cog, roles: { skct: 3 } }
+- { id: skct-logic, name: "언어추리", parentId: skct-cog, roles: { skct: 3 } }
+- { id: skct-series, name: "수열추리", parentId: skct-cog, roles: { skct: 3 } }

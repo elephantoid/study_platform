@@ -17,9 +17,10 @@
         "ds",
         "eip",
         "cim",
-        "cca"
+        "cca",
+        "skct"
       ],
-      "description": "면접 직무 4개(mle·rs·agent·ds)와 시험 트랙(eip = 정보처리기사 필기, cim = 투자자산운용사, cca = 신용분석사). 주인 결정 2026-12-02"
+      "description": "면접 직무 4개(mle·rs·agent·ds)와 시험 트랙(eip = 정보처리기사 필기, cim = 투자자산운용사, cca = 신용분석사, skct = SK그룹 종합역량검사 인지역량). 주인 결정 2026-12-02, skct 는 2026-12-17"
     },
     "status": {
       "enum": [
@@ -1625,17 +1626,19 @@
       "enum": [
         "eip-w-2027",
         "cim-2026",
-        "cca-2027"
+        "cca-2027",
+        "skct-2026"
       ],
-      "description": "카드가 유효한 출제기준. eip-w-2027 = 정보처리기사 필기 2027.1.1~2029.12.31, cim-2026 = 투자자산운용사 협회 표준교재 2026년판, cca-2027 = 신용분석사 2027년 시행 회차. 새 기준은 계약 변경 PR 로 추가한다"
+      "description": "카드가 유효한 출제기준. eip-w-2027 = 정보처리기사 필기 2027.1.1~2029.12.31, cim-2026 = 투자자산운용사 협회 표준교재 2026년판, cca-2027 = 신용분석사 2027년 시행 회차, skct-2026 = SKCT 인지역량 2026년 구성(공식 출제기준 없음, 수험 자료로 확인한 영역·유형). 새 기준은 계약 변경 PR 로 추가한다"
     },
     "examTrack": {
       "enum": [
         "eip",
         "cim",
-        "cca"
+        "cca",
+        "skct"
       ],
-      "description": "시험 트랙인 roleId. 트랙마다 pipeline/manifests/exams/<examStandard>.json 이 구조를 정한다: eip 는 examSpec(모의고사 구조), cim·cca 는 trackSpec(트랙 부분만, 과목별 문항 수가 달라 examSpec 에 맞지 않는다, CONTRACT §3.3)"
+      "description": "시험 트랙인 roleId. 트랙마다 pipeline/manifests/exams/<examStandard>.json 이 구조를 정한다: eip 는 examSpec(모의고사 구조), cim·cca·skct 는 trackSpec(트랙 부분만. cim·cca 는 과목별 문항 수가 달라, skct 는 합격 기준이 공표되지 않아 examSpec 에 맞지 않는다, CONTRACT §3.4·§3.6)"
     },
     "examSpec": {
       "type": "object",
@@ -1693,7 +1696,7 @@
     },
     "trackSpec": {
       "type": "object",
-      "description": "examSpec 의 트랙 부분(track·rootTopic·name·choiceCount)만. 모의고사 구조가 examSpec 에 맞지 않는 시험(cim·cca)용. manifest 는 examSpec 과 trackSpec 중 하나만 둔다 (ingest check, 서버 로더)",
+      "description": "examSpec 의 트랙 부분(track·rootTopic·name·choiceCount)만. 모의고사 구조가 examSpec 에 맞지 않는 시험(cim·cca·skct)용. manifest 는 examSpec 과 trackSpec 중 하나만 둔다 (ingest check, 서버 로더)",
       "required": [
         "track",
         "rootTopic",
