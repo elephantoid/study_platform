@@ -7,6 +7,7 @@
 - Calculation cards (page replacement, scheduling, subnetting, ...) are recomputed here.
 """
 
+import ipaddress
 import re
 import shutil
 import subprocess
@@ -152,6 +153,9 @@ CALC = {
     "eip-sw-q055": lambda: f"{36000 // 300 // 6}개월",
     "eip-sw-q058": lambda: f"{(2000 + 4 * 3500 + 8000) // 6:,}",
     "eip-sw-q067": lambda: fmt(11 - 9 + 2),
+    # 출제 경향 자작 묶음 (2026-12-17)
+    "eip-sw-q114": lambda: f"{30000 // (5 * 250)}개월",
+    "eip-pl-q067": lambda: str(ipaddress.ip_network("192.168.5.77/26", strict=False).broadcast_address),
 }
 
 EDGES = [("A", "B"), ("A", "C"), ("B", "D"), ("C", "D"), ("C", "E"), ("E", "D")]
