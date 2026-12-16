@@ -6,8 +6,6 @@ const PAGES = [
   "/questions",
   "/questions/boost-algo-004",
   "/questions/cs329z-2026au-l01-q01",
-  "/lectures",
-  "/lectures/cs329z-2026au-l01",
 ];
 
 for (const path of PAGES) {
@@ -28,12 +26,8 @@ for (const path of PAGES) {
   });
 }
 
-test("대시보드: 강의마다 배지가 있고 토픽 배지는 실제 출처를 쓴다", async ({ page }) => {
+test("대시보드: 토픽 배지는 실제 출처를 쓴다", async ({ page }) => {
   await page.goto("/roles/agent");
-  for (const id of ["cme295-2025au-l01", "cs329z-2026au-l01"]) {
-    const card = page.locator(`a[href="/lectures/${id}"]`).locator("xpath=ancestor::div[contains(@class,'space-y-3')][1]");
-    await expect(card.getByTestId("attribution-badge")).toHaveCount(1);
-  }
   const agents = page.getByTestId("topic-card-ai-agents").getByTestId("attribution-badge");
   await expect(agents).toHaveAttribute("data-source-id", "cs329z-2026au");
   await expect(agents).toHaveAttribute("data-reuse", "summary_link");

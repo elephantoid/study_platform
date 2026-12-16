@@ -8,7 +8,6 @@ services:
       context: .
       target: web
       args:
-        STUDY_SHOW_DRAFT: ${STUDY_SHOW_DRAFT:-0}
         NEXT_PUBLIC_DEMO_AUTH: ${NEXT_PUBLIC_DEMO_AUTH:-0}
         REVISION: ${REVISION:-unknown}
     ports:

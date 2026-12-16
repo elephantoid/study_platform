@@ -5,9 +5,6 @@ __pycache__/
 .pytest_cache/
 node_modules/
 .next/
-.next-preview/
-playwright-report-preview/
-test-results-preview/
 .env*
 
 # OS
