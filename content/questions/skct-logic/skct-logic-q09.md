@@ -24,6 +24,17 @@ generation:
   by: codex
   model: gpt-6-luna + claude-opus-5-5
   at: '2026-12-17'
+review:
+  by: claude-code
+  model: claude-sonnet-5-5
+  verdict: pass
+  reasons:
+  - '1차 Gemini(gemini-4-carbon) 검수 pass: P0 0·P1 0·P2 1 — 반영'
+  - Gemini 주간 한도(429, 2026-12-17)로 재검수는 코디네이터 지시에 따라 Claude Sonnet(claude-sonnet-5-5,
+    effort high)이 했다. 초안 계열(OpenAI)과는 다르지만, 수정한 Claude Opus 와 같은 벤더다
+  - Sonnet 재검수 pass, 남은 P2 일부 반영(재검수 안 함)
+  - 정답은 pipeline/tests/test_skct_answers.py 가 문제 조건에서 코드로 다시 계산한다
+  at: '2026-12-17'
 ---
 
 ## 문제
@@ -45,4 +56,4 @@ generation:
 - ② 대우가 ‘계정 발급 → 일지 제출’이므로 기존 연쇄에 이어져 결론이 도출된다.
 - ③ 기존 전제에서 이미 도출되는 내용이다. 일지 제출을 보장하는 연결 조건은 추가되지 않는다.
 - ④ 일지 제출에서 신청으로 거슬러 올라가는 조건은 신청하면 제출한다는 결론을 보장하지 않는다.
-- ⑤ 계정을 발급받지 않은 경우에 관한 조건으로, 신청하면 계정을 발급받는다는 기존 연쇄와 연결해 결론을 뒷받침하지 못한다.
+- ⑤ 오답. ‘계정 미발급 → 일지 미제출’의 대우는 ‘일지 제출 → 계정 발급’으로, 결론에 필요한 ‘계정 발급 → 일지 제출’과 방향이 반대다.
