@@ -12,14 +12,8 @@ import type {
   ContentStatus,
   Dashboard,
   FollowUpItem,
-  LectureSegmentView,
-  LectureSummary,
-  LectureSyllabus,
-  LectureView,
-  ReadingParagraph,
   RoleId,
   SegmentRef,
-  SlideStudyUnit,
   Topic,
 } from "./types";
 import { isQuizType, ROLE_NAMES } from "./types";
@@ -47,7 +41,6 @@ const SELF_OWNED = "Self-Owned";
 
 type Front = Record<string, unknown>;
 type Source = { id: string; url: string; license: string; reuse: Attribution["reuse"]; attribution: string };
-type RawLecture = Front & { segments?: Front[]; syllabus?: LectureSyllabus };
 
 type Store = {
   sources: Map<string, Source>;
@@ -57,7 +50,6 @@ type Store = {
   /** mcq 정답·해설. 카드 응답(CardView)에는 싣지 않고 채점(gradeMcq)에서만 쓴다 (CONTRACT §3.2). */
   mcqKeys: Map<string, McqKey>;
   openRubrics: Map<string, OpenRubric>;
-  lectures: Map<string, RawLecture>;
 };
 
 function walk(dir: string): string[] {
@@ -87,11 +79,6 @@ export function sections(body: string): { promptMd: string; explanationMd?: stri
 
 const str = (v: unknown) => (v == null ? "" : String(v));
 
-/** 개발 미리보기 플래그. 서버 전용 env 라 빌드 번들에 새겨지지 않는다 (CONTRACT §5). */
-function showDraft(): boolean {
-  return process.env.STUDY_SHOW_DRAFT === "1";
-}
-
 let cache: Store | null = null;
 
 function store(): Store {
@@ -111,22 +98,8 @@ function store(): Store {
     notes.set(str(front.id), { canonicalUrl: str(front.canonicalUrl) });
   }
 
-  const lectures = new Map<string, RawLecture>();
+  // 구간은 manifest(CONTRACT §3.1 정본)에서 푼다 (server/src/content/loader.rs 와 같다). 컨테이너 이미지에는 없을 수 있다.
   const segments = new Map<string, SegmentRef>();
-  for (const f of walk(path.join(CONTENT, "lectures"))) {
-    const { front } = splitFront(fs.readFileSync(f, "utf8"));
-    const lec = front as RawLecture;
-    lectures.set(str(lec.id), lec);
-    for (const s of lec.segments ?? []) {
-      segments.set(str(s.id), {
-        id: str(s.id),
-        lectureId: str(lec.id),
-        videoId: str(lec.videoId),
-        startSec: Number(s.startSec),
-      });
-    }
-  }
-  // 강의 파일이 없는 구간은 manifest(CONTRACT §3.1 정본)에서 푼다. 컨테이너 이미지에는 없을 수 있다.
   if (fs.existsSync(MANIFEST)) {
     const m = JSON.parse(fs.readFileSync(MANIFEST, "utf8")) as Record<
       string,
@@ -232,7 +205,7 @@ function store(): Store {
     }
   }
 
-  cache = { sources, topics, notes, cards, mcqKeys, openRubrics, lectures };
+  cache = { sources, topics, notes, cards, mcqKeys, openRubrics };
   return cache;
 }
 
@@ -286,83 +259,6 @@ export function topicName(id: string): string {
   return store().topics.find((t) => t.id === id)?.name ?? id;
 }
 
-// ---------------------------------------------------------------- lectures
-
-function lectureAttribution(lec: RawLecture): Attribution {
-  const s = store().sources.get(str(lec.sourceId));
-  if (!s) throw new Error(`lecture ${str(lec.id)}: unknown sourceId ${str(lec.sourceId)}`);
-  return {
-    sourceId: s.id,
-    license: s.license,
-    reuse: s.reuse,
-    attribution: s.attribution,
-    url: `https://www.youtube.com/watch?v=${str(lec.videoId)}`,
-  };
-}
-
-function canShowGenerated(status: ContentStatus): boolean {
-  return status === "reviewed" || status === "published" || showDraft();
-}
-
-/**
- * CONTRACT §5: draft 강의는 생성 콘텐츠(summaryKo, syllabus, slideUnits, readingParagraphs)를 학습자 화면에 보이지 않는다.
- * 렌더링 단계가 아니라 여기서 필드 자체를 빼므로 HTML·RSC payload·JS 번들 어디에도 실리지 않는다.
- */
-export function getLecture(id: string): LectureView | null {
-  const lec = store().lectures.get(id);
-  if (!lec) return null;
-  const status = (lec.status as ContentStatus | undefined) ?? "draft";
-  const shown = canShowGenerated(status);
-  const qBySeg = new Map<string, { id: string; type: CardType }[]>();
-  for (const c of [...store().cards.values()].sort((a, b) => a.id.localeCompare(b.id))) {
-    const sid = c.reviewTarget.segment?.id;
-    if (sid) qBySeg.set(sid, [...(qBySeg.get(sid) ?? []), { id: c.id, type: c.type }]);
-  }
-  const segments: LectureSegmentView[] = (lec.segments ?? []).map((s) => ({
-    id: str(s.id),
-    startSec: Number(s.startSec),
-    endSec: Number(s.endSec),
-    title: str(s.title),
-    questions: qBySeg.get(str(s.id)) ?? [],
-    ...(shown
-      ? {
-          ...(s.summaryKo ? { summaryKo: str(s.summaryKo) } : {}),
-          ...(s.slideRange ? { slideRange: str(s.slideRange) } : {}),
-          ...(Array.isArray(s.slideUnits) ? { slideUnits: s.slideUnits as SlideStudyUnit[] } : {}),
-          ...(Array.isArray(s.readingParagraphs) ? { readingParagraphs: s.readingParagraphs as ReadingParagraph[] } : {}),
-        }
-      : {}),
-  }));
-  return {
-    id: str(lec.id),
-    sourceId: str(lec.sourceId),
-    course: str(lec.course).toUpperCase(),
-    term: str(lec.term),
-    title: str(lec.title),
-    videoId: str(lec.videoId),
-    durationSec: Number(lec.durationSec),
-    status,
-    generatedContentShown: shown,
-    ...(shown && lec.syllabus ? { syllabus: lec.syllabus } : {}),
-    segments,
-    attribution: lectureAttribution(lec),
-  };
-}
-
-export function listLectures(): LectureSummary[] {
-  return [...store().lectures.values()]
-    .map((lec) => ({
-      id: str(lec.id),
-      course: str(lec.course).toUpperCase(),
-      term: str(lec.term),
-      title: str(lec.title),
-      durationSec: Number(lec.durationSec),
-      status: ((lec.status as ContentStatus | undefined) ?? "draft") as ContentStatus,
-      attribution: lectureAttribution(lec),
-    }))
-    .sort((a, b) => a.id.localeCompare(b.id));
-}
-
 // ---------------------------------------------------------------- dashboard
 
 /** 사용자 상태(dueCount·숙련도)는 백엔드가 없어 0 이다. 나머지는 content/ 에서 계산한다. */
@@ -394,7 +290,6 @@ export function getDashboard(role: RoleId): Dashboard {
         }),
       };
     }),
-    lectures: listLectures(),
   };
 }
 

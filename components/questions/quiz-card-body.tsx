@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import type { CardView } from "@/lib/content/types";
 import { formatTimestamp } from "@/lib/format";
 import { Markdown } from "@/components/common/markdown";
@@ -86,12 +85,14 @@ export function QuizCardBody({ card, reviewLive }: { card: CardView; reviewLive:
                 <span>
                   🎯 복습할 강의 구간: {card.reviewTarget.segment.lectureId} · {formatTimestamp(card.reviewTarget.segment.startSec)}
                 </span>
-                <Link
-                  href={`/lectures/${card.reviewTarget.segment.lectureId}?t=${card.reviewTarget.segment.startSec}`}
+                <a
+                  href={`https://www.youtube.com/watch?v=${card.reviewTarget.segment.videoId}&t=${card.reviewTarget.segment.startSec}s`}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
-                  강의 구간으로 이동 →
-                </Link>
+                  YouTube 에서 구간 보기 ↗
+                </a>
               </div>
             )}
           </div>
