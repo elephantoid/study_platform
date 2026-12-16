@@ -51,7 +51,29 @@ NUMERIC = {
     "skct-series-q04": 42 + 68,
     "skct-series-q05": 18 + 5,
     "skct-series-q06": 7 / (96 * 2),
+    # 2차 유형 (1.x.x.3, 1.4.1.2)
+    "skct-math-q07": max(a + b for a in range(3, 10) for b in range(15) if 9000 * a + 6000 * b <= 86000),
+    "skct-math-q08": min(m for m in range(1000) if 5000 + 12 * m < 3200 + 18 * m),
+    "skct-math-q09": max(4 * x + 7 * y for x in range(12) for y in range(8) if 2 * x + 3 * y <= 23 and x + 2 * y <= 14),
+    "skct-math-q10": max(7 * x + 6 * y for x in range(7) for y in range(10) if 3 * x + 2 * y <= 18 and x + 2 * y <= 10),
+    "skct-data-q07": 84 * 32 + 65 * 28 + 51 * 40,
+    "skct-data-q08": (240 * 0.08 + 360 * 0.11) / (240 + 360) * 100,
+    "skct-data-q09": round((12500 * 0.024 + 9600 * 0.0375 + 8000 * 0.015) / (12500 + 9600 + 8000) * 100, 2),
+    "skct-series-q07": 6 * 7,
+    "skct-series-q08": 5 + 2 * 3,
+    "skct-series-q09": 9 + 4,
+    "skct-series-q10": 5 * 4 - 1,
 }
+
+
+def test_data_q10_rank_jump():
+    before = {"가": 480, "나": 560, "다": 420, "라": 600}
+    rate = {"가": 1.25, "나": 1.05, "다": 1.35, "라": 0.92}
+    after = {k: v * rate[k] for k, v in before.items()}
+    rank = lambda d: {k: i for i, k in enumerate(sorted(d, key=d.get, reverse=True), 1)}
+    jump = max(rank(before)[k] - rank(after)[k] for k in before)
+    c = card("skct-data-q10")
+    assert [i for i, ch in enumerate(c["choices"]) if number(ch) == jump] == [c["answerIndex"]]
 
 
 @pytest.mark.parametrize("cid", sorted(NUMERIC))
@@ -76,6 +98,18 @@ def series_rules_fit_given_terms():
     assert [8 + 5 * (i // 2) if i % 2 == 0 else 31 - 4 * (i // 2) for i in range(6)] == [8, 31, 13, 27, 18, 23]
     assert [(i + 1, 3 * 2**i) for i in range(6)] == [(1, 3), (2, 6), (3, 12), (4, 24), (5, 48), (6, 96)]
     return True
+
+
+def test_series_round2_rules_fit_given_terms():
+    groups = [(2, 3), (4, 5)]
+    assert [x for a, b in groups for x in (a, b, a * b)] == [2, 3, 6, 4, 5, 20]
+    seq, start = [], 2
+    for n in range(1, 4):
+        seq += [start + n - 1 + 2 * k for k in range(n)]
+    assert seq == [2, 3, 5, 4, 6, 8]
+    inter = [x for i in range(3) for x in (4 + 5 * i, 20 - 3 * i, 1 + 4 * i)]
+    assert inter == [4, 20, 1, 9, 17, 5, 14, 14, 9]
+    assert [x for a, b in [(2, 3), (4, 2), (3, 5)] for x in (a, b, a * b - 1)] == [2, 3, 5, 4, 2, 7, 3, 5, 14]
 
 
 def test_series_rules_fit_given_terms():
@@ -206,9 +240,68 @@ def test_logic_q06_truth_tellers():
     assert ok == [c["choices"][c["answerIndex"]]]
 
 
+def _props(n):
+    return itertools.product([False, True], repeat=n)
+
+
+def imp(a, b):
+    return (not a) or b
+
+
+# 조건 명제 연쇄: 변수 진리값 전수. (전제 함수, 보기 함수 5개, 질문: "참"=반드시 참 / "거짓"=반드시 거짓 / "전제"=결론을 이끄는 추가 전제)
+CHAINS = {
+    # 야간 n, 교육 e, 갱신 r, 당직 d
+    "skct-logic-q07": ("참", 4, lambda n, e, r, d: imp(n, e) and imp(e, r) and imp(not r, not d), {
+        "야간 근무를 신청한 직원이면 출입 권한을 갱신한다.": lambda n, e, r, d: imp(n, r),
+        "출입 권한을 갱신한 직원이면 야간 근무를 신청했다.": lambda n, e, r, d: imp(r, n),
+        "당직표에 이름을 올리지 않은 직원이면 야간 근무를 신청하지 않았다.": lambda n, e, r, d: imp(not d, not n),
+        "당직표에 이름을 올린 직원이면 보안 교육을 이수하지 않았다.": lambda n, e, r, d: imp(d, not e),
+        "야간 근무를 신청하지 않은 직원이면 당직표에 이름을 올리지 않는다.": lambda n, e, r, d: imp(not n, not d)}),
+    # 승인 a, 검토 b, 결재 c, 일정 s
+    # 보기는 "~한 직원이 있다" 존재 진술: 반드시 거짓 = 전제를 만족하는 어떤 직원(모형)도 그 조건을 갖지 않는다
+    "skct-logic-q08": ("거짓", 4, lambda a, b, c, s: imp(a, b) and imp(b, c) and imp(c, s) and imp(not s, not b), {
+        "출장 일정을 등록했지만 출장 승인을 받지 않은 직원이 있다.": lambda a, b, c, s: s and not a,
+        "예산 검토를 마쳤지만 출장 승인을 받지 않은 직원이 있다.": lambda a, b, c, s: b and not a,
+        "팀장 결재를 요청했지만 예산 검토를 마치지 않은 직원이 있다.": lambda a, b, c, s: c and not b,
+        "출장 승인을 받았지만 팀장 결재를 요청하지 않은 직원이 있다.": lambda a, b, c, s: a and not c,
+        "출장 승인을 받지 않았고 출장 일정도 등록하지 않은 직원이 있다.": lambda a, b, c, s: not a and not s}),
+    # 재택 w, 점검 k, 계정 g, 일지 j — 결론 w → j
+    "skct-logic-q09": ("전제", 4, lambda w, k, g, j: imp(w, k) and imp(k, g), {
+        "재택근무 일지를 제출하지 않은 직원이면 원격 접속 계정을 발급받지 않았다.": lambda w, k, g, j: imp(not j, not g),
+        "재택근무 일지를 제출한 직원이면 원격 접속 계정을 발급받는다.": lambda w, k, g, j: imp(j, g),
+        "재택근무를 신청한 직원이면 원격 접속 계정을 발급받는다.": lambda w, k, g, j: imp(w, g),
+        "재택근무 일지를 제출한 직원이면 재택근무를 신청했다.": lambda w, k, g, j: imp(j, w),
+        "원격 접속 계정을 발급받지 않은 직원이면 재택근무 일지를 제출하지 않는다.": lambda w, k, g, j: imp(not g, not j)}),
+    # 반출 a, 개인정보 p, 확인 c, 대장 l
+    "skct-logic-q10": ("참", 4, lambda a, p, c, l: imp(a, p) and imp(p, c) and imp(c, l), {  # 문장 표현은 카드 기준
+        "외부 반출 승인을 받은 문서이면 반출대장에 기록된다.": lambda a, p, c, l: imp(a, l),
+        "반출대장에 기록된 문서이면 외부 반출 승인을 받았다.": lambda a, p, c, l: imp(l, a),
+        "외부 반출 승인을 받지 않은 문서이면 개인정보 검토를 거치지 않았다.": lambda a, p, c, l: imp(not a, not p),
+        "반출대장에 기록된 문서이면 보안 책임자의 확인을 받지 않았다.": lambda a, p, c, l: imp(l, not c),
+        "보안 책임자의 확인을 받은 문서이면 외부 반출 승인을 받았다.": lambda a, p, c, l: imp(c, a)}),
+}
+
+
+@pytest.mark.parametrize("cid", sorted(CHAINS))
+def test_conditional_chains(cid):
+    ask, n, premises, by_text = CHAINS[cid]
+    c = card(cid)
+    assert set(c["choices"]) == set(by_text)  # 보기 문장이 이 표와 같다 (순서는 카드 기준)
+    models = [v for v in _props(n) if premises(*v)]
+    if ask == "참":
+        ok = [i for i, t in enumerate(c["choices"]) if all(by_text[t](*v) for v in models)]
+    elif ask == "거짓":
+        ok = [i for i, t in enumerate(c["choices"]) if not any(by_text[t](*v) for v in models)]
+    else:  # 결론 w → j 를 반드시 이끄는 추가 전제
+        ok = [i for i, t in enumerate(c["choices"])
+              if all(imp(v[0], v[3]) for v in models if by_text[t](*v))]
+    assert ok == [c["answerIndex"]], (cid, ok)
+
+
 def test_every_computable_mcq_is_checked():
     """계산·추리 영역의 mcq 가 이 파일에서 빠지지 않게."""
-    checked = set(NUMERIC) | set(STATEMENTS) | {f"skct-logic-q0{i}" for i in range(1, 7)}
+    checked = (set(NUMERIC) | set(STATEMENTS) | set(CHAINS) | {"skct-data-q10"}
+               | {f"skct-logic-q0{i}" for i in range(1, 7)})
     on_disk = {p.stem for d in ("skct-data", "skct-math", "skct-series", "skct-logic")
                for p in (QDIR / d).glob("*.md") if yaml.safe_load(p.read_text().split("---")[1])["type"] == "mcq"}
     assert on_disk <= checked, sorted(on_disk - checked)
