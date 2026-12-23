@@ -88,7 +88,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 
 ## 3.5 기출 문항 (past-exam, 비공개 오버레이 전용)
 
-주인 결정 2026-12-17: 공단 공개 원문과 시중 복원 기출을 **원문 그대로** 수록하되, 공개 repo 에는 넣지 않는다. 시험 트랙 공통 규칙이다(eip 가 처음, SKCT 등 다른 시험도 같은 규칙). 근거(저작권·공공누리 범위)는 `docs/EIP_RESEARCH.md` §8.
+주인 결정 2026-12-17: 공단 공개 원문과 시중 복원 기출을 **원문 그대로** 수록하되, 공개 repo 에는 넣지 않는다. 시험 트랙 공통 규칙이다(eip 가 처음이고, 다른 시험도 같은 규칙을 따른다). 근거(저작권·공공누리 범위)는 `docs/EIP_RESEARCH.md` §8.
 
 - **위치**: 카드는 비공개 오버레이 `STUDY_PRIVATE_CONTENT_DIR`(기본 `~/.local/share/study-platform/private`, 주인 비공개 저장소 `study-platform-private`)의 `questions/<topicId>/` 에만 둔다. 그 저장소도 작업 브랜치·PR 로만 바꾸고 병합은 주인 허락 후다. 공개 repo 에는 schema·출처 메타·로더 코드·합성 테스트만 있다.
 - **출처**: `sources.yaml` 에 시험별 출처 하나(`kind: past-exam`, `license: Third-Party-Private`, `reuse: verbatim`)를 둔다. eip 는 `eip-past`. 스키마가 `past-exam` ⇔ `Third-Party-Private` 를 묶는다. `Third-Party-Private` 는 `Self-Owned` 와 함께 **비공개 라이선스**(`PRIVATE_LICENSES`)다: 오버레이 카드는 둘 중 하나만, 공개 카드는 둘 다 금지(`ingest check`·서버·웹 로더 같은 규칙).
