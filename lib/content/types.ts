@@ -100,7 +100,7 @@ export type Topic = {
 
 /**
  * GET /api/roles/:roleId/dashboard.
- * CONTRACT §4 Dashboard 와 같다 (출처 배지는 lectures[].attribution, topics[].sources 로 그린다).
+ * CONTRACT §4 Dashboard 와 같다 (출처 배지는 topics[].sources 로 그린다).
  */
 export type Dashboard = {
   role: { id: RoleId; name: string };
@@ -112,77 +112,7 @@ export type Dashboard = {
     cardCounts: { concept: number; quiz: number };
     sources: Attribution[];
   }[];
-  lectures: {
-    id: string;
-    course: string;
-    term: string;
-    title: string;
-    durationSec: number;
-    status: ContentStatus;
-    attribution: Attribution;
-  }[];
 };
-
-export type SlideStudyUnit = {
-  slideId: string;
-  slideNumberLabel: string;
-  slideTitle: string;
-  timestampSec: number;
-  slideVisualBullets: string[];
-  explanationArticleMd: string;
-  keyTakeawayKo: string;
-  notebookLmPrompt: string;
-  generatedBy: "antigravity" | "notebooklm" | "human";
-};
-
-export type ReadingSentence = { textKo: string; fromSec: number; toSec: number };
-export type ReadingParagraph = { sentences: ReadingSentence[] };
-
-export type LectureSyllabus = {
-  lectureNo: number;
-  date: string;
-  instructor: string;
-  syllabusUrl: string;
-  slidesTitle?: string;
-  slidesUrl?: string;
-  deckPageCount?: number;
-  notebookLmUrl?: string;
-  readingLinks: { title: string; url: string }[];
-};
-
-export type LectureSegmentView = {
-  id: string;
-  startSec: number;
-  endSec: number;
-  title: string; // YouTube 챕터 제목
-  summaryKo?: string; // 생성 콘텐츠: draft 면 서버가 뺀다
-  slideRange?: string; // 생성 콘텐츠
-  slideUnits?: SlideStudyUnit[]; // 생성 콘텐츠
-  /** 생성 콘텐츠(파이프라인): 교재식 읽기 본문. 문장마다 근거 자막 구간(초) */
-  readingParagraphs?: ReadingParagraph[];
-  questions: { id: string; type: CardType }[]; // content/questions 의 reviewTarget.segmentId 에서 역으로 만든다
-};
-
-/** GET /api/lectures/:id. draft 면 생성 콘텐츠(summaryKo, syllabus, slideUnits, readingParagraphs)가 빠진 채로 온다. */
-export type LectureView = {
-  id: string;
-  sourceId: string;
-  course: string;
-  term: string;
-  title: string;
-  videoId: string;
-  durationSec: number;
-  status: ContentStatus;
-  generatedContentShown: boolean;
-  syllabus?: LectureSyllabus;
-  segments: LectureSegmentView[];
-  attribution: Attribution;
-};
-
-export type LectureSummary = Pick<
-  LectureView,
-  "id" | "course" | "term" | "title" | "durationSec" | "status" | "attribution"
->;
 
 /** 데모 큐(lib/demo/review-queue.ts) 모양. 실제 API 응답은 ReviewQueueResponse. */
 export type ReviewQueue = { items: { questionId: string; due: string; topicId: string }[] }; // due: ISO date
