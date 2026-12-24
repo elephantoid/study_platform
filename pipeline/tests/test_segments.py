@@ -1,16 +1,12 @@
-"""Manual segments for chapterless lectures (CONTRACT §3.1): one function feeds scan, transcripts and pack."""
+"""Manual segments for chapterless lectures (CONTRACT §3.1): one function feeds scan and transcripts."""
 
-import copy
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from study_pipeline import config, segments, youtube
-from study_pipeline.lecture import pack
 
-FIX = Path(__file__).parent / "fixtures" / "lecture"
 LID = "fake-2026au-l01"
 SPLIT = {LID: [{"startSec": 0, "title": "Logistics"}, {"startSec": 60, "title": "Attention"}]}
 
@@ -56,22 +52,6 @@ def test_load_manual_rejects(tmp_path, body, msg):
 
 def test_load_manual_missing_file(tmp_path):
     assert segments.load_manual(tmp_path / "none.yaml") == {}
-
-
-def test_pack_uses_manual_split_for_chapterless_raw():
-    raw = json.loads((FIX / f"{LID}.json").read_text())
-    want = pack.build(copy.deepcopy(raw))
-    raw["segments"] = []
-    with pytest.raises(pack.PackError, match="no segments"):
-        pack.build(copy.deepcopy(raw), manual={})
-    with pytest.raises(pack.PackError, match="duration"):
-        pack.build({**copy.deepcopy(raw), "durationSec": None}, manual=SPLIT)
-    got = pack.build(raw, manual=SPLIT)
-    assert got == want
-    # An edited split wins over the segments a raw transcript recorded earlier.
-    raw["segments"] = want["segments"]
-    edited = {LID: [{"startSec": 0, "title": "Logistics"}, {"startSec": 30, "title": "More logistics"}, {"startSec": 60, "title": "Attention"}]}
-    assert [s["id"] for s in pack.build(raw, manual=edited)["segments"]] == [f"{LID}-s01", f"{LID}-s02", f"{LID}-s03"]
 
 
 def test_scan_uses_manual_split(monkeypatch):

@@ -3,8 +3,8 @@
 A segment is `{id, title, startSec, endSec}` with id `<lectureId>-s<NN>`. Lectures with YouTube
 chapters use them as segments. Chapterless lectures get their split from `pipeline/overrides/segments.yaml`
 (AG splits, a reviewer checks it against the transcript), so a re-scan of the playlist or a re-download
-of the transcript keeps it. `ingest scan`, `ingest transcripts` and `lecture-pack` all go through
-`segments_for`, so the manifest, the raw transcript and the evidence pack agree on the same ids.
+of the transcript keeps it. `ingest scan` and `ingest transcripts` both go through
+`segments_for`, so the manifest and the raw transcript agree on the same ids.
 
 File format, one entry per lecture, starts ascending (each segment ends where the next one starts,
 the last one at the video's duration):

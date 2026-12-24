@@ -20,20 +20,20 @@
 
 **web 은 카드·토픽·카드 상세(꼬리질문 포함)를 server API 에서 읽는다.** compose 는 web 에 `STUDY_API_URL=http://server:8080` 을 넣고, server 가 `healthy`(기동 때 콘텐츠 검증 통과)가 된 뒤에 web 을 띄운다(`depends_on: condition: service_healthy`). 데이터 소스는 `lib/content/source.ts` 한 곳에서 고른다.
 
-| `STUDY_API_URL` (web 런타임 env) | 카드·토픽·카드 상세 | 강의·대시보드·출처 목록 |
+| `STUDY_API_URL` (web 런타임 env) | 카드·토픽·카드 상세 | 대시보드·출처 목록 |
 |---|---|---|
 | 있음 (compose·k8s 기본) | **요청 때** Rust API (`/api/cards`, `/api/cards/{id}`, `/api/topics`) | 빌드 때 `content/` (API 에 엔드포인트가 없다, API.md §6) |
 | 없음·빈 값 | 요청 때 이미지에 구운 `content/` (`lib/content/load.ts`) | 같음 |
 
-- 카드 페이지(`/questions`, `/questions/{id}`, `/review`)는 요청 때 렌더링한다. 그래서 **빌드에 server 가 필요 없고**, 같은 이미지를 두 방식으로 쓴다. 대시보드·강의 페이지는 지금처럼 빌드 때 정적으로 만든다.
-- **server 가 죽으면** 카드 페이지는 500 을 낸다(로그에 `ContentApiError: content API unreachable`). 파일로 몰래 되돌아가지 않는다: API 를 쓰기로 했는데 다른 데이터가 보이면 설정 오류가 가려진다. 강의·대시보드는 정적이라 계속 뜬다. web healthcheck(`/`)도 그래서 API 와 무관하다.
+- 카드 페이지(`/questions`, `/questions/{id}`, `/review`)는 요청 때 렌더링한다. 그래서 **빌드에 server 가 필요 없고**, 같은 이미지를 두 방식으로 쓴다. 대시보드는 지금처럼 빌드 때 정적으로 만든다.
+- **server 가 죽으면** 카드 페이지는 500 을 낸다(로그에 `ContentApiError: content API unreachable`). 파일로 몰래 되돌아가지 않는다: API 를 쓰기로 했는데 다른 데이터가 보이면 설정 오류가 가려진다. 대시보드는 정적이라 계속 뜬다. web healthcheck(`/`)도 그래서 API 와 무관하다.
 - 파일 모드로 띄우려면 `.env` 에 `WEB_STUDY_API_URL=` (빈 값). compose 변수 이름을 따로 둔 이유: 호스트 셸의 `STUDY_API_URL`(로컬 parity 용 `127.0.0.1`)이 컨테이너로 새지 않게.
 - 두 소스가 같은 값을 내는지는 CI `web / parity` 잡이 본다 (HTTP 응답 ↔ 파일 로더, `source.ts` API 모드 ↔ 파일 모드, API 모드 Playwright).
 
 | | web | server |
 |---|---|---|
-| 콘텐츠를 읽는 때 | 카드: **요청** 때 server 에서. 강의·대시보드: **빌드** 때 (이미지에 구워짐) | **기동** 때. compose 는 레포의 `content/`·`videos.json` 을 읽기 전용(`:ro`)으로 마운트 |
-| 콘텐츠를 고친 뒤 | 카드만이면 `docker compose restart server` 로 web 에도 보인다. 강의·토픽 구조를 바꿨으면 `docker compose up -d --build web` 도 | `docker compose restart server` (기동 때 검증하고, 틀리면 뜨지 않는다) |
+| 콘텐츠를 읽는 때 | 카드: **요청** 때 server 에서. 대시보드: **빌드** 때 (이미지에 구워짐) | **기동** 때. compose 는 레포의 `content/`·`videos.json` 을 읽기 전용(`:ro`)으로 마운트 |
+| 콘텐츠를 고친 뒤 | 카드만이면 `docker compose restart server` 로 web 에도 보인다. 토픽 구조를 바꿨으면 `docker compose up -d --build web` 도 | `docker compose restart server` (기동 때 검증하고, 틀리면 뜨지 않는다) |
 
 **복습(`/review`)은 API 모드에서 바로 저장된다.** 로그인 없이 오늘의 큐(복습할 카드 + 하루 한도만큼의 새 카드)를 보여 주고, 평가하면 서버가 FSRS 로 다음 복습 시각을 정해 저장한다. 새로고침·재시작해도 진도가 남는다. 파일 모드(`WEB_STUDY_API_URL=`)에서는 저장소가 없어 `/review` 가 "저장되지 않는 데모"라고 표시한다. 문항 화면의 답안 제출·꼬리질문은 아직 데모 로그인(`NEXT_PUBLIC_DEMO_AUTH=1` 빌드)으로만 열리고 저장되지 않는다.
 
@@ -125,7 +125,7 @@ Linux 에서는 처음 실행하기 전에 `mkdir -p ~/.cache/study-platform/raw
 
 | 데이터 | 위치 | 백업 |
 |---|---|---|
-| 문항·노트·강의, manifest | `content/`, `pipeline/manifests/` | git |
+| 문항·노트, manifest | `content/`, `pipeline/manifests/` | git |
 | 자막·레포 원본 | `~/.cache/study-platform/raw` | 다시 받을 수 있는 캐시지만, 영상이 비공개가 되면 못 받는다. 개인 보관만 하고 공개 장소에 올리지 않는다: `tar czf ~/study-raw-$(date +%F).tgz -C ~/.cache/study-platform raw` |
 | 복습 기록 (FSRS 상태·평가 로그) | 볼륨 `study-data` 의 `study.db` (+ `-wal`, `-shm`) | 아래 명령. 실행 중인 파일을 그냥 복사하면 WAL 이 빠져 깨질 수 있으니 server 를 멈추고 디렉터리째 복사한다 |
 | 답안·채점 결과 | 아직 없음 | |
@@ -158,7 +158,6 @@ docker compose down                               # 컨테이너·네트워크 �
 | `unhealthy` | `docker compose logs web`. 앱이 루트(`/`)에서 2xx 를 주는지 본다 |
 | server 가 `Restarting` / 바로 종료 | `docker compose logs server`. 콘텐츠 검증 실패면 원인 목록이 찍힌다 (`make check`·`make server-test` 로 재현) |
 | server `Permission denied` (마운트) | 컨테이너 사용자 65532 가 `content/` 를 읽을 수 있어야 한다. 파일이 `600` 이면 `644` 로 |
-| draft 미리보기가 안 켜진다 | `STUDY_SHOW_DRAFT` 는 **빌드 때** 정해진다(강의 페이지를 정적으로 만든다). 바꾼 뒤 `--build` |
 | server 가 `cannot open the review database` 로 종료 | `/data` 에 쓸 수 없다. 기본 볼륨이면 생기지 않는다. `STUDY_DATA=./data` 로 바꿨다면 그 디렉터리 소유자를 65532 로 (`sudo chown 65532:65532 data`, macOS Docker Desktop 은 불필요) |
 | server 가 `schema version N is newer` 로 종료 | 더 새 버전 server 가 DB 를 마이그레이션한 뒤 옛 이미지로 되돌렸다. 새 이미지로 다시 올리거나 백업에서 되돌린다 (마이그레이션은 앞으로만 간다) |
 | `/review` 평가가 "API 토큰이 맞지 않아" | web 과 server 의 `STUDY_API_TOKEN` 이 다르다. 둘 다 `.env` 의 같은 변수를 읽으므로 `docker compose up -d` 로 다시 만든다 |
@@ -174,4 +173,4 @@ docker compose down                               # 컨테이너·네트워크 �
 |---|---|---|
 | ~~Postgres~~ | 단일 사용자라 server 안의 SQLite 로 대신했다 (PR feat/progress-fsrs). 볼륨 `study-data` | PVC `study-platform-data` |
 | LLM 채점 키 | `.env` → `web.environment` | Secret `study-platform-web` (`k8s/secret.yaml.example`). Deployment 가 이미 선택적으로 읽는다 |
-| 강의·대시보드 API (API.md §6) | `lib/content/source.ts` 에 함수를 옮기면 compose 는 그대로 | 그대로 |
+| 대시보드 API (API.md §6) | `lib/content/source.ts` 에 함수를 옮기면 compose 는 그대로 | 그대로 |

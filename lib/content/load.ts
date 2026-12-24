@@ -177,7 +177,7 @@ function store(): Store {
       ...(followUps?.length === 3 ? { followUps: followUps as CardView["followUps"] } : {}),
     };
     // CONTRACT §3 hidden: 서버와 같이 검사(출처·공개/비공개 경계·중복 id)를 모두 거친 뒤 노출 단계에서만 뺀다.
-    // 그래서 목록·단건·토픽 수·강의 문항 어디에도 나오지 않는다. 형식 검사는 ingest check 가 한다.
+    // 그래서 목록·단건·토픽 수 어디에도 나오지 않는다. 형식 검사는 ingest check 가 한다.
     if (seenIds.has(card.id)) throw new Error(`${f}: duplicate id ${card.id}`);
     seenIds.add(card.id);
     if (front.hidden) continue;

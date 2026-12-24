@@ -179,7 +179,7 @@ PLAN M3 완료 기준: 카드 10개를 평가하면 `ReviewCard.due` 가 FSRS �
 - 오늘 = `STUDY_UTC_OFFSET` 기준 자정부터 다음 자정까지
 - **복습할 카드(due)**: `review` 상태는 due 가 오늘 안이면(이미 지났거나 오늘 자정 전), `learning`·`relearning` 은 due 가 지금 이전이면. 학습 단계(분 단위)는 시간이 돼야 다시 나온다
 - **새 카드**: 상태 행이 없는 카드. 하루 한도 = `newLimit`(없으면 `STUDY_NEW_CARDS_PER_DAY`) − 오늘 처음 평가한 새 카드 수. id 오름차순 (`role` 이 있으면 아래 정렬 참고)
-- **draft 규칙**: 카드는 `/api/cards` 와 같은 범위(모든 status)를 쓴다. draft 는 숨기지 않고 `status` 로 내보내 UI 가 배지를 단다. draft 에서 빼는 것은 강의 생성 콘텐츠뿐이고 (CONTRACT §5) 복습 응답에는 그 필드가 없다
+- **draft 규칙**: 카드는 `/api/cards` 와 같은 범위(모든 status)를 쓴다. draft 는 숨기지 않고 `status` 로 내보내 UI 가 배지를 단다
 - 개념·퀴즈 구분: 모든 항목에 `type` 이 있고, 쿼리 `type=concept|quiz|open|mcq` 로 거른다
 
 ### `GET /api/review/queue`
@@ -303,8 +303,7 @@ TODO (GRADER.md §6 순서상 아직 아님):
 
 | 엔드포인트 | 막는 것 |
 |---|---|
-| `GET /api/roles/:roleId/dashboard` | 강의 데이터가 서버에 없다. `dueCount` 는 이제 `GET /api/review/stats` 로 얻을 수 있다 |
-| `GET /api/lectures/:id` | `content/lectures/` 가 아직 없다 (AG 담당) |
+| `GET /api/roles/:roleId/dashboard` | 대시보드는 web 이 `content/` 에서 직접 만든다. `dueCount` 는 이제 `GET /api/review/stats` 로 얻을 수 있다 |
 | `POST /api/attempts` (open) | §5. mcq 는 구현됨 |
 
 CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards/:id` 다. 응답은 `QuestionView` 의 상위 집합이라 UI 는 경로만 바꾸면 된다. 경로를 하나로 맞추는 일은 공용 파일인 CONTRACT 변경 PR 로 한다.
