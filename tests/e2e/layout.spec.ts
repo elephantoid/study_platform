@@ -10,9 +10,6 @@ const PAGES = [
   "/roles/eip",
   "/eip/mock?seed=1",
   "/review",
-  "/lectures",
-  "/lectures/cs329z-2026au-l01",
-  "/lectures/cme295-2025au-l01",
 ];
 
 for (const width of [375, 1440]) {

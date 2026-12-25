@@ -4,12 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import type { Dashboard } from "@/lib/content/types";
 import { ROLE_IDS, ROLE_NAMES } from "@/lib/content/types";
-import { formatTimestamp } from "@/lib/format";
 import { AttributionBadge } from "@/components/common/attribution-badge";
 import { AuthGateBanner } from "@/components/common/auth-gate-banner";
 import { ReviewSavedNotice } from "@/components/common/review-saved-notice";
 import { useDemoSession } from "@/components/layout/demo-session";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -48,9 +46,6 @@ export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { das
           <div className="flex flex-wrap gap-x-2 gap-y-3">
             <Link href={`/questions?type=quiz&role=${dashboard.role.id}`} className={`${buttonVariants({ variant: "outline", size: "sm" })} ${HIT_44}`}>
               퀴즈 카드 풀기
-            </Link>
-            <Link href="/lectures" className={`${buttonVariants({ variant: "outline", size: "sm" })} ${HIT_44}`}>
-              강의 보기
             </Link>
           </div>
         </div>
@@ -132,33 +127,6 @@ export function RoleDashboardView({ dashboard, demoDueCount, reviewLive }: { das
               ))}
             </div>
           </div>
-        ))}
-      </section>
-
-      <section className="space-y-3" aria-labelledby="role-lectures-title">
-        <h2 id="role-lectures-title" className="text-lg font-bold text-slate-900">
-          연결된 강의
-        </h2>
-        {dashboard.lectures.map((lec) => (
-          <Card key={lec.id}>
-            <CardContent className="space-y-3 p-5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="default">{lec.course}</Badge>
-                <Badge variant="outline">{lec.term}</Badge>
-                <Badge variant="info" className="tabular-nums">
-                  재생시간 {formatTimestamp(lec.durationSec)}
-                </Badge>
-                {lec.status === "draft" && <Badge variant="warning">검수 대기 (draft) — 영상 및 챕터 이동 제공</Badge>}
-              </div>
-              <Link
-                href={`/lectures/${lec.id}`}
-                className="block rounded-sm text-base font-bold text-pretty break-words text-slate-900 hover:text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
-              >
-                {lec.title}
-              </Link>
-              <AttributionBadge attribution={lec.attribution} />
-            </CardContent>
-          </Card>
         ))}
       </section>
     </div>
