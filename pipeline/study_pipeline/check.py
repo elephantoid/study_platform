@@ -15,7 +15,7 @@ import yaml
 from .config import CONTENT, LECTURE_ID, MANIFEST_DIR, RAW_DIR, ROOT, SCHEMA, SELF_OWNED
 from .sources import load as load_sources
 
-KINDS = {"questions": "question", "notes": "studyNote", "lectures": "lecture"}
+KINDS = {"questions": "question", "notes": "studyNote"}
 LINK_ONLY_BODY_LIMIT = 600  # chars; link_only sources may carry a short summary plus links only
 QUOTE_WORDS = 12  # contract allows at most one quoted sentence; 12 identical words in a row is copying
 _WORD = re.compile(r"[a-z0-9']+")
@@ -64,7 +64,7 @@ def _transcript_shingles(lecture_id: str) -> frozenset[tuple[str, ...]] | None:
 
 
 def shingles_of(text: str) -> frozenset[tuple[str, ...]]:
-    """Every run of QUOTE_WORDS consecutive words in `text` (lowercased). Shared with lecture.checks D7."""
+    """Every run of QUOTE_WORDS consecutive words in `text` (lowercased)."""
     words = _WORD.findall(text.lower())
     return frozenset(tuple(words[i:i + QUOTE_WORDS]) for i in range(len(words) - QUOTE_WORDS + 1))
 
@@ -288,8 +288,7 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
                 errors.append(f"{rel}: duplicate id {fid}")
             docs[kind][fid] = (rel, front, body)
 
-    segments = manifest_segments() | {s["id"] for _, f, _ in docs["lectures"].values() for s in f.get("segments") or []}
-    lecture_segments = {s["id"] for _, f, _ in docs["lectures"].values() for s in f.get("segments") or []}
+    segments = manifest_segments()
 
     for kind, items in docs.items():
         for fid, (rel, f, body) in items.items():
@@ -305,8 +304,8 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
                     errors.append(f"{rel}: source {src.id} is link_only; body {len(body)} chars > {LINK_ONLY_BODY_LIMIT}")
             elif src.reuse == "summary_link":
                 seg = (f.get("reviewTarget") or {}).get("segmentId") or ""
-                lid = fid if kind == "lectures" else seg.rsplit("-s", 1)[0]
-                # Whole frontmatter: rubric, followUps and NotebookLM-written slideUnits live there, not in the body.
+                lid = seg.rsplit("-s", 1)[0]
+                # Whole frontmatter: rubric and followUps live there, not in the body.
                 text = body + "\n" + yaml.safe_dump(f, allow_unicode=True)
                 if not lid:
                     # No lecture to compare against means no copy check; don't let that pass silently.
@@ -318,9 +317,8 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
                     errors.append(f"{rel}: no transcript for {lid}; copy check could not run")
             elif src.reuse != "verbatim":
                 errors.append(f"{rel}: unknown reuse policy {src.reuse!r}")  # fail closed
-            for tid in [f.get("topicId")] if kind != "lectures" else [t for s in f.get("segments") or [] for t in s.get("topicIds", [])]:
-                if tid and tid not in topics:
-                    errors.append(f"{rel}: unknown topicId {tid}")
+            if (tid := f.get("topicId")) and tid not in topics:
+                errors.append(f"{rel}: unknown topicId {tid}")
             errors += [f"{rel}: {e}" for e in review_family_errors(f)]
             if kind == "questions":
                 if err := mcq_answer_error(f, body):
@@ -369,52 +367,10 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
                     errors.append(f"{rel}: reviewTarget.noteId {rt['noteId']} not found")
                 if sid := rt.get("segmentId"):
                     if sid not in segments:
-                        errors.append(f"{rel}: reviewTarget.segmentId {sid} not in manifest or lectures")
-                    elif sid not in lecture_segments:
-                        warnings.append(f"{rel}: segment {sid} has no lecture file yet (AG)")
-            if kind == "lectures":
-                dur = f.get("durationSec") or 0
-                for s in f.get("segments") or []:
-                    if not 0 <= s["startSec"] < s["endSec"] <= dur:
-                        errors.append(f"{rel}: segment {s['id']} outside 0..{dur}s")
-                if (f.get("generation") or {}).get("by") == "pipeline":
-                    from .lecture.render import verify as verify_render  # pipeline-owned generated fields (decision 6)
-                    errors += [f"{rel}: {m}" for m in verify_render(f)]
-                e, w = slide_provenance(f)
-                errors += [f"{rel}: {m}" for m in e]
-                warnings += [f"{rel}: {m}" for m in w]
+                        errors.append(f"{rel}: reviewTarget.segmentId {sid} not in manifest")
     fronts = [f for _, f, _ in docs["questions"].values()]
     for std in sorted({s for f in fronts for s in f.get("examStandards") or []}):
         warnings += coverage_gaps(std, fronts)
-    return errors, warnings
-
-
-_NUM = re.compile(r"\d+")
-
-
-def slide_provenance(f: dict) -> tuple[list[str], list[str]]:
-    """Slide numbers must come from a real deck; NotebookLM cards must record the lecture as a source.
-
-    The 2026-11-16 review found NotebookLM files with slide numbers split evenly over an imagined
-    deck and content that never cited the lecture. The schema cannot cross-check these fields.
-    """
-    errors, warnings = [], []
-    segs = f.get("segments") or []
-    pages = (f.get("syllabus") or {}).get("deckPageCount")
-    for s in segs:
-        labels = [s.get("slideRange") or ""] + [u.get("slideNumberLabel", "") for u in s.get("slideUnits") or []]
-        nums = [int(n) for lab in labels for n in _NUM.findall(lab)]
-        if nums and not pages:
-            errors.append(f"segment {s['id']} has slide numbers but syllabus has no slidesUrl/deckPageCount")
-        elif nums and max(nums) > pages:
-            errors.append(f"segment {s['id']} cites slide {max(nums)} > deckPageCount {pages}")
-    units = [(s, u) for s in segs for u in s.get("slideUnits") or []]
-    if any(u.get("generatedBy") == "notebooklm" for _, u in units):
-        kinds = {x.get("kind") for x in (f.get("generation") or {}).get("sources") or []}
-        if not kinds & {"youtube", "transcript"}:
-            errors.append("NotebookLM cards but generation.sources lists no youtube/transcript input")
-    if len(units) >= 3 and all(u["timestampSec"] == s["startSec"] for s, u in units):
-        warnings.append("every slideUnit timestampSec equals its segment start; cards look unaligned to the lecture")
     return errors, warnings
 
 

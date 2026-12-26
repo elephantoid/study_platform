@@ -14,8 +14,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 | `server/`, `docs/API.md` | CC | §4 의 API 구현 (Rust, PR #7). 예전 `app/api/` route handler 계획을 대체 |
 | `lib/content/`, `tests/parity/` | AG | UI 서버 전용 콘텐츠 로더. 모양은 `server/` 와 같고 패리티 테스트가 지킨다 (§4) |
 | `content/questions/`, `content/notes/` | CC | 면접 문항·개념 노트 생성 |
-| `content/lectures/` | AG + CC 파이프라인 | 뼈대(id·영상·구간 경계·`topicIds`·UI 메타)는 AG. 파이프라인 강의(`generation.by: pipeline`)는 렌더(`ingest lecture-render`)가 `segments[].summaryKo`·`readingParagraphs`(생성 콘텐츠)와 `generation` 을 쓰고, `segments[].title` 을 `pipeline/manifests/videos.json` 의 YouTube 챕터 제목(원본 메타, 생성 콘텐츠 아님: draft 에도 보인다)으로 덮어쓴다 (주인 결정 2026-12-01 ⑥). `syllabus` 는 비파이프라인 강의에서만 AG 뼈대다. 파이프라인 강의는 출처 검증 규약이 생길 때까지 `syllabus`·`slideRange` 를 쓰지 않는다(렌더가 빼고 읽기 화면도 그리지 않는다, 주인 결정 2026-12-02) |
-| `pipeline/manifests/claims/` | CC | 강의 claims 원장. 렌더된 강의 파일의 근거이며 commit 한다 (자막 원문 없음) |
+| ~~`content/lectures/`~~, ~~`pipeline/manifests/claims/`~~ | – | 삭제 (주인 결정 2026-12-17·12-24: 강의 본문은 NotebookLM 으로 본다). 강의에서 만든 카드는 `content/questions/` 에 남고, 구간은 `pipeline/manifests/videos.json` 으로 푼다 |
 | `app/`, `components/`, `lib/demo/` | AG | 화면, UI 컴포넌트, 데모 세션 데이터 |
 | `content/sources.yaml`, `content/topics.yaml` | 공용 | 계약 변경 PR 로만 고친다 |
 | `content/schema.json`, `docs/CONTRACT.md` | 공용 | 계약 변경 PR 로만 고친다 |
@@ -35,23 +34,21 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 생성(소유자) → status: draft → 상대 쪽 검수 → review.verdict 기록 → status: reviewed → 사람 PR 승인 → status: published
 ```
 
-- 검수는 **생성한 쪽의 반대편**이 한다. CC 문항은 AG(Gemini)가, AG 강의 요약은 CC(Claude)가 본다.
-- **NotebookLM 산출물**(강의 `slideUnits` 해설 등)은 AG가 돌려서 `content/lectures/`에 넣되 `generation.by: notebooklm`으로 기록한다. 파일 안의 카드마다 `slideUnits[].generatedBy`도 적는다. NotebookLM은 Gemini 계열이므로, 파일이나 카드 중 하나라도 AG·NotebookLM이 쓴 것이면 검수는 CC 또는 사람만 한다(스키마가 강제). 자막 12단어 연속 복사 검사는 frontmatter 전체에 적용되고, 로컬 hook 에서는 참조한 강의의 자막이 없으면 오류다(CI 에는 자막이 없어 건너뛴다). 슬라이드 문장 원문 복사는 기계로 못 잡으므로 검수 체크리스트로 본다.
-- **강의 근거 검증 파이프라인 산출물** (`generation.by: pipeline`, `docs/LECTURE_PIPELINE.md`). 문장마다 자막 cue 를 인용하고, 결정적 검사와 초안기와 다른 계열 판정자 2명이 모두 `supported` 로 본 문장(`kept`)만 렌더한다. 파일의 생성 필드는 `generation.claimsRef` 원장을 다시 렌더한 결과와 정확히 같아야 하며 `ingest check` 가 CI 에서 대조한다(원장에 없는 문장 = 오류). 카드(`slideUnits`)가 아니라 교재식 읽기 본문(`segments[].readingParagraphs`: 문단 → 문장, 문장마다 근거 자막 구간 `fromSec`·`toSec`)으로 렌더한다(주인 2026-12-02: 1시간 강의 대신 10~15분 읽을거리). 출처 없는 메타(`syllabus`·`slideRange`)는 렌더하지 않는다(§1: 출처 검증 규약 전까지 파이프라인 강의는 `syllabus` 미사용). 생성 내용이 바뀌면 `status: draft` 로 돌아가고, 검수(`review`)는 사람만 한다(초안기·판정자가 이미 세 계열을 다 썼다. 스키마가 강제).
-- **NotebookLM 입력과 슬라이드 출처** (2026-11-16 검수에서 두 강의가 fail 한 뒤 추가). 노트북에 넣은 소스를 `generation.sources[]` 에 적고, 강의 영상(`youtube`) 또는 자막(`transcript`)이 반드시 들어가야 한다(스키마). AG 파일 안의 NotebookLM 카드도 같다(`ingest check`). 슬라이드 번호(`slideRange`·`slideNumberLabel`)는 `syllabus.slidesUrl`(실제 PDF)의 쪽수로만 매기고 `deckPageCount` 를 넘으면 오류다. 덱이 없으면 슬라이드 필드를 모두 뺀다. `notebookLmUrl` 은 `…/notebook/<id>` 공유 URL 만 허용한다. 카드 시각이 전부 구간 시작과 같으면 경고한다. 이 규칙들은 지어내기를 어렵게 만들 뿐이며, 마지막 방어선은 자막 대조 검수다.
+- 검수는 **생성한 쪽의 반대편**이 한다. CC 문항은 AG(Gemini)가, AG 가 만든 것은 CC(Claude)가 본다.
+- **NotebookLM 산출물**은 `generation.by: notebooklm` 으로 기록한다. NotebookLM은 Gemini 계열이므로 검수는 CC 또는 사람만 한다(스키마가 강제). 자막 12단어 연속 복사 검사는 frontmatter 전체에 적용되고, 로컬 hook 에서는 참조한 강의의 자막이 없으면 오류다(CI 에는 자막이 없어 건너뛴다).
+- **NotebookLM 입력** (2026-11-16 검수에서 두 강의가 fail 한 뒤 추가). 노트북에 넣은 소스를 `generation.sources[]` 에 적고, 강의 영상(`youtube`) 또는 자막(`transcript`)이 반드시 들어가야 한다(스키마). 이 규칙은 지어내기를 어렵게 만들 뿐이며, 마지막 방어선은 자막 대조 검수다.
 - 검수자는 frontmatter 의 `review` 만 쓴다. 본문은 고치지 않고 `reasons` 에 적는다. 수정은 소유자가 한다.
 - `fail` 이면 소유자가 고친 뒤 `review` 를 지우고 다시 요청한다.
 - `published` 전환은 사람만 한다.
 - 스키마(`reviewGate`)가 기계적으로 막는 것: 검수 없는 `reviewed/published`, `fail` 판정의 승격, 생성자 본인의 검수(`generation.by == review.by`). 도구는 계열이 아니므로(antigravity 는 Gemini 와 Claude 를 함께 낸다) `ingest check` 가 `generation.model`·`review.model` 이름으로 **모델 계열**(openai `gpt-`·`codex` / anthropic `claude-` / google `gemini-`·`notebooklm`)을 비교해 같은 계열 검수를 오류로 막는다. Codex 가 만든 것은 `by: codex`(모델은 OpenAI 이름이어야 한다)로 적고 Codex 는 그것을 검수할 수 없다(2026-12-10). mcq 는 해설의 `정답: ③` 이 `answerIndex` 와 같아야 한다(`ingest check`).
-- **기계 교차 검수로 reviewed** (주인 위임 2026-12-10, 강의 `lecture-publish` 와 같은 원칙): 생성 계열과 다른 계열이 자막 구간과 대조해 pass 한 카드는 `status: reviewed` 로 둔다. `review.reasons` 첫 줄에 "주인 위임 2026-12-10: 기계 교차 검수 통과를 주인 승인으로 갈음, 사람이 본문을 읽지 않음" 을 적고, 검증 계열과 근거(대조한 구간·결정적 검사)를 이어 적는다. `published` 는 여전히 사람만 바꾼다. 스키마로 막을 수 없는 "published 는 사람이 바꿨는가"는 `ingest gate` 가 검사한다.
+- **기계 교차 검수로 reviewed** (주인 위임 2026-12-10): 생성 계열과 다른 계열이 자막 구간과 대조해 pass 한 카드는 `status: reviewed` 로 둔다. `review.reasons` 첫 줄에 "주인 위임 2026-12-10: 기계 교차 검수 통과를 주인 승인으로 갈음, 사람이 본문을 읽지 않음" 을 적고, 검증 계열과 근거(대조한 구간·결정적 검사)를 이어 적는다. `published` 는 여전히 사람만 바꾼다. 스키마로 막을 수 없는 "published 는 사람이 바꿨는가"는 `ingest gate` 가 검사한다.
   - 로컬: `.githooks/pre-commit` (`git config core.hooksPath .githooks`, 모든 worktree 공유) 이 테스트, `ingest check --require-transcripts`, `ingest gate` 를 돌린다. published 전환이 있으면 터미널(`/dev/tty`)에서 `publish` 를 입력해야 커밋된다. 에이전트 셸에는 터미널이 없어 거부된다.
   - GitHub: `.github/workflows/content.yml`. published 전환이 있는 PR 은 `publish-approved` 라벨이 없으면 실패한다.
   - 한계: `--no-verify` 나 라벨 직접 부착은 막지 못한다. 최종 관문은 사람의 병합이다. 이 장치는 전환을 눈에 띄게 만들 뿐이다.
 - 라이선스는 닫힌 목록이다. `verbatim` 은 허용 목록(`verbatimLicense`)의 라이선스만 쓸 수 있다 (fail closed).
-- 검수 체크리스트: 사실 오류 / 강의에서 말하지 않은 일반 지식이 섞였는가 ("보충(강의 밖)" 표기도 허용하지 않는다, 주인 결정 2026-12-01 ③) / 슬라이드 번호가 실제 덱과 맞는가 / `reviewTarget`·`segmentId` 가 실재하는가 / 타임스탬프가 영상 길이 안에 있는가 / 자막 원문이 섞였는가 / 슬라이드 문장이 그대로 옮겨졌는가 / `link_only` 소스 원문이 섞였는가 / 기존 문항과 중복되는가.
+- 검수 체크리스트: 사실 오류 / 강의에서 말하지 않은 일반 지식이 섞였는가 ("보충(강의 밖)" 표기도 허용하지 않는다, 주인 결정 2026-12-01 ③) / `reviewTarget`·`segmentId` 가 실재하는가 / 타임스탬프가 영상 길이 안에 있는가 / 자막 원문이 섞였는가 / `link_only` 소스 원문이 섞였는가 / 기존 문항과 중복되는가.
 - `followUps`(꼬리질문)는 선택 항목이며, 넣을 때는 정확히 3개다. 생성은 CC 문항 생성기가 한다. 개념 카드(`concept`)에도 둘 수 있다 (근거: PR #3 이 concept 11개에 붙였고 PR #7 API 가 그대로 내보낸다). 개념 카드의 꼬리질문은 해설을 펼친 뒤 채점 없는 자가 점검으로만 연다. 퀴즈 카드의 꼬리질문은 본 문항을 제출한 뒤 연다. 어느 쪽이든 `rubricKeywords`·`modelAnswerKo` 는 그 꼬리질문 답을 확정하기 전에는 화면에 보이지 않는다.
 - **문항 숨김 `hidden`** (주인 결정 2026-12-02). `hidden: {reason, decidedBy: human, date}` 가 있는 문항은 학습자에게 보이지 않는다. 서버는 검증만 하고 메모리에 올리지 않으며(목록·단건 404·복습 큐·통계·토픽 `cardCounts` 모두에서 빠진다), `lib/content` 로더도 같이 뺀다(`tests/parity/` 가 대조). 파일은 지우지 않고 사유를 남긴다. **로더 규칙**: 두 로더 모두 hidden 카드도 스키마·참조·중복 id·출처 등 모든 검사를 거친 **검증 집합**에 넣고, 마지막 노출 단계에서만 뺀다(검사 순서로 우회 불가). 카드끼리 가리키는 검사(예: 다른 카드를 복습 대상으로 지정)는 존재 확인을 검증 집합으로 하고, 노출 카드가 hidden 카드를 가리키면 오류다. 비공개 오버레이 등 다른 출처의 카드도 같은 두 집합 규칙을 따른다. 추출 카드의 사유(`reason`) 정본은 `pipeline/overrides/*.yaml` 이고 카드 파일은 그 결과다. 추출하지 않는 카드(eip-original·interview-original·강의 문항 등)는 override 를 둘 수 없으므로(`overrides.py` 가 거부) 카드 frontmatter 가 정본이다(`pipeline/tests/test_hidden.py` 가 추출 카드의 일치와, 모든 숨김 카드에 대해 '사유가 가리키는 카드는 숨김이 아님'을 검사). 결정은 사람만 하며(스키마가 `decidedBy: human` 으로 강제), 추출 카드는 `pipeline/overrides/*.yaml` 의 `hidden` 으로 넣어 재추출에도 남게 한다. 추출 카드의 교차 검수 기록도 같은 이유로 `pipeline/overrides/*.yaml` 의 `review` 로 넣는다(카드 frontmatter 로 복사되고 둘이 같은지 `pipeline/tests/test_hidden.py` 가 검사). 되돌리려면 필드를 지운다. `status`(검수 단계)와는 별개다.
-- `syllabus`·`slideRange`·`slideUnits`는 선택 항목이다. 강의계획서·슬라이드가 없는 재생목록(IBM)은 생략한다.
 
 ## 3.2 시험 트랙 (eip, 정보처리기사 필기)
 
@@ -88,19 +85,18 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 
 ## 3.1 ID·본문 규칙
 
-- **강의 ID** `<sourceId>-l<NN>`, **구간 ID** `<lectureId>-s<NN>`. 둘 다 `pipeline/manifests/videos.json` 이 정본이다. AG 는 강의 파일을 만들 때 manifest 의 `lectureId` 와 `segments[].id/startSec/endSec` 를 그대로 쓴다.
+- **강의 ID** `<sourceId>-l<NN>`, **구간 ID** `<lectureId>-s<NN>`. 둘 다 `pipeline/manifests/videos.json` 이 정본이다.
   - 강의 번호는 제목의 `Lecture N` / `Part N` 을 따르고, 없으면 다음 빈 번호를 쓴다. **한 번 부여한 번호는 바꾸지 않는다** (`lectureIds` 맵에 고정). 재생목록 순서는 강의 순서가 아니다 (CS329Z 는 6강이 맨 앞이다).
-  - YouTube 챕터가 있는 강의(54/62편)는 챕터 = 구간이다. 챕터가 없는 강의(CS329A 등)는 AG 가 구간을 나누고 `s01` 부터 번호를 매긴 뒤 manifest 반영 PR 을 CC 에 요청한다. 분할은 `pipeline/overrides/segments.yaml`(강의별 `{startSec, title}` 오름차순 목록, 끝 = 다음 구간 시작·마지막은 영상 길이)에 둔다. `ingest scan`·`ingest transcripts`·`lecture-pack` 이 같은 함수(`study_pipeline/segments.py` 의 `segments_for`)로 구간을 얻으므로 manifest·raw 자막·근거 팩이 같은 구간 ID 를 갖는다. YouTube 챕터가 있으면 챕터가 우선하고, 분할 파일과 manifest 의 일치는 `tests/test_segments.py` 가 검사한다.
-  - CC 는 아직 강의 파일이 없는 구간 ID 를 문항의 `reviewTarget.segmentId` 로 참조할 수 있다. `ingest check` 는 manifest 에 있으면 통과시키고 경고만 남긴다.
+  - YouTube 챕터가 있는 강의(54/62편)는 챕터 = 구간이다. 챕터가 없는 강의(CS329A 등)는 AG 가 구간을 나누고 `s01` 부터 번호를 매긴 뒤 manifest 반영 PR 을 CC 에 요청한다. 분할은 `pipeline/overrides/segments.yaml`(강의별 `{startSec, title}` 오름차순 목록, 끝 = 다음 구간 시작·마지막은 영상 길이)에 둔다. `ingest scan`·`ingest transcripts` 가 같은 함수(`study_pipeline/segments.py` 의 `segments_for`)로 구간을 얻으므로 manifest·raw 자막이 같은 구간 ID 를 갖는다. YouTube 챕터가 있으면 챕터가 우선하고, 분할 파일과 manifest 의 일치는 `tests/test_segments.py` 가 검사한다.
+  - 문항의 `reviewTarget.segmentId` 는 manifest 의 구간 ID 를 가리킨다. manifest 에 없으면 `ingest check` 오류다.
 - **문항 본문**: `## 문제` 로 시작한다. `concept` 은 `## 해설` 이 필수다. `open` 의 모범답안은 `rubric.modelAnswerKo` 에 둔다.
 - **개념 카드와 퀴즈 카드**: `type` 으로만 가른다. `concept` = 개념 카드(문제 + 해설). 채점하지 않으며 해설(`explanationMd`)을 펼친 뒤 FSRS 1–4 자가 평가만 한다. `open`·`mcq` = 퀴즈 카드(답을 내고 채점받는 카드). API 의 `type=quiz` 가 둘을 묶는다 (PR #7 `docs/API.md`). 채점(`POST /api/attempts`)은 mcq 만 있다(결정적). open 채점이 없는 동안 UI 는 점수를 만들지 않고, draft 문항은 GRADER R2 대로 제출 뒤 모범답안만 보여 준다.
 - **원본 자막 위치**: `~/.cache/study-platform/raw/yt/<lectureId>.json` (전체 cue) 과 `<lectureId>.md` (챕터별 30초 단위 압축본, LLM 입력용). `ingest transcripts` 가 만든다. 두 worktree 가 같은 경로를 공유하며, 어떤 경우에도 repo 에 commit 하지 않는다. `STUDY_RAW_DIR` 로 경로를 바꿀 수 있다.
-- **검증**: `cd pipeline && uv run ingest check`. 스키마, 참조 무결성(topic, source, note, segment), link_only 본문 길이, 구간 시각 범위, 파이프라인 강의 파일과 claims 원장의 일치(원장 스키마·판정 규칙 포함)를 검사한다. 0 errors 가 PR 조건이다.
-- **claims 원장**: `pipeline/manifests/claims/<lectureId>.json` 은 commit 한다. 한국어 문장·cue ID·인용 시각(초)·판정 결과만 있고 자막 원문은 없다(로컬 hook 이 12단어 복사를 검사). 자막·근거 팩·캐시·라벨 시트가 있는 `RAW_DIR/work/` 는 commit 하지 않는다.
+- **검증**: `cd pipeline && uv run ingest check`. 스키마, 참조 무결성(topic, source, note, segment), link_only 본문 길이를 검사한다. 0 errors 가 PR 조건이다.
 
 ## 4. 앱 API 타입
 
-정본 구현은 Rust 서버 `server/` 이고 엔드포인트·필드는 `docs/API.md` 가 자세히 적는다 (PR #7). 문항 경로는 **`GET /api/cards/{id}`·`GET /api/cards`** 로 통일한다 (예전 `/api/questions/:id` 는 쓰지 않는다). 서버에 아직 없는 엔드포인트(대시보드·강의·채점, API.md §6)는 아래 타입이 정본이다. 복습은 서버에 구현됐고(API.md §4) 아래 타입은 그 응답의 요약이다. UI 는 서버를 호출하기 전까지 `lib/content/load.ts`(서버 전용)가 같은 모양을 `content/` 에서 만들고, `tests/parity/` 가 실제 서버 응답과 필드 단위로 비교한다 (CI `web` 의 `parity` job).
+정본 구현은 Rust 서버 `server/` 이고 엔드포인트·필드는 `docs/API.md` 가 자세히 적는다 (PR #7). 문항 경로는 **`GET /api/cards/{id}`·`GET /api/cards`** 로 통일한다 (예전 `/api/questions/:id` 는 쓰지 않는다). 서버에 아직 없는 엔드포인트(대시보드·채점, API.md §6)는 아래 타입이 정본이다. 복습은 서버에 구현됐고(API.md §4) 아래 타입은 그 응답의 요약이다. UI 는 서버를 호출하기 전까지 `lib/content/load.ts`(서버 전용)가 같은 모양을 `content/` 에서 만들고, `tests/parity/` 가 실제 서버 응답과 필드 단위로 비교한다 (CI `web` 의 `parity` job).
 
 ```ts
 type RoleId = "mle" | "rs" | "agent" | "ds" | "eip" | "cim" | "cca";   // 시험 트랙: eip 정보처리기사 필기 (§3.2), cim 투자자산운용사·cca 신용분석사 (§3.4)
@@ -124,10 +120,6 @@ type Dashboard = {
     weight: number;                         // 1–3. % 가 아니다
     cardCounts: { concept: number; quiz: number };
     sources: Attribution[];                 // 그 토픽 카드들의 실제 출처 (url = 출처 URL). 토픽 카드의 출처 배지
-  }[];
-  lectures: {
-    id: string; course: string; term: string; title: string; durationSec: number; status: ContentStatus;
-    attribution: Attribution;               // 강의 카드의 출처 배지 (url = YouTube 영상)
   }[];
 };
 
@@ -194,54 +186,6 @@ type ReviewResult = { questionId: string; rating: 1 | 2 | 3 | 4; state: ReviewSt
   scheduledDays: number; stability: number; difficulty: number; reps: number; lapses: number; lastReview: string };
 
 // GET /api/review/{questionId} → 상태 + logs(최근 50), GET /api/review/stats → 오늘 평가 수·남은 수 (API.md §4)
-
-type SlideStudyUnit = {
-  slideId: string;
-  slideNumberLabel: string;                 // 예: "Slides 01–04"
-  slideTitle: string;
-  timestampSec: number;
-  slideVisualBullets: string[];             // 슬라이드 요점을 한국어로 재구성. 원문 복사 금지
-  explanationArticleMd: string;             // 해설 글 (NotebookLM 생성 가능)
-  keyTakeawayKo: string;
-  notebookLmPrompt: string;                 // NotebookLM 심화 질문 프롬프트
-  generatedBy: "antigravity" | "notebooklm" | "human"; // 카드별 생성자 (frontmatter slideUnits[].generatedBy). UI 출처 표기와 교차 검수에 쓴다
-};
-
-// 파이프라인 강의(generation.by: pipeline)의 구간 본문. 원장 kept 문장의 렌더이며 손으로 고칠 수 없다 (ingest check)
-type ReadingSentence = { textKo: string; fromSec: number; toSec: number }; // 근거 자막 구간(초)
-type ReadingParagraph = { sentences: ReadingSentence[] };
-
-type LectureSyllabus = {
-  lectureNo: number;
-  date: string;
-  instructor: string;
-  syllabusUrl: string;
-  slidesTitle?: string;                     // 아래 셋은 실제 덱 PDF 가 있을 때만, 함께 있다
-  slidesUrl?: string;                       // .pdf
-  deckPageCount?: number;
-  notebookLmUrl?: string;                   // 공유된 강의 전용 NotebookLM URL (…/notebook/<id>)
-  readingLinks: { title: string; url: string }[];
-};
-
-// 생성 콘텐츠(summaryKo, slideRange, slideUnits, readingParagraphs, syllabus)는 draft 면 응답에서 빠진다 (§5). 화면에서 가리는 것이 아니다
-type LectureSegmentView = {
-  id: string; startSec: number; endSec: number; title: string; // title = YouTube 챕터 제목
-  summaryKo?: string;                       // 구간 학습 가이드
-  slideRange?: string;                      // 예: "Slides 1–11"
-  slideUnits?: SlideStudyUnit[];            // 하나씩 넘기며 읽는 [슬라이드 + 해설 글] 카드
-  readingParagraphs?: ReadingParagraph[];   // 파이프라인 강의: 교재식 읽기 본문 (draft 면 서버가 뺀다)
-  questions: { id: string; type: "concept" | "open" | "mcq" }[]; // reviewTarget.segmentId 가 이 구간인 카드, id 오름차순
-};
-
-// GET /api/lectures/:id   (서버 미구현. 강의 전체 요약 summaryMd 없음)
-type LectureView = {
-  id: string; sourceId: string; course: string; term: string; title: string; videoId: string; durationSec: number;
-  status: ContentStatus;
-  generatedContentShown: boolean;           // false 면 위 생성 콘텐츠가 빠진 응답이다
-  syllabus?: LectureSyllabus;               // IBM 등 강의계획서가 없는 재생목록, 또는 draft 면 없음
-  segments: LectureSegmentView[];
-  attribution: Attribution;                 // url = YouTube 영상
-};
 ```
 
 모의 면접(`MockInterview`, `MockReport`)은 범위에서 뺐다 (사용자 승인 2026-11-16).
@@ -252,9 +196,6 @@ type LectureView = {
 
 - 외부 콘텐츠를 렌더링하는 모든 곳에 `Attribution` 배지(출처·라이선스·원본 링크)를 둔다. M4 DOM 검사 대상이다.
 - 자체 제작 소스(`kind: original`, eip 카드)도 같은 배지를 단다. `attribution` 문자열에 "실제 기출 아님" 이 들어 있으므로(스키마), 그 문자열을 줄이지 말고 보인다.
-- NotebookLM이 만든 해설에는 "NotebookLM 생성" 표기를 붙인다 (`generatedBy`).
-- `status: draft` 강의 파일의 생성 콘텐츠(`summaryKo`, `syllabus`, `slideUnits`, `readingParagraphs`)는 학습자 화면에 보이지 않는다. 영상과 YouTube 챕터 이동만 남긴다. 검수를 통과한 `reviewed` 이상만 노출한다 (사용자 결정 2026-11-16). 가리는 곳은 데이터 로더다: draft 면 필드 자체를 빼서 HTML·RSC payload·JS 번들에 싣지 않는다. 개발 미리보기는 서버 전용 플래그 `STUDY_SHOW_DRAFT=1` 로만 켠다.
-- 강의 영상은 YouTube 임베드만 쓴다. 세그먼트를 클릭하면 `startSec` 로 이동한다.
 - 375px·1440px 에서 가로 스크롤이 없어야 한다.
 - 로그인·계정이 없는 단일 사용자 앱이다 (주인 결정 2026-12-01). 복습은 API 모드(`STUDY_API_URL`)에서 로그인 없이 저장하고, 파일 모드에서는 저장하지 않는 데모라고 화면에 밝힌다. 문항 화면의 서술형 답안 제출·꼬리질문도 로그인 없이 한다(주인 지시 2026-12-10: 면접 질문을 UI 에서 풀 수 있어야 한다). 답안은 서버로 보내지 않고 모범답안과 비교만 하며, 채점 API 가 생기기 전에는 점수를 지어내지 않는다. 문항 화면의 FSRS 평가는 API 모드에서 그 자리에서 저장한다. 4지선다(mcq)는 결정적 채점(§3.2)이라 로그인 없이 제출하고, 정답·해설은 채점 응답으로만 받는다. 오답이면 FSRS 평점을 Again(1)으로 고정한다.
-- 복습 큐도 카드 draft 를 숨기지 않고 `검수 전 (draft)` 배지를 단다 (문항 화면과 같다). draft 에서 빼는 것은 위 강의 생성 콘텐츠뿐이다.
+- 복습 큐도 카드 draft 를 숨기지 않고 `검수 전 (draft)` 배지를 단다 (문항 화면과 같다).

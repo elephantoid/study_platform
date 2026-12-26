@@ -30,8 +30,7 @@
 | 0 | (스크립트) `ingest repos\|videos\|transcripts` | repo md·YouTube 메타·자막 수집. 같은 차단 오류 2회면 중단 | `sources.yaml` → `~/.cache/study-platform/raw/*`, `pipeline/manifests/videos.json` | gh, yt-dlp, 대체 경로 Defuddle | **LLM 없음** | `pipeline/` Python CLI |
 | 1 | (스크립트) `ingest audit` | 소스 라이선스 재확인, 선언값과 다르면 drift 로 실패 | `sources.yaml` → `pipeline/manifests/audit.json` | gh | **LLM 없음**. 판정이 GitHub API 값 비교라 LLM 이 필요 없다 (M1 에서 subagent 계획을 대체) | `pipeline/` Python CLI |
 | 2 | (스크립트) `ingest extract` | boost-devs Q/A 를 concept 카드로 추출, 토픽 가중치로 직무 태깅 | raw repo md → `content/questions/`, `content/notes/` (draft) | – | **LLM 없음**. 원본이 균일한 구조라 규칙으로 충분하다 (M2 에서 haiku subagent 계획을 대체). 다른 MIT 레포는 구조가 달라 미적용 | `pipeline/` Python CLI |
-| 3 | `lecture-segmenter` | 챕터(=구간)별 한국어 요약. 챕터 없는 강의는 구간 분할도 한다 | `raw/yt/<lectureId>.md` → `content/lectures/<course>/<lectureId>.md` | Read, Write(`content/lectures/` 만) | `gemini-3.5-flash-lite` | **AG** (CONTRACT §1). 54/62편은 YouTube 챕터가 있어 분할이 필요 없다 |
-| 4 | `question-generator` | 강의 구간에서 서술형 면접 문항·모범답안·rubric 생성 (RS·Agent 직무 보강) | `raw/yt/<lectureId>.md` → `content/questions/<topicId>/<lectureId>-qNN.md` | Read, Write, Glob | sonnet | CC subagent, 정의: `.claude/agents/question-generator.md`. 강의 파일(AG) 없이 manifest 구간 id 로 바로 참조한다 |
+| 4 | `question-generator` | 강의 구간에서 서술형 면접 문항·모범답안·rubric 생성 (RS·Agent 직무 보강) | `raw/yt/<lectureId>.md` → `content/questions/<topicId>/<lectureId>-qNN.md` | Read, Write, Glob | sonnet | CC subagent, 정의: `.claude/agents/question-generator.md`. manifest 구간 id 로 바로 참조한다 |
 | 5 | `content-critic` | 사실 오류·중복·라이선스 위반·난이도 판정 → pass/fail + 사유 | draft md → 판정 JSON | Read, Grep | 생성 모델과 다른 계열 (Gemini 또는 `ai review`) | 외부 위임 |
 | 6 | 런타임 `grader` | 서술형 답안을 rubric 으로 채점하고 피드백 생성. `mustHave` 는 문자열이 아니라 **의미 일치**로 판정한다 (영어 키워드 ↔ 한국어 답) | 답안 + rubric → score, feedback | 없음 (구조화 출력) | `anthropic/claude-haiku-5-5` 기본, 낮은 확신이면 `claude-sonnet-5-5` 로 승급 | 앱 서버 (AI SDK + Gateway) |
 

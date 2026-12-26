@@ -41,7 +41,7 @@ erDiagram
   Source { string id string url string kind "repo|youtube|blog" string license "MIT|NONE|..." string reuse "verbatim|summary_link|link_only" string attribution "저작권 고지 문구" date checkedAt }
   StudyNote { string id string topicId string sourceId string title text bodyKo "reuse=verbatim 일 때만" text summaryKo string canonicalUrl }
   Lecture { string id string sourceId string course "CS329A|CME295|..." string term string videoUrl int durationSec bool hasCaptions }
-  LectureSegment { string id string lectureId int startSec int endSec string summaryKo }
+  LectureSegment { string id string lectureId int startSec int endSec }
   Question { string id string topicId string sourceId string segmentId string noteId string type "concept|open|mcq|code" string promptKo string answerKo json rubric string difficulty string status "draft|reviewed|published" string generatedBy }
   ReviewCard { string userId string questionId float stability float difficulty date due int reps }
   Attempt { string userId string questionId string answer float score string feedback date at }
@@ -50,9 +50,9 @@ erDiagram
 불변식:
 - `Source.reuse = link_only` 인 소스에서 `Question.answerKo` 원문을 가져오지 않는다. 빌드 스크립트가 검사한다.
 - `Question.status = published` 는 사람 리뷰를 거친 것만 허용한다. `generatedBy` 에 모델 ID 를 기록한다.
-- `LectureSegment` 에는 요약과 타임스탬프만 저장한다. 자막 전문은 저장하지 않는다.
+- `LectureSegment` 에는 구간 경계(타임스탬프)만 저장한다 (`pipeline/manifests/videos.json`). 자막 전문과 강의 요약 글은 저장하지 않는다 (강의 본문은 NotebookLM 으로 본다, 주인 결정 2026-12-17).
 - `StudyNote.bodyKo` 는 `reuse = verbatim` 일 때만 채운다. 그 외에는 `summaryKo` + `canonicalUrl` 만 둔다.
-- 오답 문항의 "개념 복습"은 `Question.noteId` 또는 `segmentId` 로 이동한다. 강의는 `?t=<startSec>s` 딥링크로 연다.
+- 오답 문항의 "개념 복습"은 `Question.noteId` 또는 `segmentId` 로 이동한다. 구간은 YouTube `?t=<startSec>s` 딥링크로 연다.
 
 ### `Question.rubric` 구조
 
@@ -84,8 +84,7 @@ flowchart LR
   end
   subgraph Transform["변환 (LLM 에이전트)"]
     C --> F[interview-extractor<br/>Q/A 정규화 + 직무 태깅]
-    D --> G[lecture-segmenter<br/>챕터 분할 + 한국어 요약]
-    G --> H[question-generator<br/>문항 + rubric]
+    D --> H[question-generator<br/>구간 자막 → 문항 + rubric]
     F --> I[content-critic<br/>사실·중복·라이선스 검사]
     H --> I
   end
