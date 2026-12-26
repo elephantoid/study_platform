@@ -46,7 +46,8 @@
         "CC-BY-4.0",
         "CC-BY-SA-4.0",
         "YouTube-Standard",
-        "Self-Owned"
+        "Self-Owned",
+        "Third-Party-Private"
       ],
       "description": "닫힌 목록. 새 라이선스는 계약 변경 PR 로 추가한다"
     },
@@ -57,7 +58,8 @@
         "BSD-3-Clause",
         "CC-BY-4.0",
         "CC-BY-SA-4.0",
-        "Self-Owned"
+        "Self-Owned",
+        "Third-Party-Private"
       ]
     },
     "reviewGate": {
@@ -411,7 +413,8 @@
             "repo",
             "youtube-playlist",
             "blog",
-            "original"
+            "original",
+            "past-exam"
           ]
         },
         "license": {
@@ -524,6 +527,43 @@
             "properties": {
               "kind": {
                 "const": "original"
+              }
+            }
+          }
+        },
+        {
+          "description": "기출 원문·복원 기출(제3자 저작물). 원문 그대로 싣되(verbatim) 비공개 오버레이에서만 쓴다: 공개 content/ 사용은 ingest check·서버·웹 로더가 막는다 (CONTRACT §3.5)",
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "past-exam"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "license": {
+                "const": "Third-Party-Private"
+              },
+              "reuse": {
+                "const": "verbatim"
+              }
+            }
+          }
+        },
+        {
+          "description": "Third-Party-Private 는 past-exam 출처만 (CONTRACT §3.5)",
+          "if": {
+            "properties": {
+              "license": {
+                "const": "Third-Party-Private"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "past-exam"
               }
             }
           }
@@ -889,6 +929,9 @@
         "calc": {
           "type": "boolean",
           "description": "계산 문제. true 면 비공개 오버레이 calc/<id>.yaml 로 정답을 다시 계산한다 (ingest calc-verify)"
+        },
+        "pastExam": {
+          "$ref": "#/$defs/pastExam"
         }
       },
       "allOf": [
@@ -1119,6 +1162,30 @@
               }
             }
           }
+        },
+        {
+          "description": "pastExam 은 시험 트랙 mcq 만 (CONTRACT §3.5)",
+          "if": {
+            "required": [
+              "pastExam"
+            ]
+          },
+          "then": {
+            "required": [
+              "roles",
+              "examStandards"
+            ],
+            "properties": {
+              "type": {
+                "const": "mcq"
+              },
+              "roles": {
+                "contains": {
+                  "$ref": "#/$defs/examTrack"
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -1250,6 +1317,76 @@
           "type": "integer",
           "minimum": 2,
           "maximum": 6
+        }
+      }
+    },
+    "pastExam": {
+      "type": "object",
+      "description": "기출 문항의 출처 기록 (CONTRACT §3.5). 출처 kind past-exam 카드에만, 그때는 필수(ingest check, 서버 로더). 문제·보기는 출처 원문 그대로, 해설은 새로 쓴다",
+      "required": [
+        "round",
+        "origin",
+        "refs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "round": {
+          "type": "string",
+          "minLength": 1,
+          "description": "시행 회차. 정기 시험은 '<연도>-<회>'(예: 2022-1), 그 밖은 출처 표기 그대로(예: 2024 상반기)"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "그 회차 원 문항 번호"
+        },
+        "originalSubject": {
+          "type": "string",
+          "minLength": 1,
+          "description": "출처에 적힌 과목(구 출제기준이면 구 과목명). 신기준 위치는 topicId·syllabusRefs 가 정한다"
+        },
+        "origin": {
+          "enum": [
+            "official",
+            "recalled"
+          ],
+          "description": "official = 시행기관이 공개한 원문, recalled = 수험생 기억 복원"
+        },
+        "refs": {
+          "type": "array",
+          "minItems": 1,
+          "description": "이 문항을 확인한 출처(책·사이트)마다 하나. answerIndex 는 그 출처가 낸 정답을 이 카드의 choices 순서로 옮긴 값(출처가 정답을 안 냈으면 생략)",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "retrievedAt"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "책 이름(판) 또는 사이트 이름"
+              },
+              "url": {
+                "$ref": "#/$defs/url"
+              },
+              "retrievedAt": {
+                "$ref": "#/$defs/date"
+              },
+              "answerIndex": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "resolution": {
+          "type": "string",
+          "minLength": 1,
+          "description": "출처 정답이 서로 다르거나 카드 answerIndex 와 다를 때 필수: 교차 검수로 확정한 근거(ingest check, 서버 로더)",
+          "pattern": "\\S"
         }
       }
     }

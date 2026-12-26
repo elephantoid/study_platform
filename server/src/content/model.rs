@@ -150,6 +150,22 @@ pub struct QuestionFront {
     /// checks the shape.
     pub basis: Option<serde::de::IgnoredAny>,
     pub as_of: Option<serde::de::IgnoredAny>,
+    /// Past-exam provenance (CONTRACT §3.5). Never sent to clients: `refs[].answerIndex` is a key.
+    pub past_exam: Option<PastExamFront>,
+}
+
+/// `$defs/pastExam`, only the parts the loader cross-checks; the schema checks the rest.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PastExamFront {
+    pub refs: Vec<PastExamRef>,
+    pub resolution: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PastExamRef {
+    pub answer_index: Option<usize>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
