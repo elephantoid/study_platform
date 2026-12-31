@@ -19,10 +19,13 @@ use serde_json::Value;
 
 use super::Store;
 use super::model::{
-    Attribution, Card, CardType, ExamSpec, NoteFront, QuestionFront, Reuse, ReviewTarget,
-    SegmentRef, Source, Topic, TopicFront, TrackSpec, TypeCounts,
+    Attribution, Card, CardType, ExamSpec, Interview, InterviewScope, NoteFront, QuestionFront,
+    Reuse, ReviewTarget, SegmentRef, Source, Topic, TopicFront, TrackSpec, TypeCounts,
 };
 use super::schema::{Schemas, violations};
+
+/// The interview scope manifest under `manifests/interview/` (CONTRACT §3.6).
+const INTERVIEW_MANIFEST: &str = "bigtech-2027.json";
 
 /// Same limit as `check.py`: a `link_only` source may carry a short summary and links only.
 const LINK_ONLY_BODY_LIMIT: usize = 600;
@@ -96,6 +99,7 @@ pub fn load_with_private(
     let topic_paths = topic_paths(&topics, &mut errs);
     let segments = load_manifest(manifest, &mut errs)?;
     let exams = load_exams(manifest, &schemas, &topics, &mut errs)?;
+    let scope = load_interview(manifest, &topics, &mut errs)?;
 
     let known = Known {
         sources: &sources,
@@ -168,6 +172,7 @@ pub fn load_with_private(
             &notes,
             &segments,
             &topic_paths,
+            &scope,
             &mut errs,
         );
         if errs.len() == before {
@@ -191,7 +196,129 @@ pub fn load_with_private(
         topic_views,
         sources.into_keys().collect(),
         exams.into_iter().map(|(s, e)| (s, e.spec)).collect(),
-    ))
+    )
+    .with_interview(scope))
+}
+
+/// The interview scope manifest (CONTRACT §3.6): `interview/bigtech-2027.json` next to the lecture
+/// manifest. Same rules as `ingest check`. Missing means no interview track; any card with
+/// `scopeRefs` then fails (fail closed).
+fn load_interview(
+    manifest: &Path,
+    topics: &[TopicFront],
+    errs: &mut Vec<String>,
+) -> Result<InterviewScope, LoadError> {
+    let Some(path) = manifest
+        .parent()
+        .map(|p| p.join("interview").join(INTERVIEW_MANIFEST))
+    else {
+        return Ok(InterviewScope::default());
+    };
+    if !path.is_file() {
+        return Ok(InterviewScope::default());
+    }
+    let scope: InterviewScope = match serde_json::from_str(&read(&path)?) {
+        Ok(s) => s,
+        Err(e) => {
+            errs.push(format!("interview/{INTERVIEW_MANIFEST}: {e}"));
+            return Ok(InterviewScope::default());
+        }
+    };
+    let mut seen = HashSet::new();
+    for d in &scope.domains {
+        for t in &d.card_topics {
+            if !topics.iter().any(|x| &x.id == t) {
+                errs.push(format!(
+                    "interview/{INTERVIEW_MANIFEST}: domain {} cardTopic {t} is not a topic",
+                    d.id
+                ));
+            }
+        }
+        for t in &d.topics {
+            if !seen.insert(t.id.clone()) {
+                errs.push(format!(
+                    "interview/{INTERVIEW_MANIFEST}: duplicate scope topic {}",
+                    t.id
+                ));
+            }
+        }
+    }
+    Ok(scope)
+}
+
+/// Interview design cases need each of these headings under `## 해설` (CONTRACT §3.6).
+const DESIGN_SECTIONS: [&str; 5] = [
+    "### 요구사항",
+    "### 추정",
+    "### 설계",
+    "### 병목",
+    "### 트레이드오프",
+];
+
+/// The interview part of a card with `scopeRefs`, checked like `ingest check` (CONTRACT §3.6).
+fn interview_of(
+    rel: &str,
+    q: &QuestionFront,
+    explanation: Option<&str>,
+    scope: &InterviewScope,
+    errs: &mut Vec<String>,
+) -> Option<Interview> {
+    let first = q.scope_refs.first()?;
+    let find = |id: &str| {
+        scope
+            .domains
+            .iter()
+            .find_map(|d| d.topics.iter().find(|t| t.id == id).map(|t| (d, t)))
+    };
+    let before = errs.len();
+    for r in &q.scope_refs {
+        if find(r).is_none() {
+            errs.push(format!("{rel}: scopeRef {r} not in {INTERVIEW_MANIFEST}"));
+        }
+    }
+    let (domain, topic) = find(first)?;
+    if !domain.card_topics.contains(&q.topic_id) {
+        errs.push(format!(
+            "{rel}: topic {} is not a {} topic",
+            q.topic_id, domain.id
+        ));
+    }
+    match explanation {
+        None => errs.push(format!(
+            "{rel}: interview card needs a '## 해설' section (the deep answer)"
+        )),
+        Some(e) if topic.template.as_deref() == Some("design") && q.card_type == CardType::Open => {
+            let lines: Vec<&str> = e.lines().map(str::trim_end).collect();
+            let missing: Vec<&str> = DESIGN_SECTIONS
+                .into_iter()
+                .filter(|h| !lines.contains(h))
+                .collect();
+            if !missing.is_empty() {
+                errs.push(format!(
+                    "{rel}: design case needs {} under '## 해설'",
+                    missing.join(", ")
+                ));
+            }
+        }
+        Some(_) => {}
+    }
+    if (topic.template.as_deref() == Some("pattern")) != q.coding.is_some() {
+        errs.push(format!(
+            "{rel}: coding block goes with coding-pattern scope topics only"
+        ));
+    }
+    if errs.len() != before {
+        return None;
+    }
+    Some(Interview {
+        scope_refs: q.scope_refs.clone(),
+        domain: domain.id.clone(),
+        core_answer_ko: q.core_answer_ko.clone().unwrap_or_default(),
+        pitfalls: q.pitfalls.clone().unwrap_or_default(),
+        references: q.references.clone().unwrap_or_default(),
+        coding: q.coding.clone(),
+        template: topic.template.clone(),
+    })
 }
 
 /// Public `questions/` then the private overlay's (`rel` prefixed `private:`), each tagged.
@@ -871,6 +998,7 @@ fn check_common(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_card(
     doc: &Doc,
     q: QuestionFront,
@@ -878,12 +1006,14 @@ fn build_card(
     notes: &HashMap<String, NoteFront>,
     segments: &HashMap<String, SegmentRef>,
     topic_paths: &HashMap<String, Vec<String>>,
+    scope: &InterviewScope,
     errs: &mut Vec<String>,
 ) -> Option<Card> {
     let rel = &doc.rel;
     let (prompt_md, explanation_md) = sections(&doc.body)
         .map_err(|e| errs.push(format!("{rel}: {e}")))
         .ok()?;
+    let interview = interview_of(rel, &q, explanation_md.as_deref(), scope, errs);
     if q.card_type == CardType::Concept && explanation_md.is_none() {
         errs.push(format!("{rel}: concept question needs a '## 해설' section"));
     }
@@ -948,6 +1078,7 @@ fn build_card(
     }
     Some(Card {
         topic_path: topic_paths.get(&q.topic_id).cloned().unwrap_or_default(),
+        interview,
         attribution: Attribution {
             source_id: source.id.clone(),
             license: source.license.clone(),

@@ -213,7 +213,7 @@ type ReviewResult = { questionId: string; rating: 1 | 2 | 3 | 4; state: ReviewSt
 // GET /api/review/{questionId} → 상태 + logs(최근 50), GET /api/review/stats → 오늘 평가 수·남은 수 (API.md §4)
 ```
 
-모의 면접(`MockInterview`, `MockReport`)은 2026-11-16 범위에서 뺐다가 **주인 결정 2026-12-31 로 되살렸다**(면접 트랙, §3.6). 타입은 서버 PR(F3, `docs/INTERVIEW_RESEARCH.md` §3.3)에서 `docs/API.md` 와 함께 정한다.
+모의 면접(`MockInterview`, `MockReport`)은 2026-11-16 범위에서 뺐다가 **주인 결정 2026-12-31 로 되살렸다**(면접 트랙, §3.6). 타입과 엔드포인트는 `docs/API.md` §6 이 정본이다(F3).
 
 에러 형식은 모든 엔드포인트 공통으로 `{ error: { code: string; message: string } }` + 4xx/5xx 다.
 

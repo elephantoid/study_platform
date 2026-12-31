@@ -152,6 +152,92 @@ pub struct QuestionFront {
     pub as_of: Option<serde::de::IgnoredAny>,
     /// Past-exam provenance (CONTRACT §3.5). Never sent to clients: `refs[].answerIndex` is a key.
     pub past_exam: Option<PastExamFront>,
+    /// Interview-track fields (CONTRACT §3.6). The schema makes them all-or-nothing with
+    /// `scopeRefs`; the loader checks the refs against the scope manifest.
+    #[serde(default)]
+    pub scope_refs: Vec<String>,
+    pub core_answer_ko: Option<String>,
+    pub pitfalls: Option<Vec<String>>,
+    pub references: Option<Vec<Reference>>,
+    pub coding: Option<Coding>,
+}
+
+/// `question.references[]` (CONTRACT §3.6): the evidence for the card's claims.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Reference {
+    pub title: String,
+    pub url: String,
+}
+
+/// `question.coding` (CONTRACT §3.6): a coding-pattern card. External problems carry a link only.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Coding {
+    pub pattern: String,
+    pub problems: Vec<CodingProblem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodingProblem {
+    pub title: String,
+    pub self_made: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    pub key_idea: String,
+    pub time: String,
+    pub space: String,
+}
+
+/// What an interview-track card adds to a [`Card`] (CONTRACT §3.6). Sent with the card; the UI
+/// shows it only after the learner reveals the answer.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Interview {
+    pub scope_refs: Vec<String>,
+    /// Domain of the first scope ref (`pipeline/manifests/interview/*.json`).
+    pub domain: String,
+    pub core_answer_ko: String,
+    pub pitfalls: Vec<String>,
+    pub references: Vec<Reference>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coding: Option<Coding>,
+    /// Template of the first scope topic (`design` | `pattern`), if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
+}
+
+/// `pipeline/manifests/interview/bigtech-2027.json`: interview domains and their scope topics.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InterviewScope {
+    pub id: String,
+    pub name: String,
+    pub targets: InterviewTargets,
+    pub domains: Vec<InterviewDomain>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InterviewTargets {
+    pub per_topic: u32,
+    pub per_domain: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InterviewDomain {
+    pub id: String,
+    pub name: String,
+    pub card_topics: Vec<String>,
+    pub topics: Vec<ScopeTopic>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScopeTopic {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
 }
 
 /// `$defs/pastExam`, only the parts the loader cross-checks; the schema checks the rest.
@@ -262,7 +348,8 @@ pub struct Card {
     pub status: Status,
     /// The `## 문제` section.
     pub prompt_md: String,
-    /// The `## 해설` section. Required for concept and mcq cards; open cards have none.
+    /// The `## 해설` section. Required for concept and mcq cards and for every interview card
+    /// (its deep answer); other open cards have none.
     pub explanation_md: Option<String>,
     pub choices: Option<Vec<String>>,
     /// mcq only. Server side: sent only in the `POST /api/attempts` result, never with the card.
@@ -275,6 +362,8 @@ pub struct Card {
     pub follow_ups: Option<Vec<FollowUp>>,
     /// `topic_id` followed by its ancestors, for category filtering.
     pub topic_path: Vec<String>,
+    /// Interview-track cards only (`scopeRefs`, CONTRACT §3.6): the mock-interview pool.
+    pub interview: Option<Interview>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

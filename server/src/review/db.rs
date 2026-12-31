@@ -42,6 +42,33 @@ const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX review_log_card ON review_log (card_id, reviewed_at);
     CREATE INDEX review_log_time ON review_log (reviewed_at);",
+    // 2: mock interview sessions (docs/API.md §6). Kept apart from the FSRS tables: a mock
+    // score is "how good was this as an interview answer", not "did I remember it".
+    "CREATE TABLE mock_session (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        domain         TEXT    NOT NULL CHECK (length(domain) BETWEEN 1 AND 40),
+        seed           INTEGER NOT NULL,
+        time_limit_sec INTEGER CHECK (time_limit_sec BETWEEN 60 AND 14400),
+        started_at     INTEGER NOT NULL,
+        finished_at    INTEGER
+    ) STRICT;
+    CREATE TABLE mock_item (
+        session_id     INTEGER NOT NULL REFERENCES mock_session (id),
+        position       INTEGER NOT NULL CHECK (position >= 0),
+        card_id        TEXT    NOT NULL CHECK (length(card_id) BETWEEN 1 AND 80),
+        PRIMARY KEY (session_id, position),
+        UNIQUE (session_id, card_id)
+    ) STRICT;
+    CREATE TABLE mock_answer (
+        session_id     INTEGER NOT NULL REFERENCES mock_session (id),
+        card_id        TEXT    NOT NULL CHECK (length(card_id) BETWEEN 1 AND 80),
+        self_score     INTEGER NOT NULL CHECK (self_score BETWEEN 1 AND 4),
+        elapsed_sec    INTEGER NOT NULL CHECK (elapsed_sec BETWEEN 0 AND 86400),
+        answered_at    INTEGER NOT NULL,
+        PRIMARY KEY (session_id, card_id),
+        FOREIGN KEY (session_id, card_id) REFERENCES mock_item (session_id, card_id)
+    ) STRICT;
+    CREATE INDEX mock_answer_time ON mock_answer (answered_at);",
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -266,6 +293,242 @@ impl Db {
         let prev = read_state(&tx, card_id)?;
         finish(tx, card_id, rating, now, prev.as_ref(), schedule)
     }
+}
+
+/// A stored mock session (`mock_session` + its `mock_item` rows in position order).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MockSessionRow {
+    pub id: i64,
+    pub domain: String,
+    pub seed: i64,
+    pub time_limit_sec: Option<i64>,
+    pub started_at: DateTime<Utc>,
+    pub finished_at: Option<DateTime<Utc>>,
+    pub card_ids: Vec<String>,
+}
+
+/// One `mock_answer` row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MockAnswerRow {
+    pub session_id: i64,
+    pub card_id: String,
+    pub self_score: u8,
+    pub elapsed_sec: i64,
+    pub answered_at: DateTime<Utc>,
+}
+
+/// Why a mock write was refused. Checked inside the write transaction, so two requests
+/// cannot both pass the check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MockRefusal {
+    NoSession,
+    Finished,
+    NotInSession,
+    AlreadyAnswered,
+    NothingAnswered,
+}
+
+/// The result of a mock write: done, or refused for a reason the caller maps to an error.
+pub type MockWrite<T> = Result<Result<T, MockRefusal>, DbError>;
+
+impl Db {
+    /// Stores a new session with its cards in order; returns its id.
+    ///
+    /// # Panics
+    ///
+    /// Never: a session has at most a few dozen cards.
+    pub fn create_mock_session(
+        &mut self,
+        domain: &str,
+        seed: i64,
+        time_limit_sec: Option<i64>,
+        now: DateTime<Utc>,
+        card_ids: &[&str],
+    ) -> Result<i64, DbError> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "INSERT INTO mock_session (domain, seed, time_limit_sec, started_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![domain, seed, time_limit_sec, ms(now)],
+        )?;
+        let id = tx.last_insert_rowid();
+        for (pos, card) in card_ids.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO mock_item (session_id, position, card_id) VALUES (?1, ?2, ?3)",
+                params![id, i64::try_from(pos).expect("few items"), card],
+            )?;
+        }
+        tx.commit()?;
+        Ok(id)
+    }
+
+    pub fn mock_session(&self, id: i64) -> Result<Option<MockSessionRow>, DbError> {
+        read_mock_session(&self.conn, id)
+    }
+
+    /// Records a self-score for a card of an open session and, in the same transaction, the
+    /// same number as an FSRS rating (owner decision 7, `docs/INTERVIEW_RESEARCH.md` §4).
+    pub fn record_mock_answer(
+        &mut self,
+        session_id: i64,
+        card_id: &str,
+        rating: Rating,
+        elapsed_sec: i64,
+        now: DateTime<Utc>,
+        schedule: impl FnOnce(Option<&CardState>) -> CardState,
+    ) -> MockWrite<CardState> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let Some(session) = read_mock_session(&tx, session_id)? else {
+            return Ok(Err(MockRefusal::NoSession));
+        };
+        if session.finished_at.is_some() {
+            return Ok(Err(MockRefusal::Finished));
+        }
+        if !session.card_ids.iter().any(|c| c == card_id) {
+            return Ok(Err(MockRefusal::NotInSession));
+        }
+        let answered: Option<i64> = tx
+            .query_row(
+                "SELECT 1 FROM mock_answer WHERE session_id = ?1 AND card_id = ?2",
+                params![session_id, card_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if answered.is_some() {
+            return Ok(Err(MockRefusal::AlreadyAnswered));
+        }
+        tx.execute(
+            "INSERT INTO mock_answer (session_id, card_id, self_score, elapsed_sec, answered_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![session_id, card_id, rating.number(), elapsed_sec, ms(now)],
+        )?;
+        let prev = read_state(&tx, card_id)?;
+        finish(tx, card_id, rating, now, prev.as_ref(), schedule).map(Ok)
+    }
+
+    /// Closes an open session that has at least one answer; returns its answers.
+    pub fn finish_mock_session(
+        &mut self,
+        session_id: i64,
+        now: DateTime<Utc>,
+    ) -> MockWrite<Vec<MockAnswerRow>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let Some(session) = read_mock_session(&tx, session_id)? else {
+            return Ok(Err(MockRefusal::NoSession));
+        };
+        if session.finished_at.is_some() {
+            return Ok(Err(MockRefusal::Finished));
+        }
+        let answers = read_mock_answers(
+            &tx,
+            "WHERE session_id = ?1 ORDER BY answered_at, card_id",
+            params![session_id],
+        )?;
+        if answers.is_empty() {
+            return Ok(Err(MockRefusal::NothingAnswered));
+        }
+        tx.execute(
+            "UPDATE mock_session SET finished_at = ?2 WHERE id = ?1",
+            params![session_id, ms(now)],
+        )?;
+        tx.commit()?;
+        Ok(Ok(answers))
+    }
+
+    /// Every mock answer, oldest first.
+    pub fn mock_answers(&self) -> Result<Vec<MockAnswerRow>, DbError> {
+        read_mock_answers(&self.conn, "ORDER BY answered_at, session_id, card_id", [])
+    }
+
+    /// `(domain, finished_at)` of every finished session.
+    pub fn finished_mock_sessions(&self) -> Result<Vec<(String, DateTime<Utc>)>, DbError> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT domain, finished_at FROM mock_session WHERE finished_at IS NOT NULL",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        rows.map(|r| {
+            let (d, at) = r?;
+            Ok((d, from_ms("mock_session", at)?))
+        })
+        .collect()
+    }
+}
+
+fn read_mock_session(conn: &Connection, id: i64) -> Result<Option<MockSessionRow>, DbError> {
+    let raw = conn
+        .prepare_cached(
+            "SELECT domain, seed, time_limit_sec, started_at, finished_at
+             FROM mock_session WHERE id = ?1",
+        )?
+        .query_row(params![id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, Option<i64>>(4)?,
+            ))
+        })
+        .optional()?;
+    let Some((domain, seed, time_limit_sec, started, finished)) = raw else {
+        return Ok(None);
+    };
+    let mut stmt = conn
+        .prepare_cached("SELECT card_id FROM mock_item WHERE session_id = ?1 ORDER BY position")?;
+    let card_ids = stmt
+        .query_map(params![id], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Some(MockSessionRow {
+        id,
+        domain,
+        seed,
+        time_limit_sec,
+        started_at: from_ms("mock_session", started)?,
+        finished_at: finished.map(|f| from_ms("mock_session", f)).transpose()?,
+        card_ids,
+    }))
+}
+
+fn read_mock_answers(
+    conn: &Connection,
+    tail: &'static str,
+    p: impl rusqlite::Params,
+) -> Result<Vec<MockAnswerRow>, DbError> {
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT session_id, card_id, self_score, elapsed_sec, answered_at FROM mock_answer {tail}"
+    ))?;
+    let rows = stmt.query_map(p, |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, i64>(2)?,
+            r.get::<_, i64>(3)?,
+            r.get::<_, i64>(4)?,
+        ))
+    })?;
+    rows.map(|r| {
+        let (session_id, card_id, score, elapsed_sec, at) = r?;
+        Ok(MockAnswerRow {
+            session_id,
+            card_id,
+            self_score: u8::try_from(score)
+                .ok()
+                .filter(|s| (1..=4).contains(s))
+                .ok_or_else(|| DbError::Corrupt {
+                    table: "mock_answer",
+                    detail: format!("self_score {score}"),
+                })?,
+            elapsed_sec,
+            answered_at: from_ms("mock_answer", at)?,
+        })
+    })
+    .collect()
 }
 
 fn read_state(conn: &Connection, card_id: &str) -> Result<Option<CardState>, DbError> {

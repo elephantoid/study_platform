@@ -4,7 +4,7 @@
 
 - 근거: `docs/CONTRACT.md` §3·§3.1·§4, `content/schema.json`, `docs/GRADER.md`
 - 타입 이름과 필드는 CONTRACT §4 의 TypeScript 타입을 따른다. JSON 은 camelCase.
-- 범위: 콘텐츠 조회, FSRS 복습(§4). 로그인·계정은 없다: **혼자 쓰는 앱이라 사용자는 하나다** (주인 결정 2026-12-01). 답안 채점 호출은 아직 없다 (§5·§6).
+- 범위: 콘텐츠 조회, FSRS 복습(§4), 모의면접(§6). 로그인·계정은 없다: **혼자 쓰는 앱이라 사용자는 하나다** (주인 결정 2026-12-01). 답안 채점 호출은 아직 없다 (§5·§7).
 
 ## 1. 공통
 
@@ -28,8 +28,10 @@
 | 400 | `INVALID_BODY` | 요청 본문이 JSON 이 아니거나, 필드가 빠졌거나 모르는 필드가 있거나, 값이 범위 밖 (`rating` 1–4) |
 | 401 | `UNAUTHORIZED` | `STUDY_API_TOKEN` 이 설정됐는데 쓰기 요청에 맞는 Bearer 토큰이 없다. `WWW-Authenticate: Bearer` 동반 |
 | 404 | `CARD_NOT_FOUND` | 형식은 맞지만 없는 카드 |
+| 404 | `MOCK_SESSION_NOT_FOUND` | 없는 모의면접 세션 (id 가 양의 정수가 아닌 경우 포함, §6) |
 | 404 | `NOT_FOUND` | 없는 경로 |
 | 405 | `METHOD_NOT_ALLOWED` | 그 경로가 받지 않는 메서드 |
+| 409 | `MOCK_POOL_EMPTY` · `MOCK_SESSION_FINISHED` · `MOCK_ALREADY_ANSWERED` · `MOCK_NOTHING_ANSWERED` | 모의면접 세션 상태와 맞지 않는 쓰기 (§6) |
 | 413 | `PAYLOAD_TOO_LARGE` | 요청 본문이 1 KiB 초과 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 본문이 있는 요청의 `Content-Type` 이 `application/json` 이 아님 |
 | 500 | `STORAGE_ERROR` | DB 읽기·쓰기 실패. 원인은 서버 로그에만 남긴다 |
@@ -46,6 +48,7 @@
 - 스키마가 표현하지 못하는 계약: `followUps[].id = <cardId>-f<order>`, order 1·2·3 한 번씩 (CONTRACT §3, §4), `answerIndex < choices.length`
 - `content/` 안의 심볼릭 링크는 오류. 파일당 1 MiB 상한
 - `hidden` 이 있는 문항(CONTRACT §3)은 위 검사를 똑같이 거친 뒤 메모리에 올리지 않는다. 그래서 `GET /api/cards` 목록·`total`, `GET /api/cards/{id}`(`404 CARD_NOT_FOUND`), 복습 큐·통계, 토픽 `cardCounts` 어디에도 나오지 않는다. 숨기기 전에 쌓인 복습 기록은 지우지 않고 무시한다(콘텐츠에서 빠진 카드와 같다)
+- 면접 트랙 카드(`scopeRefs`, CONTRACT §3.6)는 `videos.json` 옆의 `interview/bigtech-2027.json` 과 맞춘다: 모든 ref 가 manifest 에 있고, `topicId` 가 첫 ref 영역의 `cardTopics` 안이고, `## 해설`(깊은 답)이 있고, 설계 사례(`template: design`) open 카드는 `### 요구사항`·`### 추정`·`### 설계`·`### 병목`·`### 트레이드오프` 를 모두 갖고, `coding` 블록은 `template: pattern` 주제에만 있다. manifest 가 없으면 `scopeRefs` 카드는 모두 오류다
 - 자막 12단어 복사 검사는 하지 않는다. 원본 자막이 레포에 없어서다. `ingest check` 가 맡는다
 
 ## 2. 엔드포인트
@@ -103,11 +106,12 @@
 |---|---|---|
 | `id`, `topicId`, `sourceId`, `type`, `difficulty`, `roles`, `status` | 항상 | frontmatter 값 |
 | `promptMd` | 항상 | 본문의 `## 문제` 구간 |
-| `explanationMd` | `concept` | 본문의 `## 해설` 이후 전부 (원문의 `##` 소제목 포함) |
+| `explanationMd` | `concept`, 면접 트랙 카드(모든 유형) | 본문의 `## 해설` 이후 전부 (원문의 `##` 소제목 포함). 면접 카드에서는 깊은 답이다 |
 | `choices` | `mcq` | 보기. `answerIndex` 는 내보내지 않는다 (CONTRACT §4 와 같다. 채점 API 가 판정) |
 | `modelAnswerKo` | `open` | `rubric.modelAnswerKo`. GRADER R2: draft 문항은 AI 채점 대신 모범답안을 보여준다. UI 는 풀이 전에는 숨긴다 |
 | `reviewTarget` | 항상 | `{ noteId?, segment?: { id, lectureId, videoId, startSec }, cardId? }`. 오답 시 이동할 곳. 구간은 manifest 에서 풀어 준다. `cardId` = 개념 카드 (eip, CONTRACT §3.2) |
 | `attribution` | 항상 | `{ sourceId, license, reuse, attribution, url }`. **출처·라이선스·원본 링크.** `url` 은 개념 노트 원문(`canonicalUrl`) → 강의 구간(`https://www.youtube.com/watch?v=<videoId>&t=<startSec>s`) → 출처 URL 순으로 정한다 |
+| `interview` | 면접 트랙 카드(`scopeRefs`) | `{ scopeRefs, domain, coreAnswerKo, pitfalls, references: [{title, url}], coding?, template? }`. `domain`·`template` 은 첫 ref 의 manifest 값. UI 는 `modelAnswerKo` 처럼 답을 공개한 뒤에만 보인다 |
 | `followUps` | 꼬리질문이 있는 카드 | **꼬리질문** `FollowUpItem` 정확히 3개, `order` 1→3 순. 각 `id` = `<cardId>-f<order>` |
 
 `rubric`(채점 기준·감점 항목)은 서버에만 둔다. 채점 결과(`GradeResult.criteria`)로만 나간다. 예외(2026-12-10): 모델 채점이 생기기 전까지 웹의 서술형 자가 채점이 답안 제출 뒤 Server Action `revealRubric` 으로 `mustHave`·`criteria`·`deductions` 를 받는다(카드 응답·초기 페이지 데이터에는 여전히 없다, `lib/content/self-grade.ts`).
@@ -161,6 +165,9 @@ PLAN M3 완료 기준: 카드 10개를 평가하면 `ReviewCard.due` 가 FSRS �
 |---|---|---|
 | `review_card` | 카드당 1행 (처음 평가할 때 생김) | `card_id` PK, `state` 0 new·1 learning·2 review·3 relearning, `due`, `stability`, `difficulty`, `elapsed_days`, `scheduled_days`, `reps`, `lapses`, `last_review` |
 | `review_log` | 평가 1번당 1행 (지우지 않는다) | `id`, `card_id`, `rating` 1–4, `state_before`, `state_after`, `elapsed_days`, `scheduled_days`, `stability`, `difficulty`, `due`(평가 후), `reviewed_at`. 나중에 오답 모음은 `rating = 1` 행으로 만든다 |
+| `mock_session` | 모의면접 세션 1회당 1행 (마이그레이션 2, §6) | `id`, `domain`, `seed`, `time_limit_sec`(선택, 60–14400), `started_at`, `finished_at`(끝내기 전 NULL) |
+| `mock_item` | 세션의 출제 카드 1장당 1행 | `session_id`, `position`(0부터), `card_id`. `(session_id, card_id)` 유일 |
+| `mock_answer` | 세션의 카드 1장당 최대 1행 | `session_id`, `card_id`(그 세션의 `mock_item` 이어야 한다), `self_score` 1–4, `elapsed_sec` 0–86400, `answered_at` |
 
 시각은 UTC 유닉스 밀리초 정수로 저장하고 API 에는 RFC 3339(`2026-12-01T03:00:00Z`)로 낸다. 평가 시각은 서버 시계다. 클라이언트가 보낸 시각은 받지 않는다.
 
@@ -299,7 +306,50 @@ TODO (GRADER.md §6 순서상 아직 아님):
 - `open` 의 `POST /api/attempts` → `GradeResult`. 답안 1~3000자 검증
 - 꼬리질문 채점: GRADER.md 는 "같은 엔진에 `rubricKeywords`·`maxScore`" 라고만 한다. 항목 구조가 달라 결정 규칙이 아직 정의되지 않았다
 
-## 6. 범위 밖 (CONTRACT §4 에 있지만 아직 구현하지 않음)
+## 6. 모의면접 (면접 트랙, CONTRACT §3.6)
+
+설계 근거는 `docs/INTERVIEW_RESEARCH.md` §3.3·§4. 순수 함수(출제·준비도)는 `server/src/mock/mod.rs`, 라우트는 `server/src/mock/http.rs`, 테스트는 같은 파일의 단위 테스트와 `server/tests/interview.rs`.
+
+- **영역**은 `pipeline/manifests/interview/bigtech-2027.json` 의 `domains[].id`(`coding`·`cs`·`sd`·`ml`·`mlsd`·`llm`)다.
+- **출제 후보**: 첫 `scopeRefs` 가 그 영역에 있는 면접 카드 중 mcq 가 아닌 것이다. 숨김 카드는 store 에 없고, `scopeRefs` 가 없는 기존 카드는 후보가 아니다(오너 결정 10).
+- **출제 순서**: 카드별 최근 모의 점수 1 → 2 → 처음 보는 카드 → 3 → 4. 같은 단계에서는 마지막으로 답한 시각이 오래된 카드가 먼저다. 그다음은 세션 시드로 섞는다. 한 세션에서 같은 scope 주제는 최대 2장이다. 시드는 세션에 저장한다.
+- **점수**: 모의 점수는 `mock_answer` 에 남는다. 같은 숫자를 FSRS 평점으로도 한 번 기록한다(같은 트랜잭션, 오너 결정 7). 그래서 `POST /api/review/{id}` 한 번과 같은 효과가 난다.
+- **쓰기**(POST 3개)는 `STUDY_API_TOKEN` 규칙(§4.5)을 따르고, 본문 1 KiB 상한과 `Content-Type` 규칙은 §1.1 과 같다. `GET /api/mock/readiness` 는 읽기라 열려 있다.
+
+### `POST /api/mock/sessions`
+
+본문 `{ "domain": "sd", "count"?: 1–20 (기본 5), "timeLimitSec"?: 60–14400 }`. 다른 필드는 `400 INVALID_BODY`.
+
+`201` 응답 `{ sessionId, domain, startedAt, timeLimitSec?, poolSize, items: [{ questionId, type, topicId, scopeRef, suggestedSec }] }`. `items` 에는 **질문 쪽만** 있다. 답 쪽(`explanationMd`·`modelAnswerKo`·`interview`)은 답을 공개할 때 `GET /api/cards/{id}` 로 받는다. `suggestedSec` 는 concept 180, open 480, 설계 사례 open 2100 이다. 후보가 없으면 `409 MOCK_POOL_EMPTY`.
+
+### `POST /api/mock/sessions/{id}/answers`
+
+본문 `{ "cardId", "selfScore": 1–4, "elapsedSec": 0–86400 }`. 응답 `{ sessionId, questionId, selfScore, elapsedSec, reviewState, nextDue }`(`reviewState`·`nextDue` 는 FSRS 기록 뒤 상태).
+
+| 상황 | 응답 |
+|---|---|
+| 그 세션의 카드가 아님 | `400 INVALID_BODY` |
+| 세션 시작 뒤 숨겨졌거나 사라진 카드 | `404 CARD_NOT_FOUND` |
+| 이미 점수를 준 카드 | `409 MOCK_ALREADY_ANSWERED` (점수는 바뀌지 않는다) |
+| 끝난 세션 | `409 MOCK_SESSION_FINISHED` |
+
+### `POST /api/mock/sessions/{id}/finish`
+
+본문은 없어도 된다. 응답 `{ sessionId, domain, finishedAt, total, answered, averageScore, totalElapsedSec }`. 점수를 하나도 주지 않았으면 `409 MOCK_NOTHING_ANSWERED` 다(빈 세션으로 "최근 세션" 조건을 채우지 못하게 한다). 두 번째 호출은 `409 MOCK_SESSION_FINISHED`.
+
+### `GET /api/mock/readiness`
+
+```json
+{ "ready": false, "minCards": 10, "threshold": 3.0, "windowDays": 14,
+  "domains": [ { "id": "sd", "name": "시스템 디자인", "poolCards": 40, "answeredCards": 12,
+                 "score": 3.25, "lastAnsweredAt": "…", "lastFinishedAt": "…", "ready": true } ] }
+```
+
+- `score` = 그 영역에서 점수를 받은 카드마다 **가장 최근** 모의 점수를 하나씩 모은 평균. 아직 없으면 `null`. 지금 store 에 없는 카드(숨김·삭제)의 기록은 세지 않는다.
+- 영역 `ready` = `answeredCards ≥ 10` 이고 `score ≥ 3.0`(포함, 정수 비교) 이고 `lastFinishedAt ≥ 지금 − 14×24시간` 이다.
+- 최상위 `ready` = 모든 영역이 `ready` 다. 영역이 없으면 `false`.
+
+## 7. 범위 밖 (CONTRACT §4 에 있지만 아직 구현하지 않음)
 
 | 엔드포인트 | 막는 것 |
 |---|---|

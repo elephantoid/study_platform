@@ -33,13 +33,20 @@ pub enum ApiError {
     /// Open (서술형) cards need the model grader, which is not wired yet (docs/GRADER.md).
     #[error("this card type cannot be graded yet")]
     GraderUnavailable,
+    #[error("mock session not found")]
+    MockSessionNotFound,
+    /// A mock write that conflicts with the session's state (`code`, message).
+    #[error("{1}")]
+    MockConflict(&'static str, &'static str),
 }
 
 impl ApiError {
     #[must_use]
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::CardNotFound(_) | Self::RouteNotFound => StatusCode::NOT_FOUND,
+            Self::CardNotFound(_) | Self::RouteNotFound | Self::MockSessionNotFound => {
+                StatusCode::NOT_FOUND
+            }
             Self::InvalidId | Self::InvalidQuery(_) | Self::InvalidBody(_) => {
                 StatusCode::BAD_REQUEST
             }
@@ -49,6 +56,7 @@ impl ApiError {
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
             Self::GraderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::MockConflict(..) => StatusCode::CONFLICT,
         }
     }
 
@@ -66,6 +74,8 @@ impl ApiError {
             Self::UnsupportedMediaType => "UNSUPPORTED_MEDIA_TYPE",
             Self::Storage => "STORAGE_ERROR",
             Self::GraderUnavailable => "GRADER_UNAVAILABLE",
+            Self::MockSessionNotFound => "MOCK_SESSION_NOT_FOUND",
+            Self::MockConflict(code, _) => code,
         }
     }
 

@@ -30,6 +30,8 @@ COPY content /app/content
 COPY pipeline/manifests/videos.json /app/pipeline/manifests/videos.json
 # 시험 트랙 출제기준(examSpec·세세항목). 로더가 videos.json 옆의 exams/ 를 읽는다 (CONTRACT §3.2)
 COPY pipeline/manifests/exams /app/pipeline/manifests/exams
+# 면접 트랙 범위(영역·주제). 로더가 videos.json 옆의 interview/ 를 읽는다 (CONTRACT §3.6)
+COPY pipeline/manifests/interview /app/pipeline/manifests/interview
 COPY --from=build --chown=65532:65532 /out/data /data
 # Review state (SQLite) is the only thing the server writes. Mount a volume at /data.
 VOLUME ["/data"]

@@ -12,7 +12,7 @@ use std::collections::HashMap;
 pub use loader::{
     LoadError, PAST_EXAM_LICENSE, PRIVATE_LICENSES, SELF_OWNED, load, load_with_private,
 };
-use model::{Card, ExamSpec, Topic};
+use model::{Card, ExamSpec, InterviewScope, Topic};
 
 #[derive(Debug)]
 pub struct Store {
@@ -24,6 +24,8 @@ pub struct Store {
     /// Exam standards from `pipeline/manifests/exams/` (sorted by standard), with the mock-exam
     /// spec when the manifest has an `examSpec` (a `trackSpec`-only exam has none).
     exams: Vec<(String, Option<ExamSpec>)>,
+    /// Interview scope from `pipeline/manifests/interview/` (CONTRACT §3.6); empty if none.
+    interview: InterviewScope,
 }
 
 impl Store {
@@ -47,7 +49,21 @@ impl Store {
             topics,
             source_ids,
             exams,
+            interview: InterviewScope::default(),
         }
+    }
+
+    /// Attaches the interview scope manifest (the mock-interview domains).
+    #[must_use]
+    pub(crate) fn with_interview(mut self, interview: InterviewScope) -> Self {
+        self.interview = interview;
+        self
+    }
+
+    /// The interview scope; `domains` is empty when the manifest is absent.
+    #[must_use]
+    pub fn interview(&self) -> &InterviewScope {
+        &self.interview
     }
 
     #[must_use]

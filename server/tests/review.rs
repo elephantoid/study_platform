@@ -525,8 +525,8 @@ async fn token_guards_writes_only() {
 #[test]
 fn migrations_are_idempotent_and_refuse_newer_schemas() {
     let p = db_path("migrate");
-    assert_eq!(Db::open(&p).unwrap().schema_version().unwrap(), 1);
-    assert_eq!(Db::open(&p).unwrap().schema_version().unwrap(), 1);
+    assert_eq!(Db::open(&p).unwrap().schema_version().unwrap(), 2);
+    assert_eq!(Db::open(&p).unwrap().schema_version().unwrap(), 2);
     {
         let c = rusqlite_conn(&p);
         c.pragma_update(None, "user_version", 99).unwrap();

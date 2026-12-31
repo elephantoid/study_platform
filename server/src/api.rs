@@ -14,7 +14,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::content::Store;
 use crate::content::model::{
-    Attribution, Card, CardType, Difficulty, FollowUp, ReviewTarget, RoleId, Status,
+    Attribution, Card, CardType, Difficulty, FollowUp, Interview, ReviewTarget, RoleId, Status,
 };
 use crate::error::ApiError;
 use crate::review::{Review, http as review_http};
@@ -56,6 +56,19 @@ pub fn router(store: Arc<Store>, review: Arc<Review>) -> Router {
             "/api/review/{id}",
             get(review_http::card_state).post(review_http::rate),
         )
+        .route(
+            "/api/mock/sessions",
+            post(crate::mock::http::create_session),
+        )
+        .route(
+            "/api/mock/sessions/{id}/answers",
+            post(crate::mock::http::answer),
+        )
+        .route(
+            "/api/mock/sessions/{id}/finish",
+            post(crate::mock::http::finish),
+        )
+        .route("/api/mock/readiness", get(crate::mock::http::readiness))
         .fallback(|| async { ApiError::RouteNotFound })
         .method_not_allowed_fallback(|| async { ApiError::MethodNotAllowed })
         .layer(DefaultBodyLimit::max(review_http::MAX_BODY_BYTES))
@@ -290,6 +303,9 @@ struct CardView<'a> {
     attribution: &'a Attribution,
     #[serde(skip_serializing_if = "Option::is_none")]
     follow_ups: Option<&'a [FollowUp]>,
+    /// Interview-track fields (CONTRACT §3.6), only on cards with `scopeRefs`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    interview: Option<&'a Interview>,
 }
 
 impl<'a> From<&'a Card> for CardView<'a> {
@@ -307,7 +323,8 @@ impl<'a> From<&'a Card> for CardView<'a> {
             explanation_md: c
                 .explanation_md
                 .as_deref()
-                .filter(|_| c.card_type == CardType::Concept),
+                // Interview cards carry the deep answer for every type (CONTRACT §3.6).
+                .filter(|_| c.card_type == CardType::Concept || c.interview.is_some()),
             choices: c
                 .choices
                 .as_deref()
@@ -320,6 +337,7 @@ impl<'a> From<&'a Card> for CardView<'a> {
             review_target: &c.review_target,
             attribution: &c.attribution,
             follow_ups: c.follow_ups.as_deref(),
+            interview: c.interview.as_ref(),
         }
     }
 }

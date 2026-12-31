@@ -14,4 +14,5 @@ pub mod content;
 pub mod error;
 pub mod grader;
 pub mod healthcheck;
+pub mod mock;
 pub mod review;

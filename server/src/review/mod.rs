@@ -12,7 +12,7 @@ use chrono::{DateTime, Duration, FixedOffset, NaiveDate, Utc};
 
 use crate::config::ApiToken;
 use crate::content::model::Card;
-pub use db::{Db, DbError, LogRow};
+pub use db::{Db, DbError, LogRow, MockAnswerRow, MockRefusal, MockSessionRow};
 pub use fsrs::{CardState, Rating, Scheduler, State};
 
 /// Source of "now". Tests pass a controllable clock.
