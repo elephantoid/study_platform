@@ -254,6 +254,77 @@ def coverage_gaps(standard: str, questions) -> list[str]:
     ]
 
 
+INTERVIEW_MANIFEST = MANIFEST_DIR / "interview" / "bigtech-2027.json"
+# Interview design-case cards walk the Meta/Amazon design rubric in this order (CONTRACT §3.6).
+DESIGN_SECTIONS = ("### 요구사항", "### 추정", "### 설계", "### 병목", "### 트레이드오프")
+
+
+@lru_cache(maxsize=1)
+def interview_manifest() -> dict | None:
+    """The interview scope manifest (domains → topics), or None if missing (then scopeRefs cards are errors)."""
+    try:
+        return json.loads(INTERVIEW_MANIFEST.read_text())
+    except FileNotFoundError:
+        return None
+
+
+def interview_topics() -> dict[str, tuple[dict, dict]]:
+    """{scope topic id: (domain, topic)} from the interview manifest."""
+    m = interview_manifest() or {"domains": []}
+    return {t["id"]: (d, t) for d in m["domains"] for t in d["topics"]}
+
+
+def interview_manifest_errors(topics: dict[str, dict]) -> list[str]:
+    m = interview_manifest()
+    if m is None:
+        return [f"{INTERVIEW_MANIFEST.name}: missing"]
+    errors, seen = [], set()
+    for d in m["domains"]:
+        for tid in d["cardTopics"]:
+            if tid not in topics:
+                errors.append(f"{INTERVIEW_MANIFEST.name}: domain {d['id']} cardTopic {tid} is not a topic")
+        for t in d["topics"]:
+            if t["id"] in seen:
+                errors.append(f"{INTERVIEW_MANIFEST.name}: duplicate scope topic {t['id']}")
+            seen.add(t["id"])
+    return errors
+
+
+def interview_errors(f: dict, body: str) -> list[str]:
+    """Rules for interview-track cards (scopeRefs) that the schema cannot express (CONTRACT §3.6)."""
+    refs = f.get("scopeRefs")
+    if not refs:
+        return []
+    scope = interview_topics()
+    errors = [f"scopeRef {r} not in {INTERVIEW_MANIFEST.name}" for r in refs if r not in scope]
+    if refs[0] not in scope:
+        return errors
+    domain, topic = scope[refs[0]]
+    if f.get("topicId") not in domain["cardTopics"]:
+        errors.append(f"topic {f.get('topicId')} is not a {domain['id']} topic ({', '.join(domain['cardTopics'])})")
+    if "\n## 해설" not in body:
+        errors.append("interview card needs a '## 해설' section (the deep answer)")
+    if topic.get("template") == "design" and f.get("type") == "open":
+        expl = body.split("\n## 해설", 1)[-1]
+        missing = [h for h in DESIGN_SECTIONS if not re.search(rf"^{re.escape(h)}\s*$", expl, re.M)]
+        if missing:
+            errors.append(f"design case needs {', '.join(missing)} under '## 해설'")
+    if (topic.get("template") == "pattern") != ("coding" in f):
+        errors.append("coding block goes with coding-pattern scope topics only" if "coding" in f
+                      else f"coding-pattern topic {refs[0]} needs a coding block")
+    return errors
+
+
+def interview_coverage(fronts) -> dict[str, int]:
+    """Visible scopeRefs cards per scope topic, counted by the first ref only (CONTRACT §3.6)."""
+    out = {tid: 0 for tid in interview_topics()}
+    for f in fronts:
+        refs = f.get("scopeRefs") or []
+        if refs and not f.get("hidden") and refs[0] in out:
+            out[refs[0]] += 1
+    return out
+
+
 def under(topics: dict[str, dict], tid: str | None, root: str) -> bool:
     seen = set()
     while tid and tid not in seen:
@@ -278,6 +349,7 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
             errors.append(f"topics.yaml {t['id']}: unknown parentId {t['parentId']}")
     sources = {s.id: s for s in load_sources()}
     errors += _exam_files()[1]
+    errors += interview_manifest_errors(topics)
     for std, t in exam_manifests().items():
         if track_spec(t)["rootTopic"] not in topics:
             errors.append(f"manifest {std}: rootTopic {track_spec(t)['rootTopic']} is not a topic")
@@ -381,6 +453,7 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
                             errors.append(f"{rel}: syllabusRef {ref} not in {std}")
                         elif refs[ref] != f.get("topicId"):
                             warnings.append(f"{rel}: syllabusRef {ref} belongs to {refs[ref]}, card topic is {f.get('topicId')}")
+                errors += [f"{rel}: {e}" for e in interview_errors(f, body)]
                 if rt.get("noteId") and rt["noteId"] not in docs["notes"]:
                     errors.append(f"{rel}: reviewTarget.noteId {rt['noteId']} not found")
                 if sid := rt.get("segmentId"):

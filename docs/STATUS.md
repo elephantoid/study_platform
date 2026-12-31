@@ -66,6 +66,17 @@
 - [ ] 출제 경향 자작 4지선다 40문항 (2026-12-17): 과목당 10문항, 빈출 세세항목에 배정. 기출 원문은 공개 repo 에 넣을 수 없어(EIP_RESEARCH §8) 경향만 본뜬 자작이고 출처는 `eip-original`("실제 기출 아님")이다. 초안 Codex gpt-6-luna → 1차 Gemini gemini-4-carbon(FAIL 14, 전부 반영, CC 가 4장 재작성) → 2차 Sonnet 11장·Codex sol 4장(Gemini 주간 한도 429, 코디네이터 결정). 정답 위치는 결정적으로 섞었다(①10 ②12 ③10 ④8). C 코드·계산 문제는 `test_eip_code.py` 로 실행·재계산 검증. `eip-ism-q058` 은 2차에서 두 번 FAIL(다른 시험 복원 문항과 구성 유사 지적)이라 검수 기록 없이 draft. 기출 원문·복원 수록은 계약 #89(비공개 오버레이) 뒤 출처 확보 대기
 - [ ] 은행 수용 기준·약점 학습·합격 준비도 (2026-12-31, `feat/jeongcheogi-bank`, 미병합): `ingest eip-bank`(세세항목 ≥1·세부항목 ≥3·과목 ≥60·전체 ≥300, 근거 맵, 보류 목록) 통과 — 4지선다 356, 미달 0. 자작 14장 추가(Codex gpt-6.2-sol 4회 교차 검수). `/eip/weak`: 오답노트·세부항목 정답률·약점 우선 간격 반복·합격 준비도(최근 3회 각 평균 ≥70·전 과목 ≥50). 상세 `EIP_BANK.md`, 수치 `EIP_COVERAGE.md`
 
+## 빅테크 기술면접 트랙 (interview, 2026-12-31~)
+
+근거·계획: `docs/INTERVIEW_RESEARCH.md`. 계약: `CONTRACT.md` §3.6. 오너 결정 11개 확정(2026-12-31, item 102).
+
+- [ ] F0 진단 보고서 (#94)
+- [ ] F1 계약: `scopeRefs`·`coreAnswerKo`·`pitfalls`·`references`·`coding`, 범위 manifest(6영역 89주제), 토픽 `system-design`·`distributed-systems`, `ingest check` 규칙
+- [ ] F2 `ingest interview-coverage` + CI 보고
+- [ ] F3 서버: 새 필드 노출, 모의면접 API·출제·준비도
+- [ ] F4·F5 UI: 카드 새 필드, 모의면접·준비도 화면 (#24·#89 선례)
+- [ ] 콘텐츠 34 PR (목표 296장)
+
 ## 운영 메모
 
 - 원본 자막 62편: `~/.cache/study-platform/raw/yt/` (전부 yt-dlp, 직접 올린 자막 59 / 자동 3). repo 밖이며 commit 대상이 아니다.
