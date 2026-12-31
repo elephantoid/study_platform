@@ -19,6 +19,10 @@ answerIndex: 3
 reviewTarget:
   cardId: eip-ism-c007
 status: draft
+hidden:
+  reason: PR #92 2차 교차 검수에서 두 번 FAIL(다른 시험 복원 문항과 구성이 비슷하다는 지적). 출처 독립성이 확인되지 않아 숨긴다
+  decidedBy: human
+  date: '2026-12-31'
 generation:
   by: claude-code
   model: claude-opus-5-5
