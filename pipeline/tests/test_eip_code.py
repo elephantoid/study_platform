@@ -156,6 +156,8 @@ CALC = {
     # 출제 경향 자작 묶음 (2026-12-17)
     "eip-sw-q114": lambda: f"{30000 // (5 * 250)}개월",
     "eip-pl-q067": lambda: str(ipaddress.ip_network("192.168.5.77/26", strict=False).broadcast_address),
+    # 은행 보강 (2026-12-31)
+    "eip-sw-q120": lambda: fmt(8 * 7 // 2),
 }
 
 EDGES = [("A", "B"), ("A", "C"), ("B", "D"), ("C", "D"), ("C", "E"), ("E", "D")]
