@@ -7,6 +7,7 @@ import type { ExamSpec } from "@/lib/content/types";
 import { subjectPassCount } from "@/lib/eip/exam";
 import { formatRemaining, scoreMock, type MockSubject, type MockVerdict } from "@/lib/eip/mock";
 import { recordMcqResult } from "@/lib/eip/progress";
+import { appendMock } from "@/lib/eip/history";
 import { Markdown } from "@/components/common/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -53,7 +54,16 @@ export function MockExam({ seed, spec, subjects, questions }: { seed: number; sp
       const correct = new Set(res.items.filter((i) => i.result?.correct).map((i) => i.id));
       for (const i of res.items) if (i.choice !== null && i.result) recordMcqResult(i.id, i.result.correct);
       const answeredIds = new Set(res.items.filter((i) => i.choice !== null).map((i) => i.id));
-      setGraded({ items, verdict: scoreMock(spec, subjects, correct, answeredIds) });
+      const verdict = scoreMock(spec, subjects, correct, answeredIds);
+      // 합격 준비도(lib/eip/readiness.ts)가 읽는 모의고사 기록. 미완료 회차도 남기되 준비도 계산에서는 뺀다.
+      appendMock({
+        at: new Date().toISOString(),
+        seed,
+        status: verdict.status,
+        average: verdict.average,
+        subjects: verdict.subjects.filter((r) => r.total).map((r) => ({ id: r.id, name: r.name, score: r.score })),
+      });
+      setGraded({ items, verdict });
       setPhase("done");
       window.scrollTo({ top: 0 });
     } catch (e) {
@@ -61,7 +71,7 @@ export function MockExam({ seed, spec, subjects, questions }: { seed: number; sp
       setPhase("running");
       setError(e instanceof Error ? e.message : "채점하지 못했습니다.");
     }
-  }, [answers, numbered, subjects, spec]);
+  }, [answers, numbered, subjects, spec, seed]);
 
   const submitRef = React.useRef(submit);
   React.useEffect(() => {
@@ -231,6 +241,9 @@ function Result({ verdict, seed }: { verdict: MockVerdict; seed: number }) {
           </tbody>
         </table>
         <p className="mt-2 text-[11px] text-slate-500">아래 문항마다 정답과 해설이 열려 있습니다. 시험지 #{seed}</p>
+        <Link href="/eip/weak" className="mt-2 inline-block text-xs font-semibold text-indigo-700 hover:underline" data-testid="mock-weak-link">
+          오답노트·합격 준비도 보기 →
+        </Link>
       </CardContent>
     </Card>
   );
