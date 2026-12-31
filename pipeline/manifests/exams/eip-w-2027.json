@@ -7,7 +7,7 @@
  "transcribedAt": "2026-12-02",
  "verifiedAgainstOriginal": true,
  "basis": {"kind": "syllabus", "listPage": "https://www.q-net.or.kr/cst006.do?id=cst00601&code=1202&gSite=Q&gId=", "document": "「정보처리기사(2027.1.1~2029.12.31)」 출제기준", "registered": "2026-10-01", "registeredBy": "자격기준관리부", "jmCd": "1320", "mcrtrNo": "1453", "viewOriginal": "POST https://www.q-net.or.kr/pageLink.do?link=cst/cstReport (mcrtrNo=1453; GET URL 없음)", "verifiedBy": "Sentinel", "verifiedAt": "2026-12-31"},
- "note": "항목 명칭만 옮겼다. Sentinel 이 Q-Net 출제기준 원문(mcrtrNo=1453)과 대조했다(2026-12-31, basis 참조). syllabusRefs = 과목.주요항목.세부항목.세세항목 번호",
+ "note": "항목 명칭만 옮겼다. Sentinel 이 Q-Net 출제기준 원문(mcrtrNo=1453)과 대조했다(2026-12-31, basis 참조). 대조 범위: 4과목·주요항목 20·세부항목 53·세세항목 174의 명칭·순서·계층이 모두 일치한다. syllabusRefs = 과목.주요항목.세부항목.세세항목 번호",
  "examSpec": {
   "track": "eip",
   "rootTopic": "eip-written",

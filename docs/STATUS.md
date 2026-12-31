@@ -54,7 +54,7 @@
 
 근거·설계: `docs/EIP_RESEARCH.md`. 계약: `CONTRACT.md` §3.2. 시험: 2027 1회 필기 2027-02-12~03-02 (출제기준 2027.1.1~2029.12.31).
 
-- [x] PR 1 계약 (#18): roleId eip, examStandards·syllabusRefs, cardId, source kind original. **출제기준 HWP 원문 대조는 주인 확인 필요**
+- [x] PR 1 계약 (#18): roleId eip, examStandards·syllabusRefs, cardId, source kind original. 출제기준 원문 대조: 2026-12-31 Sentinel 이 Q-Net 출제기준 원문(mcrtrNo=1453)과 대조 완료, `verifiedAgainstOriginal: true`
 - [x] PR 2 서버 mcq 채점 (#22): `POST /api/attempts`, `standard` 필터
 - [x] PR 3 2과목 데이터베이스 구축 (#23): 개념 56 + 4지선다 88 (세세항목 55/55, `ingest eip-coverage`). SQL 문제 7개는 SQLite 로 실행 검증(`tests/test_eip_sql.py`). critic: Codex gpt-6.2-sol 2회(지적 115 → 반영 후 재검수 22, 전부 반영) + 보조로 Sonnet 1회. Gemini 는 타임아웃·쿼터 소진으로 못 돌림. draft(사람 확인 대기)
 - [x] PR 4 mcq 풀이 UI·오답 시 Again 고정·eip 대시보드 (#24, 코드는 CC 작성, Codex 대행 재검토, 12-08 이후 AG 사후 확인)
