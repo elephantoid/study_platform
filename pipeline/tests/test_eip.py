@@ -172,7 +172,8 @@ def test_check_warns_on_ref_outside_topic(monkeypatch, tmp_path):
 
 def test_manifest_is_names_only():
     t = json.loads((MANIFEST_DIR / "exams" / "eip-w-2027.json").read_text())
-    assert t["verifiedAgainstOriginal"] is False  # 주인 확인 전 (공단 HWP 원문 미대조)
+    assert t["verifiedAgainstOriginal"] is True  # Sentinel 이 Q-Net 원문(mcrtrNo=1453)과 대조 (2026-12-31)
+    assert t["basis"]["mcrtrNo"] == "1453"
 
 
 def test_started_subject_must_cover_every_item():

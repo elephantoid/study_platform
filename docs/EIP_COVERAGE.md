@@ -2,7 +2,7 @@
 
 `cd pipeline && uv run ingest eip-bank --write` 가 만든 파일이다. 손으로 고치지 않는다.
 
-- 출제기준: 한국산업인력공단 정보처리기사 출제기준(필기), 적용 기간 2027.1.1~2029.12.31 (Q-Net 종목 페이지 https://www.q-net.or.kr/crf005.do?id=crf00503&jmCd=1320). 트리 정본 `pipeline/manifests/exams/eip-w-2027.json` (항목 명칭만, 원문 HWP 대조 전).
+- 출제기준: 한국산업인력공단 정보처리기사 출제기준(필기), 적용 기간 2027.1.1~2029.12.31 (Q-Net 종목 페이지 https://www.q-net.or.kr/crf005.do?id=crf00503&jmCd=1320). 트리 정본 `pipeline/manifests/exams/eip-w-2027.json` (항목 명칭만, Q-Net 출제기준 원문과 대조 완료).
 - 시험 구조: 4과목 × 20문항 = 80문항, 120분. 합격: 매 과목 40점 이상, 전 과목 평균 60점 이상 (국가기술자격법 시행령 제20조 제2항).
 - 수용 기준: 세세항목 ≥ 1, 세부항목 ≥ 3, 과목 ≥ 60, 전체 ≥ 300 (4지선다 기준). 숨김(`hidden`)·보류(`pipeline/manifests/eip/held-eip-w-2027.json`) 문항은 세지 않는다.
 

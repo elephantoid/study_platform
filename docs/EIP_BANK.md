@@ -6,7 +6,7 @@
 
 | 항목 | 값 | 출처 |
 |---|---|---|
-| 출제기준 | 2027.1.1~2029.12.31 적용. 4과목, 주요항목 20, 세부항목 53, 세세항목 174 | Q-Net 종목 페이지 https://www.q-net.or.kr/crf005.do?id=crf00503&jmCd=1320 (출제기준 링크 2). 트리 정본 `pipeline/manifests/exams/eip-w-2027.json` (명칭만, 원문 HWP 대조 전) |
+| 출제기준 | 2027.1.1~2029.12.31 적용. 4과목, 주요항목 20, 세부항목 53, 세세항목 174 | Q-Net 종목 페이지 https://www.q-net.or.kr/crf005.do?id=crf00503&jmCd=1320 (출제기준 링크 2). 트리 정본 `pipeline/manifests/exams/eip-w-2027.json` (명칭만, 2026-12-31 Sentinel 이 Q-Net 출제기준 원문과 대조, `verifiedAgainstOriginal: true`. 근거: 「정보처리기사(2027.1.1~2029.12.31)」 출제기준, 등록 2026-10-01 자격기준관리부, jmCd=1320, mcrtrNo=1453, 목록 https://www.q-net.or.kr/cst006.do?id=cst00601&code=1202&gSite=Q&gId= , 원문 열람은 POST https://www.q-net.or.kr/pageLink.do?link=cst/cstReport) |
 | 필기 구성 | 4과목 × 20문항 = 80문항, 120분, 4지선다 | 같은 출제기준. `EIP_RESEARCH.md` §1.1 (2차 출처 4곳 일치) |
 | 합격 기준 | 매 과목 40점 이상, 전 과목 평균 60점 이상 | 국가기술자격법 시행령 제20조 제2항 (국가법령정보, 2026-12-22 시행본, 2026-12-31 열람) |
 
@@ -26,7 +26,7 @@
 
 - 기준: 세세항목 ≥ 1, 세부항목 ≥ 3, 과목 ≥ 60, 전체 ≥ 300 (4지선다). 하나라도 못 넘으면 종료 코드 1.
 - 세지 않는 것: `hidden` 카드, 보류 목록 `pipeline/manifests/eip/held-eip-w-2027.json` 의 카드, 비공개 오버레이 카드.
-- 출처 근거: 카드 `basis` 가 있으면 그것, 없으면 세부항목 근거 맵 `pipeline/manifests/eip/basis-eip-w-2027.json`(53개 세부항목마다 교과서·국제 표준·공식 문서). 둘 다 없으면 실패. 기존 343장 frontmatter 는 고치지 않고 이 맵으로 근거를 붙였다.
+- 출처 근거의 단위는 **세부항목**(53개)이다(주인 결정 2026-12-31). 문항마다 `basis` 를 달 필요는 없고 앞으로도 달지 않는다. 검사는 카드 `basis` 가 있으면 그것, 없으면 세부항목 근거 맵 `pipeline/manifests/eip/basis-eip-w-2027.json`(53개 세부항목마다 교과서·국제 표준·공식 문서). 둘 다 없으면 실패. 기존 343장 frontmatter 는 고치지 않고 이 맵으로 근거를 붙였다.
 - `--write` 는 `docs/EIP_COVERAGE.md` 를 다시 만든다. `test_eip_bank.py` 가 문서와 현재 은행이 같은지 검사한다.
 - 두 manifest 를 `exams/` 밖에 둔 이유: `exams/*.json` 은 검사기·서버·웹 로더가 모두 시험 manifest 로 읽고, 형식이 다르면 fail closed 로 거부한다.
 
@@ -76,11 +76,17 @@
 | C | `feat(eip)` | 풀이 이력, 약점 학습 `/eip/weak`, 모의고사 결과 저장, 합격 준비도, 단위·e2e 테스트 |
 | D | `docs` | 이 문서, STATUS |
 
+**PR 설명 초안 — 위험** (A~D 공통으로 붙인다)
+
+- 시행규칙 별표 8의2는 아직 5과목이라 2027-1회 시행공고로 재확인 필요
+- 카드는 모두 `draft` 이고 사람이 본문을 읽지 않았다. 출처 근거는 세부항목 단위다.
+
 A 와 B 는 서로 기대지 않는다. 다만 B 의 `test_eip_bank.py` 는 A 가 없으면 세부항목 미달로 실패하므로 A 를 먼저 병합한다. C 는 `app/`·`components/` (CONTRACT §1 AG 소유)를 고친다. #24 선례대로 CC 가 쓰고 AG 가 사후 확인해야 한다.
 
 ## 5. 남은 위험
 
-- 출제기준 트리는 IT위키 전사본이다. 공단 원문 HWP 와 대조하지 않았다(`verifiedAgainstOriginal: false`).
+- 출제기준 트리는 IT위키 전사본에서 옮겼고, 2026-12-31 Sentinel 이 Q-Net 출제기준 원문(mcrtrNo=1453)과 대조했다(`verifiedAgainstOriginal: true`).
+- 시행규칙 별표 8의2는 아직 5과목이라 2027-1회 시행공고로 재확인 필요
 - 카드 532장 모두 `draft` 다. 기존 343장은 이전 PR 들에서 기계 교차 검수를 받았지만 사람은 읽지 않았다.
 - 근거 맵은 세부항목 단위라, 기존 카드 하나하나의 문장을 그 문서와 대조한 것은 아니다.
 - 풀이 이력·모의고사 기록은 브라우저 localStorage 에만 있다. 기기를 바꾸거나 저장소를 지우면 사라진다. 서버 저장은 API 변경(계약 PR)이 필요하다.
