@@ -65,6 +65,32 @@ export type FollowUpItem = {
 
 export type SegmentRef = { id: string; lectureId: string; videoId: string; startSec: number };
 
+/** 면접 트랙 카드의 근거 (CONTRACT §3.6). */
+export type InterviewReference = { title: string; url: string };
+
+/** 코딩 패턴 카드의 문제 목록. 외부 문제(selfMade=false)는 링크만 있고 지문은 없다. */
+export type CodingProblem = {
+  title: string;
+  selfMade: boolean;
+  url?: string;
+  keyIdea: string;
+  time: string;
+  space: string;
+};
+
+/** 면접 트랙 카드(`scopeRefs`)에만 있다 (API.md `GET /api/cards/{id}` `interview`). UI 는 답을 공개한 뒤에만 보인다. */
+export type InterviewInfo = {
+  scopeRefs: string[];
+  /** 첫 ref 의 영역 (pipeline/manifests/interview/bigtech-2027.json `domains[].id`) */
+  domain: string;
+  coreAnswerKo: string; // 30초 핵심 답
+  pitfalls: string[];
+  references: InterviewReference[];
+  coding?: { pattern: string; problems: CodingProblem[] };
+  /** 첫 ref 주제의 템플릿 (manifest 값 그대로: 지금은 "design" | "pattern") */
+  template?: string;
+};
+
 /** GET /api/cards/{id} (API.md §2) */
 export type CardView = {
   id: string;
@@ -75,12 +101,13 @@ export type CardView = {
   roles: RoleId[];
   status: ContentStatus;
   promptMd: string;
-  explanationMd?: string; // concept (mcq 해설은 답 제출 뒤 채점 응답으로만 온다)
+  explanationMd?: string; // concept 과 면접 카드(깊은 답). mcq 해설은 답 제출 뒤 채점 응답으로만 온다
   choices?: string[]; // mcq. answerIndex 는 서버에만 있다
   modelAnswerKo?: string; // open. UI 는 풀이 전에는 숨긴다
   reviewTarget: { noteId?: string; segment?: SegmentRef; cardId?: string }; // cardId: 오답 시 볼 개념 카드 (eip)
   attribution: Attribution;
   followUps?: [FollowUpItem, FollowUpItem, FollowUpItem];
+  interview?: InterviewInfo;
 };
 
 /** GET /api/cards 목록 항목 */

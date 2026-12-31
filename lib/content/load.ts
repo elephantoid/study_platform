@@ -13,6 +13,7 @@ import type {
   ContentStatus,
   Dashboard,
   FollowUpItem,
+  InterviewInfo,
   RoleId,
   SegmentRef,
   Topic,
@@ -30,6 +31,59 @@ import { toOpenRubric, type OpenRubric } from "./self-grade";
 const ROOT = process.cwd();
 const CONTENT = path.join(ROOT, "content");
 const MANIFEST = path.join(ROOT, "pipeline", "manifests", "videos.json");
+/** 면접 트랙 범위 (CONTRACT §3.6). server/src/content/loader.rs `load_interview` 와 같은 파일이다. */
+const INTERVIEW_MANIFEST = path.join(ROOT, "pipeline", "manifests", "interview", "bigtech-2027.json");
+
+type ScopeTopic = { id: string; template?: string };
+type InterviewScope = { domains: { id: string; topics: ScopeTopic[] }[] };
+
+/** scope 주제 id → (영역 id, 템플릿). manifest 가 없으면 빈 맵이고, scopeRefs 카드는 오류다 (서버와 같다). */
+function interviewScope(): Map<string, { domain: string; template?: ScopeTopic["template"] }> {
+  const out = new Map<string, { domain: string; template?: ScopeTopic["template"] }>();
+  if (!fs.existsSync(INTERVIEW_MANIFEST)) return out;
+  const m = JSON.parse(fs.readFileSync(INTERVIEW_MANIFEST, "utf8")) as InterviewScope;
+  for (const d of m.domains) for (const t of d.topics) out.set(t.id, { domain: d.id, ...(t.template != null ? { template: t.template } : {}) });
+  return out;
+}
+
+/**
+ * 면접 카드의 interview 블록. 규칙 검사(영역 cardTopics·## 해설·설계 5절·coding)는 ingest check 와 서버 로더가 한다.
+ * 여기서는 서버 CardView 와 같은 모양을 만들고, 모르는 ref 만 막는다 (그 상태로는 domain 을 정할 수 없다).
+ */
+function interviewOf(
+  f: string,
+  front: Front,
+  scope: ReturnType<typeof interviewScope>
+): InterviewInfo | undefined {
+  const refs = front.scopeRefs as string[] | undefined;
+  if (!refs?.length) return undefined;
+  for (const r of refs) if (!scope.has(r)) throw new Error(`${f}: scopeRef ${r} not in bigtech-2027.json`);
+  const first = scope.get(refs[0])!;
+  const coding = front.coding as InterviewInfo["coding"] | undefined;
+  return {
+    scopeRefs: refs,
+    domain: first.domain,
+    coreAnswerKo: str(front.coreAnswerKo),
+    pitfalls: (front.pitfalls as string[] | undefined) ?? [],
+    references: ((front.references as InterviewInfo["references"] | undefined) ?? []).map((r) => ({ title: r.title, url: r.url })),
+    ...(coding
+      ? {
+          coding: {
+            pattern: coding.pattern,
+            problems: coding.problems.map((p) => ({
+              title: p.title,
+              selfMade: p.selfMade,
+              ...(p.url ? { url: p.url } : {}),
+              keyIdea: p.keyIdea,
+              time: p.time,
+              space: p.space,
+            })),
+          },
+        }
+      : {}),
+    ...(first.template != null ? { template: first.template } : {}),
+  };
+}
 /**
  * 비공개 오버레이 (docs/EXAMS_FINANCE.md §10, CONTRACT §3.5): Self-Owned·Third-Party-Private 카드의 questions/ 만 담는다. repo 밖이 기본이고,
  * 없으면 공개 content/ 만 쓴다. 규칙은 server/src/content/loader.rs `load_with_private` 와 같다.
@@ -116,6 +170,7 @@ function store(): Store {
             segments.set(s.id, { id: s.id, lectureId: v.lectureId, videoId: v.videoId, startSec: s.startSec });
   }
 
+  const scope = interviewScope();
   const cards = new Map<string, CardView>();
   const mcqKeys = new Map<string, McqKey>(); // 숨긴 카드는 채점 대상도 아니다
   const openRubrics = new Map<string, OpenRubric>(); // 서술형 자가 채점용. 답안 제출 뒤 서버 액션으로만 나간다
@@ -150,6 +205,7 @@ function store(): Store {
     const type = front.type as CardType;
     const rubric = front.rubric as { modelAnswerKo?: string } | undefined;
     const followUps = (front.followUps as FollowUpItem[] | undefined)?.slice().sort((a, b) => a.order - b.order);
+    const interview = interviewOf(f, front, scope);
     const card: CardView = {
       id: str(front.id),
       topicId: str(front.topicId),
@@ -159,7 +215,8 @@ function store(): Store {
       roles: (front.roles as RoleId[] | undefined) ?? [],
       status: (front.status as ContentStatus | undefined) ?? "draft",
       promptMd,
-      ...(type === "concept" && explanationMd !== undefined ? { explanationMd } : {}),
+      // 면접 카드는 유형과 상관없이 깊은 답(## 해설)을 싣는다 (서버 CardView 와 같다).
+      ...((type === "concept" || interview) && explanationMd !== undefined ? { explanationMd } : {}),
       ...(type === "mcq" && Array.isArray(front.choices) ? { choices: front.choices as string[] } : {}),
       ...(type === "open" && rubric?.modelAnswerKo ? { modelAnswerKo: rubric.modelAnswerKo } : {}),
       reviewTarget: {
@@ -175,6 +232,7 @@ function store(): Store {
         url,
       },
       ...(followUps?.length === 3 ? { followUps: followUps as CardView["followUps"] } : {}),
+      ...(interview ? { interview } : {}),
     };
     // CONTRACT §3 hidden: 서버와 같이 검사(출처·공개/비공개 경계·중복 id)를 모두 거친 뒤 노출 단계에서만 뺀다.
     // 그래서 목록·단건·토픽 수 어디에도 나오지 않는다. 형식 검사는 ingest check 가 한다.
