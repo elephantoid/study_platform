@@ -9,6 +9,7 @@ const PAGES = [
   "/questions/eip-db-q017",
   "/roles/eip",
   "/eip/mock?seed=1",
+  "/eip/weak",
   "/review",
 ];
 

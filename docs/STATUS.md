@@ -54,7 +54,7 @@
 
 근거·설계: `docs/EIP_RESEARCH.md`. 계약: `CONTRACT.md` §3.2. 시험: 2027 1회 필기 2027-02-12~03-02 (출제기준 2027.1.1~2029.12.31).
 
-- [x] PR 1 계약 (#18): roleId eip, examStandards·syllabusRefs, cardId, source kind original. **출제기준 HWP 원문 대조는 주인 확인 필요**
+- [x] PR 1 계약 (#18): roleId eip, examStandards·syllabusRefs, cardId, source kind original. 출제기준 원문 대조: 2026-12-31 Sentinel 이 Q-Net 출제기준 원문(mcrtrNo=1453)과 대조 완료, `verifiedAgainstOriginal: true`
 - [x] PR 2 서버 mcq 채점 (#22): `POST /api/attempts`, `standard` 필터
 - [x] PR 3 2과목 데이터베이스 구축 (#23): 개념 56 + 4지선다 88 (세세항목 55/55, `ingest eip-coverage`). SQL 문제 7개는 SQLite 로 실행 검증(`tests/test_eip_sql.py`). critic: Codex gpt-6.2-sol 2회(지적 115 → 반영 후 재검수 22, 전부 반영) + 보조로 Sonnet 1회. Gemini 는 타임아웃·쿼터 소진으로 못 돌림. draft(사람 확인 대기)
 - [x] PR 4 mcq 풀이 UI·오답 시 Again 고정·eip 대시보드 (#24, 코드는 CC 작성, Codex 대행 재검토, 12-08 이후 AG 사후 확인)
@@ -64,6 +64,7 @@
 - [ ] 계약 PR AG 사후 확인(#27 hidden, examSpec 일반화 23b30c8, #42 interview-original, #21 금융 트랙, #20 overlay), 읽기 전용: **미완**. 2026-12-09 1회차는 diff 5건 한 번에 보내 agy 10분 print timeout(DEADLINE_EXCEEDED), 2회차는 3묶음으로 나눴으나 agy-gemini 429(Individual quota reached, 약 4시간 40분 뒤 리셋)로 전부 실패. 하네스가 Sonnet 으로 폴백하려는 것은 모두 끊었다(다른 계열 대체 금지). 쿼터 회복 뒤 3묶음(`#27+#42` / `23b30c8` / `#21+#20`)을 `--timeout 1800` 으로 다시 돌린다
 - [x] PR 6 모의고사 (#26): 과목당 20문항 × 4, 120분 타이머, 과락·평균 판정. 공식 구성이 아니거나 미응답이 있으면 판정하지 않는다
 - [ ] 출제 경향 자작 4지선다 40문항 (2026-12-17): 과목당 10문항, 빈출 세세항목에 배정. 기출 원문은 공개 repo 에 넣을 수 없어(EIP_RESEARCH §8) 경향만 본뜬 자작이고 출처는 `eip-original`("실제 기출 아님")이다. 초안 Codex gpt-6-luna → 1차 Gemini gemini-4-carbon(FAIL 14, 전부 반영, CC 가 4장 재작성) → 2차 Sonnet 11장·Codex sol 4장(Gemini 주간 한도 429, 코디네이터 결정). 정답 위치는 결정적으로 섞었다(①10 ②12 ③10 ④8). C 코드·계산 문제는 `test_eip_code.py` 로 실행·재계산 검증. `eip-ism-q058` 은 2차에서 두 번 FAIL(다른 시험 복원 문항과 구성 유사 지적)이라 검수 기록 없이 draft. 기출 원문·복원 수록은 계약 #89(비공개 오버레이) 뒤 출처 확보 대기
+- [ ] 은행 수용 기준·약점 학습·합격 준비도 (2026-12-31, `feat/jeongcheogi-bank`, 미병합): `ingest eip-bank`(세세항목 ≥1·세부항목 ≥3·과목 ≥60·전체 ≥300, 근거 맵, 보류 목록) 통과 — 4지선다 356, 미달 0. 자작 14장 추가(Codex gpt-6.2-sol 4회 교차 검수). `/eip/weak`: 오답노트·세부항목 정답률·약점 우선 간격 반복·합격 준비도(최근 3회 각 평균 ≥70·전 과목 ≥50). 상세 `EIP_BANK.md`, 수치 `EIP_COVERAGE.md`
 
 ## 운영 메모
 

@@ -62,6 +62,9 @@ export function EipDashboardView({ spec, subjects, track = "eip" }: { spec: Exam
           <Link href="/eip/mock" className={buttonVariants({ variant: "primary", size: "sm" })} data-testid="eip-mock-link">
             모의고사 (120분)
           </Link>
+          <Link href="/eip/weak" className={buttonVariants({ variant: "outline", size: "sm" })} data-testid="eip-weak-link">
+            약점 학습·오답노트
+          </Link>
           <Link href="/review" className={buttonVariants({ variant: "outline", size: "sm" })}>
             오늘의 복습
           </Link>

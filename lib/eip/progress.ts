@@ -3,6 +3,8 @@
  * 진도의 정본은 FSRS 복습 상태(서버 SQLite)이고, 이 기록은 화면 편의용이다. 저장소가 막혀 있으면 조용히 건너뛴다.
  */
 
+import { appendAttempt } from "@/lib/eip/history";
+
 /** 시험 트랙 공통 키(카드 id 가 전역에서 유일하다). 예전 키 eip.mcq.v1 의 기록도 함께 읽는다. */
 const KEY = "study.mcq.v1";
 const LEGACY_KEYS = ["eip.mcq.v1"];
@@ -59,4 +61,5 @@ export function recordMcqResult(cardId: string, correct: boolean): void {
   } catch {
     /* 사생활 보호 모드 등: 기록 없이 계속한다 */
   }
+  appendAttempt(cardId, correct); // 약점 학습용 전체 이력 (lib/eip/history.ts)
 }
