@@ -324,6 +324,8 @@ pub enum MockRefusal {
     NoSession,
     Finished,
     NotInSession,
+    /// The card of the session is no longer in the store (hidden or removed).
+    CardGone,
     AlreadyAnswered,
     NothingAnswered,
 }
@@ -364,16 +366,16 @@ impl Db {
         Ok(id)
     }
 
-    pub fn mock_session(&self, id: i64) -> Result<Option<MockSessionRow>, DbError> {
-        read_mock_session(&self.conn, id)
-    }
-
     /// Records a self-score for a card of an open session and, in the same transaction, the
     /// same number as an FSRS rating (owner decision 7, `docs/INTERVIEW_RESEARCH.md` §4).
+    /// `in_store` = the card is still loaded; checked after session membership so a card that
+    /// was never in the session is refused as such.
+    #[allow(clippy::too_many_arguments)]
     pub fn record_mock_answer(
         &mut self,
         session_id: i64,
         card_id: &str,
+        in_store: bool,
         rating: Rating,
         elapsed_sec: i64,
         now: DateTime<Utc>,
@@ -390,6 +392,9 @@ impl Db {
         }
         if !session.card_ids.iter().any(|c| c == card_id) {
             return Ok(Err(MockRefusal::NotInSession));
+        }
+        if !in_store {
+            return Ok(Err(MockRefusal::CardGone));
         }
         let answered: Option<i64> = tx
             .query_row(
@@ -410,12 +415,13 @@ impl Db {
         finish(tx, card_id, rating, now, prev.as_ref(), schedule).map(Ok)
     }
 
-    /// Closes an open session that has at least one answer; returns its answers.
+    /// Closes an open session that has at least one answer; returns the session as it was read
+    /// in the transaction and its answers.
     pub fn finish_mock_session(
         &mut self,
         session_id: i64,
         now: DateTime<Utc>,
-    ) -> MockWrite<Vec<MockAnswerRow>> {
+    ) -> MockWrite<(MockSessionRow, Vec<MockAnswerRow>)> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -427,7 +433,7 @@ impl Db {
         }
         let answers = read_mock_answers(
             &tx,
-            "WHERE session_id = ?1 ORDER BY answered_at, card_id",
+            "WHERE session_id = ?1 ORDER BY answered_at, rowid",
             params![session_id],
         )?;
         if answers.is_empty() {
@@ -438,12 +444,13 @@ impl Db {
             params![session_id, ms(now)],
         )?;
         tx.commit()?;
-        Ok(Ok(answers))
+        Ok(Ok((session, answers)))
     }
 
-    /// Every mock answer, oldest first.
+    /// Every mock answer, oldest first. `rowid` (insert order; rows are never deleted) breaks
+    /// ties within a millisecond, so the last write is always the latest score.
     pub fn mock_answers(&self) -> Result<Vec<MockAnswerRow>, DbError> {
-        read_mock_answers(&self.conn, "ORDER BY answered_at, session_id, card_id", [])
+        read_mock_answers(&self.conn, "ORDER BY answered_at, rowid", [])
     }
 
     /// `(domain, finished_at)` of every finished session.
@@ -619,4 +626,84 @@ fn finish(
     )?;
     tx.commit()?;
     Ok(next)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::review::Scheduler;
+    use chrono::TimeZone;
+
+    #[test]
+    fn a_failed_fsrs_write_rolls_the_mock_answer_back() {
+        let mut db = Db::open_in_memory().unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 12, 31, 3, 0, 0).unwrap();
+        let s = db.create_mock_session("sd", 1, None, now, &["c1"]).unwrap();
+        // The FSRS step fails after the mock_answer insert: nothing may stay.
+        let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            db.record_mock_answer(s, "c1", true, Rating::Good, 60, now, |_| {
+                panic!("scheduler failed")
+            })
+        }));
+        assert!(failed.is_err());
+        assert!(db.mock_answers().unwrap().is_empty());
+        assert!(db.card_state("c1").unwrap().is_none());
+        // …and the same answer can be retried.
+        let sched = Scheduler::new();
+        let next = db
+            .record_mock_answer(s, "c1", true, Rating::Good, 60, now, |p| {
+                sched.review(p, Rating::Good, now)
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(db.card_state("c1").unwrap().unwrap().due, next.due);
+        assert_eq!(db.mock_answers().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn same_millisecond_answers_keep_insert_order() {
+        let mut db = Db::open_in_memory().unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 12, 31, 3, 0, 0).unwrap();
+        let s1 = db.create_mock_session("sd", 1, None, now, &["c1"]).unwrap();
+        let s2 = db.create_mock_session("sd", 2, None, now, &["c1"]).unwrap();
+        let sched = Scheduler::new();
+        for (s, r) in [(s2, Rating::Again), (s1, Rating::Easy)] {
+            db.record_mock_answer(s, "c1", true, r, 1, now, |p| sched.review(p, r, now))
+                .unwrap()
+                .unwrap();
+        }
+        let a = db.mock_answers().unwrap();
+        assert_eq!(a.last().unwrap().self_score, 4, "the later write wins");
+    }
+
+    #[test]
+    fn mock_refusals_come_in_the_documented_order() {
+        let mut db = Db::open_in_memory().unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 12, 31, 3, 0, 0).unwrap();
+        let s = db.create_mock_session("sd", 1, None, now, &["c1"]).unwrap();
+        let sched = Scheduler::new();
+        let rec = |db: &mut Db, s: i64, card: &str, in_store: bool| {
+            db.record_mock_answer(s, card, in_store, Rating::Good, 1, now, |p| {
+                sched.review(p, Rating::Good, now)
+            })
+            .unwrap()
+            .map(|_| ())
+        };
+        assert_eq!(rec(&mut db, 99, "c1", true), Err(MockRefusal::NoSession));
+        // Never in the session wins over not in the store.
+        assert_eq!(rec(&mut db, s, "zz", false), Err(MockRefusal::NotInSession));
+        assert_eq!(rec(&mut db, s, "c1", false), Err(MockRefusal::CardGone));
+        assert_eq!(
+            db.finish_mock_session(s, now).unwrap().map(|_| ()),
+            Err(MockRefusal::NothingAnswered)
+        );
+        assert_eq!(rec(&mut db, s, "c1", true), Ok(()));
+        assert_eq!(
+            rec(&mut db, s, "c1", true),
+            Err(MockRefusal::AlreadyAnswered)
+        );
+        let (row, answers) = db.finish_mock_session(s, now).unwrap().unwrap();
+        assert_eq!((row.domain.as_str(), answers.len()), ("sd", 1));
+        assert_eq!(rec(&mut db, s, "c1", true), Err(MockRefusal::Finished));
+    }
 }

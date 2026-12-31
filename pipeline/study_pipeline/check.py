@@ -306,9 +306,12 @@ def interview_errors(f: dict, body: str) -> list[str]:
         errors.append("interview card needs a '## 해설' section (the deep answer)")
     if topic.get("template") == "design" and f.get("type") == "open":
         expl = body.split("\n## 해설", 1)[-1]
-        missing = [h for h in DESIGN_SECTIONS if not re.search(rf"^{re.escape(h)}\s*$", expl, re.M)]
+        found = {h: m.start() for h in DESIGN_SECTIONS if (m := re.search(rf"^{re.escape(h)}\s*$", expl, re.M))}
+        missing = [h for h in DESIGN_SECTIONS if h not in found]
         if missing:
             errors.append(f"design case needs {', '.join(missing)} under '## 해설'")
+        elif sorted(DESIGN_SECTIONS, key=found.__getitem__) != list(DESIGN_SECTIONS):
+            errors.append(f"design case sections must be in this order: {', '.join(DESIGN_SECTIONS)}")
     if (topic.get("template") == "pattern") != ("coding" in f):
         errors.append("coding block goes with coding-pattern scope topics only" if "coding" in f
                       else f"coding-pattern topic {refs[0]} needs a coding block")

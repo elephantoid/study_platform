@@ -12,7 +12,7 @@ use crate::api::{AppState, is_valid_id};
 use crate::content::model::CardType;
 use crate::error::ApiError;
 use crate::review::MockRefusal;
-use crate::review::http::{authorize, blocking, existing_card, iso};
+use crate::review::http::{authorize, blocking, iso};
 use crate::review::{Rating, State as CardStateKind};
 
 pub const DEFAULT_COUNT: usize = 5;
@@ -42,8 +42,9 @@ fn session_id(raw: &str) -> Result<i64, ApiError> {
         .ok_or(ApiError::MockSessionNotFound)
 }
 
-fn refused(r: MockRefusal) -> ApiError {
+fn refused(r: MockRefusal, card_id: &str) -> ApiError {
     match r {
+        MockRefusal::CardGone => ApiError::CardNotFound(card_id.to_owned()),
         MockRefusal::NoSession => ApiError::MockSessionNotFound,
         MockRefusal::Finished => {
             ApiError::MockConflict("MOCK_SESSION_FINISHED", "this mock session is finished")
@@ -216,8 +217,9 @@ pub async fn answer(
     if !is_valid_id(&body.card_id) {
         return Err(ApiError::InvalidId);
     }
-    // A card hidden or removed since the session started cannot be scored.
-    existing_card(&app.store, &body.card_id)?;
+    // A card hidden or removed since the session started cannot be scored (checked in the DB
+    // call, after session membership).
+    let in_store = app.store.card(&body.card_id).is_some();
     let rating = Rating::from_number(body.self_score)
         .ok_or_else(|| ApiError::InvalidBody("selfScore must be 1, 2, 3 or 4".into()))?;
     if !ELAPSED.contains(&body.elapsed_sec) {
@@ -234,12 +236,13 @@ pub async fn answer(
             .record_mock_answer(
                 session,
                 &body.card_id,
+                in_store,
                 rating,
                 body.elapsed_sec,
                 now,
                 |prev| scheduler.review(prev, rating, now),
             )?
-            .map_err(refused)?;
+            .map_err(|r| refused(r, &body.card_id))?;
         tracing::info!(session, card = %body.card_id, score = rating.number(), "mock answer");
         Ok(AnswerView {
             session_id: session,
@@ -278,12 +281,10 @@ pub async fn finish(
     let review = app.review.clone();
     let view = blocking(move || {
         let now = review.now();
-        let mut db = review.db();
-        let answers = db.finish_mock_session(session, now)?.map_err(refused)?;
-        let row = db
-            .mock_session(session)?
-            .ok_or(ApiError::MockSessionNotFound)?;
-        drop(db);
+        let (row, answers) = review
+            .db()
+            .finish_mock_session(session, now)?
+            .map_err(|r| refused(r, ""))?;
         let sum: usize = answers.iter().map(|a| usize::from(a.self_score)).sum();
         #[allow(clippy::cast_precision_loss)]
         let average_score = sum as f64 / answers.len() as f64;

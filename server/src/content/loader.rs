@@ -246,7 +246,7 @@ fn load_interview(
     Ok(scope)
 }
 
-/// Interview design cases need each of these headings under `## 해설` (CONTRACT §3.6).
+/// Interview design cases need these headings under `## 해설`, in this order (CONTRACT §3.6).
 const DESIGN_SECTIONS: [&str; 5] = [
     "### 요구사항",
     "### 추정",
@@ -289,23 +289,41 @@ fn interview_of(
         )),
         Some(e) if topic.template.as_deref() == Some("design") && q.card_type == CardType::Open => {
             let lines: Vec<&str> = e.lines().map(str::trim_end).collect();
+            let at: Vec<Option<usize>> = DESIGN_SECTIONS
+                .iter()
+                .map(|h| lines.iter().position(|l| l == h))
+                .collect();
             let missing: Vec<&str> = DESIGN_SECTIONS
-                .into_iter()
-                .filter(|h| !lines.contains(h))
+                .iter()
+                .zip(&at)
+                .filter(|(_, a)| a.is_none())
+                .map(|(h, _)| *h)
                 .collect();
             if !missing.is_empty() {
                 errs.push(format!(
                     "{rel}: design case needs {} under '## 해설'",
                     missing.join(", ")
                 ));
+            } else if !at.is_sorted() {
+                errs.push(format!(
+                    "{rel}: design case sections must be in this order: {}",
+                    DESIGN_SECTIONS.join(", ")
+                ));
             }
         }
         Some(_) => {}
     }
-    if (topic.template.as_deref() == Some("pattern")) != q.coding.is_some() {
-        errs.push(format!(
+    match (
+        topic.template.as_deref() == Some("pattern"),
+        q.coding.is_some(),
+    ) {
+        (false, true) => errs.push(format!(
             "{rel}: coding block goes with coding-pattern scope topics only"
-        ));
+        )),
+        (true, false) => errs.push(format!(
+            "{rel}: coding-pattern topic {first} needs a coding block"
+        )),
+        _ => {}
     }
     if errs.len() != before {
         return None;

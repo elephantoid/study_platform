@@ -314,7 +314,7 @@ TODO (GRADER.md §6 순서상 아직 아님):
 - **출제 후보**: 첫 `scopeRefs` 가 그 영역에 있는 면접 카드 중 mcq 가 아닌 것이다. 숨김 카드는 store 에 없고, `scopeRefs` 가 없는 기존 카드는 후보가 아니다(오너 결정 10).
 - **출제 순서**: 카드별 최근 모의 점수 1 → 2 → 처음 보는 카드 → 3 → 4. 같은 단계에서는 마지막으로 답한 시각이 오래된 카드가 먼저다. 그다음은 세션 시드로 섞는다. 한 세션에서 같은 scope 주제는 최대 2장이다. 시드는 세션에 저장한다.
 - **점수**: 모의 점수는 `mock_answer` 에 남는다. 같은 숫자를 FSRS 평점으로도 한 번 기록한다(같은 트랜잭션, 오너 결정 7). 그래서 `POST /api/review/{id}` 한 번과 같은 효과가 난다.
-- **쓰기**(POST 3개)는 `STUDY_API_TOKEN` 규칙(§4.5)을 따르고, 본문 1 KiB 상한과 `Content-Type` 규칙은 §1.1 과 같다. `GET /api/mock/readiness` 는 읽기라 열려 있다.
+- **쓰기**(POST 3개)는 `STUDY_API_TOKEN` 규칙(§4.5)을 따른다. 본문을 읽는 두 POST(세션·답)는 본문 1 KiB 상한과 `Content-Type` 규칙이 §1.1 과 같다. `GET /api/mock/readiness` 는 읽기라 열려 있다.
 
 ### `POST /api/mock/sessions`
 
@@ -328,14 +328,14 @@ TODO (GRADER.md §6 순서상 아직 아님):
 
 | 상황 | 응답 |
 |---|---|
-| 그 세션의 카드가 아님 | `400 INVALID_BODY` |
+| 그 세션의 카드가 아님 | `400 INVALID_BODY` (store 조회보다 먼저 판정) |
 | 세션 시작 뒤 숨겨졌거나 사라진 카드 | `404 CARD_NOT_FOUND` |
 | 이미 점수를 준 카드 | `409 MOCK_ALREADY_ANSWERED` (점수는 바뀌지 않는다) |
 | 끝난 세션 | `409 MOCK_SESSION_FINISHED` |
 
 ### `POST /api/mock/sessions/{id}/finish`
 
-본문은 없어도 된다. 응답 `{ sessionId, domain, finishedAt, total, answered, averageScore, totalElapsedSec }`. 점수를 하나도 주지 않았으면 `409 MOCK_NOTHING_ANSWERED` 다(빈 세션으로 "최근 세션" 조건을 채우지 못하게 한다). 두 번째 호출은 `409 MOCK_SESSION_FINISHED`.
+본문은 읽지 않는다(보내도 무시한다). 응답 `{ sessionId, domain, finishedAt, total, answered, averageScore, totalElapsedSec }`. 점수를 하나도 주지 않았으면 `409 MOCK_NOTHING_ANSWERED` 다(빈 세션으로 "최근 세션" 조건을 채우지 못하게 한다). 두 번째 호출은 `409 MOCK_SESSION_FINISHED`.
 
 ### `GET /api/mock/readiness`
 
@@ -346,6 +346,7 @@ TODO (GRADER.md §6 순서상 아직 아님):
 ```
 
 - `score` = 그 영역에서 점수를 받은 카드마다 **가장 최근** 모의 점수를 하나씩 모은 평균. 아직 없으면 `null`. 지금 store 에 없는 카드(숨김·삭제)의 기록은 세지 않는다.
+- 최근 점수는 기록 순서(같은 밀리초면 먼저 쓴 행 다음에 쓴 행)로 정한다.
 - 영역 `ready` = `answeredCards ≥ 10` 이고 `score ≥ 3.0`(포함, 정수 비교) 이고 `lastFinishedAt ≥ 지금 − 14×24시간` 이다.
 - 최상위 `ready` = 모든 영역이 `ready` 다. 영역이 없으면 `false`.
 

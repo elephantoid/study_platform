@@ -60,7 +60,7 @@ pub(crate) fn authorize(review: &Review, headers: &HeaderMap) -> Result<(), ApiE
     }
 }
 
-pub(crate) fn existing_card<'a>(store: &'a Store, id: &str) -> Result<&'a Card, ApiError> {
+fn existing_card<'a>(store: &'a Store, id: &str) -> Result<&'a Card, ApiError> {
     if !is_valid_id(id) {
         return Err(ApiError::InvalidId);
     }

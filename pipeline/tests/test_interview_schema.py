@@ -102,6 +102,12 @@ def test_design_case_needs_all_five_sections():
     assert any("### 병목" in e for e in check.interview_errors(card, DESIGN.replace("### 병목", "### 병목들")))
 
 
+def test_design_case_sections_keep_their_order():
+    card = {**Q, "type": "open", "scopeRefs": ["sd-cases"]}
+    swapped = DESIGN.replace("### 요구사항", "### TMP").replace("### 추정", "### 요구사항").replace("### TMP", "### 추정")
+    assert any("in this order" in e for e in check.interview_errors(card, swapped))
+
+
 def test_coding_block_goes_with_pattern_topics():
     prob = {"title": "t", "selfMade": True, "keyIdea": "k", "time": "O(n)", "space": "O(1)"}
     card = {**Q, "topicId": "algorithm", "scopeRefs": ["c-two-pointer"]}

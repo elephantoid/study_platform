@@ -165,13 +165,70 @@ fn loader_checks_scope_refs_like_ingest_check() {
                 "q1".into(),
                 card("q1", "algorithm", "c-graph", "concept", BODY, ""),
             ),
+            "coding-pattern topic c-graph needs a coding block",
+        ),
+        (
+            (
+                "q1".into(),
+                card(
+                    "q1",
+                    "system-design",
+                    "sd-cache",
+                    "concept",
+                    BODY,
+                    "coding:\n  pattern: p\n  problems:\n    - { title: t, selfMade: true, keyIdea: k, time: 'O(1)', space: 'O(1)' }\n",
+                ),
+            ),
             "coding block goes with coding-pattern scope topics only",
+        ),
+        (
+            (
+                "q1".into(),
+                card(
+                    "q1",
+                    "system-design",
+                    "sd-cache, sd-nope",
+                    "concept",
+                    BODY,
+                    "",
+                ),
+            ),
+            "scopeRef sd-nope not in",
+        ),
+        (
+            (
+                "q1".into(),
+                card(
+                    "q1",
+                    "system-design",
+                    "sd-cases",
+                    "open",
+                    "## 문제\n\nQ\n\n## 해설\n\n### 추정\n\n### 요구사항\n\n### 설계\n\n### 병목\n\n### 트레이드오프\n",
+                    "",
+                ),
+            ),
+            "sections must be in this order",
         ),
     ];
     for ((id, text), want) in bad {
         let e = errors(load(&fixture("iv-bad", &[(id, text)])));
         assert!(e.contains(want), "want {want:?} in {e}");
     }
+}
+
+#[test]
+fn without_the_scope_manifest_every_interview_card_fails() {
+    // A manifest directory with videos.json but no interview/.
+    let manifests = unique("iv-no-manifest");
+    fs::create_dir_all(&manifests).unwrap();
+    fs::copy(
+        repo().join("pipeline/manifests/videos.json"),
+        manifests.join("videos.json"),
+    )
+    .unwrap();
+    let dir = fixture("iv-no-manifest-content", &[sd("q1", "sd-cache")]);
+    let e = errors(content::load(&dir, &manifests.join("videos.json")));
+    assert!(e.contains("scopeRef sd-cache not in"), "{e}");
 }
 
 #[test]
@@ -523,9 +580,10 @@ async fn mock_errors_use_the_api_error_shape() {
             json!({ "cardId": "Bad Id", "selfScore": 3, "elapsedSec": 1 }),
             "INVALID_ID",
         ),
+        // Never in the session: refused as such, before the store lookup.
         (
             json!({ "cardId": "zz", "selfScore": 3, "elapsedSec": 1 }),
-            "CARD_NOT_FOUND",
+            "INVALID_BODY",
         ),
     ] {
         let (_, v) = app.post(&answers, &body).await;
