@@ -79,6 +79,7 @@
 - [ ] 콘텐츠 34 PR (목표 296장)
   - [ ] SD 1/5 (`feat/interview-sd-1`): `sd-framework`·`sd-lb`·`sd-cache`·`sd-queue` 개념+서술 8장, Gemini+Codex 교차 리뷰
   - [ ] SD 2/5 (`feat/interview-sd-2`): `sd-ratelimit`·`sd-api`·`sd-storage`·`sd-observability` 개념+서술 8장, Gemini 3회(마지막은 반영 확인)+Codex 2회 교차 리뷰
+  - [ ] SD 3/5 (`feat/interview-sd-3`): 범위 8주제 보강(DNS·CDN·API 버전·장애 대응 개념 4 + 가용성·적체·재시도 증폭·로그 계층화 서술 4) 8장, Gemini 2회+Codex 2회 교차 리뷰
 
 ## 운영 메모
 
