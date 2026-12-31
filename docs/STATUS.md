@@ -71,10 +71,11 @@
 근거·계획: `docs/INTERVIEW_RESEARCH.md`. 계약: `CONTRACT.md` §3.6. 오너 결정 11개 확정(2026-12-31, item 102).
 
 - [ ] F0 진단 보고서 (#94)
-- [ ] F1 계약: `scopeRefs`·`coreAnswerKo`·`pitfalls`·`references`·`coding`, 범위 manifest(6영역 89주제), 토픽 `system-design`·`distributed-systems`, `ingest check` 규칙
-- [ ] F2 `ingest interview-coverage` + CI 보고
-- [ ] F3 서버: 새 필드 노출, 모의면접 API·출제·준비도
-- [ ] F4·F5 UI: 카드 새 필드, 모의면접·준비도 화면 (#24·#89 선례)
+- [ ] F1 계약: `scopeRefs`·`coreAnswerKo`·`pitfalls`·`references`·`coding`, 범위 manifest(6영역 89주제), 토픽 `system-design`·`distributed-systems`, `ingest check` 규칙 (#95)
+- [ ] F2 `ingest interview-coverage` + CI 보고 (#96)
+- [ ] F3 서버: 새 필드 노출, 모의면접 API·출제·준비도 (#97)
+- [ ] F4 web 카드 필드 `CardView.interview` (#99, #24·#89 선례)
+- [ ] F5 모의면접·준비도 화면 `/interview` (#24·#89 선례)
 - [ ] 콘텐츠 34 PR (목표 296장)
 
 ## 운영 메모

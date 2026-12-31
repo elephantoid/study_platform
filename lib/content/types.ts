@@ -195,3 +195,64 @@ export type ReviewStats = {
   tracked: number;
   totalReviews: number;
 };
+
+// ---------------------------------------------------------------- 모의면접 (docs/API.md §6)
+
+/** POST /api/mock/sessions 의 items[]. 질문 쪽만 있다. 답 쪽은 공개할 때 따로 받는다. */
+export type MockSessionItem = {
+  questionId: string;
+  type: CardType;
+  topicId: string;
+  scopeRef: string;
+  suggestedSec: number;
+};
+
+export type MockSession = {
+  sessionId: number;
+  domain: string;
+  startedAt: string;
+  timeLimitSec?: number;
+  poolSize: number;
+  items: MockSessionItem[];
+};
+
+/** POST /api/mock/sessions/{id}/answers */
+export type MockAnswerResult = {
+  sessionId: number;
+  questionId: string;
+  selfScore: FsrsRating;
+  elapsedSec: number;
+  reviewState: ReviewState;
+  nextDue: string;
+};
+
+/** POST /api/mock/sessions/{id}/finish */
+export type MockFinish = {
+  sessionId: number;
+  domain: string;
+  finishedAt: string;
+  total: number;
+  answered: number;
+  averageScore: number;
+  totalElapsedSec: number;
+};
+
+export type DomainReadiness = {
+  id: string;
+  name: string;
+  poolCards: number;
+  answeredCards: number;
+  score: number | null;
+  lastAnsweredAt: string | null;
+  lastFinishedAt: string | null;
+  ready: boolean;
+};
+
+/** GET /api/mock/readiness */
+export type Readiness = {
+  ready: boolean;
+  minCards: number;
+  threshold: number;
+  windowDays: number;
+  domains: DomainReadiness[];
+};

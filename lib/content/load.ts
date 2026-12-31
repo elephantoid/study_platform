@@ -104,6 +104,8 @@ type Store = {
   /** mcq 정답·해설. 카드 응답(CardView)에는 싣지 않고 채점(gradeMcq)에서만 쓴다 (CONTRACT §3.2). */
   mcqKeys: Map<string, McqKey>;
   openRubrics: Map<string, OpenRubric>;
+  /** 면접 카드(모든 유형)의 rubric. 모의면접 공개(app/interview/actions.ts)만 쓴다. */
+  interviewRubrics: Map<string, OpenRubric>;
 };
 
 function walk(dir: string): string[] {
@@ -174,6 +176,7 @@ function store(): Store {
   const cards = new Map<string, CardView>();
   const mcqKeys = new Map<string, McqKey>(); // 숨긴 카드는 채점 대상도 아니다
   const openRubrics = new Map<string, OpenRubric>(); // 서술형 자가 채점용. 답안 제출 뒤 서버 액션으로만 나간다
+  const interviewRubrics = new Map<string, OpenRubric>(); // 모의면접 답 공개용
   const seenIds = new Set<string>(); // 숨김 카드 포함 전체 검증 집합
   const privateIds = new Set<string>(); // 오버레이 카드 id: 공개 카드가 가리키면 오버레이 없는 곳에서 깨진다
   const publicTargets: { f: string; cardId: string }[] = [];
@@ -247,6 +250,11 @@ function store(): Store {
       const r = toOpenRubric(front.rubric);
       if (r) openRubrics.set(card.id, r);
     }
+    // 면접 카드는 유형과 상관없이 rubric 이 있다(CONTRACT §3.6). 서술형 자가 채점 경로와 섞지 않는다.
+    if (interview) {
+      const r = toOpenRubric(front.rubric);
+      if (r) interviewRubrics.set(card.id, r);
+    }
   }
 
   for (const { f, cardId } of publicTargets)
@@ -263,7 +271,7 @@ function store(): Store {
     }
   }
 
-  cache = { sources, topics, notes, cards, mcqKeys, openRubrics };
+  cache = { sources, topics, notes, cards, mcqKeys, openRubrics, interviewRubrics };
   return cache;
 }
 
@@ -277,6 +285,11 @@ export function getCard(id: string): CardView | null {
 /** 서술형 카드의 rubric (자가 채점용). 카드 응답(CardView)에는 싣지 않는다: 답안 제출 뒤 서버 액션으로만 준다. */
 export function openRubric(id: string): OpenRubric | null {
   return store().openRubrics.get(id) ?? null;
+}
+
+/** 면접 카드의 rubric (모의면접 답 공개용). 카드 응답에는 싣지 않는다. */
+export function interviewRubric(id: string): OpenRubric | null {
+  return store().interviewRubrics.get(id) ?? null;
 }
 
 export function mcqKey(id: string): McqKey | null {
