@@ -23,12 +23,13 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ingest")
     ap.add_argument(
         "step",
-        choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "calc-verify", "all", "eip-coverage", "eip-bank"],
+        choices=["audit", "repos", "videos", "transcripts", "extract", "check", "gate", "calc-verify", "all", "eip-coverage", "eip-bank", "interview-coverage"],
     )
     ap.add_argument("--refresh", action="store_true", help="re-fetch videos / transcripts already fetched")
     ap.add_argument("--only", nargs="*", help="transcripts: limit to these lectureIds or sourceIds")
     ap.add_argument("--require-transcripts", action="store_true", help="check: missing transcript is an error (local hook)")
     ap.add_argument("--base", help="gate: compare HEAD with this ref (CI); default compares the staged index (hook)")
+    ap.add_argument("--strict", action="store_true", help="interview-coverage: fail when a scope topic or domain is below target")
     ap.add_argument("--root", help="calc-verify: content root holding questions/ and calc/, default the private overlay STUDY_PRIVATE_CONTENT_DIR (docs/EXAMS_FINANCE.md §8)")
     ap.add_argument("--write", action="store_true", help="eip-bank: also write docs/EIP_COVERAGE.md")
     args = ap.parse_args(argv)
@@ -51,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
         return check.print_coverage("eip-w-2027")
     if args.step == "eip-bank":
         return eip_bank.run("eip-w-2027", eip_bank.CONTENT.parent / "docs" / "EIP_COVERAGE.md" if args.write else None)
+    if args.step == "interview-coverage":
+        return check.print_interview_coverage(strict=args.strict)
     if args.step == "gate":
         paths = gate.transitions(args.base)
         if not paths:

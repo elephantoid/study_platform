@@ -482,3 +482,37 @@ def print_coverage(standard: str) -> int:
         m = sum(cov[r]["mcq"] for r in refs)
         print(f"{s['no']}과목 {s['name']}: 세세항목 {done}/{len(refs)} 완료, 개념 {c}, 문제 {m}")
     return 0
+
+
+def interview_report(fronts) -> tuple[list[str], list[str]]:
+    """Markdown lines for `ingest interview-coverage` and the gaps (topic < perTopic, domain < perDomain)."""
+    m = interview_manifest()
+    cov = interview_coverage(fronts)
+    per_topic, per_domain = m["targets"]["perTopic"], m["targets"]["perDomain"]
+    lines = [f"| 영역 | 카드 | 목표 | 주제 ≥{per_topic} | 미달 주제 |", "|---|---:|---:|---:|---|"]
+    gaps = []
+    for d in m["domains"]:
+        ids = [t["id"] for t in d["topics"]]
+        n = sum(cov[i] for i in ids)
+        short = [f"{i}({cov[i]})" for i in ids if cov[i] < per_topic]
+        target = max(per_domain, per_topic * len(ids))
+        lines.append(f"| {d['name']} | {n} | {target} | {len(ids) - len(short)}/{len(ids)} | {', '.join(short) or '-'} |")
+        gaps += [f"{d['id']}: {x} < {per_topic}" for x in short]
+        if n < per_domain:
+            gaps.append(f"{d['id']}: {n} cards < {per_domain}")
+    return lines, gaps
+
+
+def print_interview_coverage(strict: bool = False) -> int:
+    """`ingest interview-coverage`: scopeRefs cards per scope topic and domain (CONTRACT §3.6).
+    Report-only by default; --strict fails on any gap (turned on in CI by the last content PR)."""
+    fronts = []
+    for path in sorted((CONTENT / "questions").rglob("*.md")):
+        try:
+            fronts.append(split_front(path.read_text())[0])
+        except ValueError:
+            continue
+    lines, gaps = interview_report(fronts)
+    print("\n".join(lines))
+    print(f"interview-coverage: {len(gaps)} gaps{' (strict)' if strict else ' (report only)'}")
+    return 1 if strict and gaps else 0

@@ -18,6 +18,8 @@ jobs:
       - run: uv run pytest -q
       # No raw transcripts in CI: the copy check runs in the local hook instead.
       - run: uv run ingest check
+      # Interview-track coverage (CONTRACT §3.6). Report only until the last content PR adds --strict.
+      - run: uv run ingest interview-coverage | tee -a "$GITHUB_STEP_SUMMARY"
       # A file flipping to published needs the publish-approved label (CONTRACT §3).
       - run: uv run ingest gate --base "origin/$BASE_REF"
         env:

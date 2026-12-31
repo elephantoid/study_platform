@@ -9,7 +9,7 @@ BASE ?= origin/main
 # 프로젝트 의존성에 넣지 않고 버전을 고정해 uvx 로 실행한다.
 RUFF_VERSION := 0.17.6
 
-.PHONY: help setup test check check-strict gate gate-staged audit lint all
+.PHONY: help setup test check interview-coverage check-strict gate gate-staged audit lint all
 
 help: ## 이 도움말
 	@awk 'BEGIN {FS = ":.*## "} /^[A-Za-z0-9_.-]+:.*## / {printf "  make %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -23,6 +23,9 @@ test: ## 파이프라인 테스트 (pytest)
 
 check: ## 콘텐츠 검증 (ingest check, CI 와 같음)
 	$(UV_RUN) ingest check
+
+interview-coverage: ## 면접 트랙 커버리지 (주제당 3, 영역당 40, 보고만)
+	$(UV_RUN) ingest interview-coverage
 
 check-strict: ## check + 자막 복사 검사 필수 (로컬 hook 과 같음, 자막 원본 필요)
 	$(UV_RUN) ingest check --require-transcripts

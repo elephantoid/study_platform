@@ -119,3 +119,16 @@ def test_coverage_counts_first_ref_of_visible_cards():
     cards = [Q, {**Q, "scopeRefs": ["sd-cache", "sd-lb"]}, {**Q, "hidden": {"reason": "r"}}, {k: v for k, v in Q.items() if k != "scopeRefs"}]
     cov = check.interview_coverage(cards)
     assert cov["sd-cache"] == 2 and cov["sd-lb"] == 0
+
+
+def test_report_lists_every_domain_and_gap():
+    lines, gaps = check.interview_report([Q])
+    assert len(lines) == 2 + 6
+    assert "sd: sd-cache(1) < 3" in gaps and "sd: 1 cards < 40" in gaps
+
+
+def test_cli_is_report_only_unless_strict(capsys):
+    from study_pipeline import cli
+    assert cli.main(["interview-coverage"]) == 0
+    assert cli.main(["interview-coverage", "--strict"]) == 1  # no scopeRefs cards yet
+    assert "gaps" in capsys.readouterr().out
