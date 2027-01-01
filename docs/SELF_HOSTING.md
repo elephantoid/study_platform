@@ -73,6 +73,20 @@ docker run -d --name study-server -p 127.0.0.1:8091:8080 --read-only --cap-drop 
   ghcr.io/elephantoid/study_platform-server:local     # 이미지에 구운 content/ 를 쓴다
 ```
 
+### 다른 기기(폰)에서: Tailscale serve
+
+web 만 tailnet 안에 HTTPS 로 연다. 포트는 `127.0.0.1` 바인딩 그대로 두고, server(8091)는 열지 않는다. Funnel(공개 인터넷)은 쓰지 않는다.
+
+```sh
+tailscale serve --bg --https=8444 http://127.0.0.1:8090   # https://<기기>.<tailnet>.ts.net:8444
+tailscale serve status                                    # (tailnet only) 확인
+tailscale funnel status                                   # funnel 항목이 없어야 한다
+```
+
+- 443 이 아닌 8444 를 쓰는 이유: Rancher Desktop 의 k3s traefik 포트 포워드가 호스트 `*:443`·`*:80` 을 잡고 있어 `--https=443` 이 가려진다 (인증서가 `TRAEFIK DEFAULT CERT` 로 나온다).
+- `--bg` 설정은 tailscale 설정에 남아 재부팅 뒤에도 유지된다. 단 Tailscale 앱과 Docker 런타임이 로그인 때 떠야 실제로 열린다.
+- 끄기: `tailscale serve --https=8444 off`.
+
 ## 확인
 
 ```sh
@@ -142,12 +156,14 @@ docker compose stop server && docker compose cp ./study-backup-YYYY-MM-DD/. serv
 ## 업데이트와 정리
 
 ```sh
-git pull && docker compose up -d --build --wait   # 업데이트
+git pull && docker compose up -d --build --wait   # 업데이트 (한 줄로: make redeploy, 아래)
 docker compose stop                               # 멈추기만
 docker compose down                               # 컨테이너·네트워크 삭제. 복습 기록 볼륨·이미지는 남는다 (-v 를 붙이면 볼륨도 지운다)
 ```
 
 되돌리기: 이전 SHA 태그 이미지가 있으면 `IMAGE_TAG=<sha> docker compose up -d --no-build`.
+
+`make redeploy` 는 main 체크아웃(커밋 안 된 변경 없음)에서 `git fetch` + `merge --ff-only origin/main` → `make redeploy-backup`(server 를 잠깐 멈추고 `/data` 를 `~/backups/study_platform/study-data-<시각>/` 로 복사, `BACKUP_DIR` 로 변경) → 지금 `:local` 이미지를 `:prev` 로 태그 → `up -d --build --wait` → `/api/health`·web `/`·복습 기록 수(`tracked`·`totalReviews`) 출력 순서로 돈다. 볼륨은 지우지 않는다. 직전 이미지로 되돌리기: `IMAGE_TAG=prev docker compose up -d --no-build` (DB 마이그레이션이 있었다면 아래 `schema version` 항목처럼 백업에서 되돌린다).
 
 ## 문제 해결
 
