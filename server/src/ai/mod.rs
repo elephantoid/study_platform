@@ -32,4 +32,7 @@ pub enum AiError {
     /// The answer was cut off, was not JSON, or did not match the schema.
     #[error("local model output rejected: {0}")]
     BadOutput(String),
+    /// The service refused the input itself (whisper-server could not decode the recording).
+    #[error("input rejected: {0}")]
+    Rejected(String),
 }

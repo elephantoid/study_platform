@@ -138,7 +138,7 @@ curl -fL -o ~/.local/share/study-platform/models/ggml-large-v3-turbo-q5_0.bin \
 echo "STUDY_STT_PATH_SECRET=$(cat ~/.config/study-platform/stt-path-secret)" >> .env
 ```
 
-`~/Library/LaunchAgents/local.study-platform.whisper-server.plist` (권한 600). 비밀값은 plist 에 적지 않고 기동 때 파일에서 읽는다. `WorkingDirectory` 가 없으면 `--convert` 의 임시 WAV 를 `/` 에 쓰려다 실패한다. whisper-server 는 비밀 경로를 인자로만 받으므로 **같은 Mac 의 다른 로컬 사용자는 `ps` 로 볼 수 있다**: 이 비밀은 브라우저(다른 Origin)를 막는 용도이고, 로컬 사용자를 막지는 않는다.
+`~/Library/LaunchAgents/local.study-platform.whisper-server.plist` (권한 600). 비밀값은 plist 에 적지 않고 기동 때 파일에서 읽는다. **녹음이 디스크에 남지 않게** 한다 (결정 5): `--convert` 는 올라온 녹음과 변환한 WAV 를 `--tmp-dir` 에 쓰고, 성공하면 지우지만 **ffmpeg 가 실패하면(잘린 녹음 등) 지우지 않는다** (실측: `500 FFmpeg conversion failed.` 뒤 파일이 남았다). 그래서 전용 디렉터리(`…/whisper/tmp`, 700)를 쓰고, 기동 때 비우고, 같은 작업 안의 루프가 60초마다 2분 지난 파일을 지운다 — 남더라도 약 3분 안에 사라진다. 그 디렉터리에는 whisper 의 임시 파일만 둔다. whisper-server 는 비밀 경로를 인자로만 받으므로 **같은 Mac 의 다른 로컬 사용자는 `ps` 로 볼 수 있다**: 이 비밀은 브라우저(다른 Origin)를 막는 용도이고, 로컬 사용자를 막지는 않는다.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -149,7 +149,7 @@ echo "STUDY_STT_PATH_SECRET=$(cat ~/.config/study-platform/stt-path-secret)" >> 
   <key>ProgramArguments</key>
   <array>
     <string>/bin/sh</string><string>-c</string>
-    <string>exec /opt/homebrew/bin/whisper-server --host 127.0.0.1 --port 8178 -l ko --convert -m "$HOME/.local/share/study-platform/models/ggml-large-v3-turbo-q5_0.bin" --request-path "/$(cat "$HOME/.config/study-platform/stt-path-secret")"</string>
+    <string>T="$HOME/Library/Caches/study-platform/whisper/tmp"; mkdir -p -m 700 "$T"; find "$T" -type f -delete; (while sleep 60; do find "$T" -type f -mmin +2 -delete; done) &amp; exec /opt/homebrew/bin/whisper-server --host 127.0.0.1 --port 8178 -l ko --convert --tmp-dir "$T" -m "$HOME/.local/share/study-platform/models/ggml-large-v3-turbo-q5_0.bin" --request-path "/$(cat "$HOME/.config/study-platform/stt-path-secret")"</string>
   </array>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string></dict>
   <key>WorkingDirectory</key><string>/Users/YOU/Library/Caches/study-platform/whisper</string>
@@ -267,7 +267,7 @@ docker compose down                               # 컨테이너·네트워크 �
 | pipeline `Permission denied` | `HOST_UID`·`HOST_GID` (위 Linux 안내) |
 | server 가 `STUDY_LLM_URL=… is not valid` 로 종료 | AI 주소는 `http://` + `127.0.0.1`·`localhost`·`[::1]`·`host.docker.internal` 만 받는다 (외부 호출 0 보장, API.md §8.1) |
 | `/api/ai/status` 가 `available: false` | `docker compose logs server` 의 `ai:` 줄. `cannot connect` 면 `brew services list`, `not pulled` 면 `ollama pull gemma4:12b`, `runs remotely` 면 클라우드 모델이다 (쓰지 않는다) |
-| whisper `FFmpeg conversion failed` | plist 에 `WorkingDirectory` 가 없다 (위 **로컬 AI** 2) |
+| 녹음 발표가 `400 … could not be decoded` | whisper `FFmpeg conversion failed`: 녹음이 잘렸거나(중단된 iOS 녹음) 오디오가 아니다. 모든 녹음이 그렇다면 `brew list ffmpeg`, 그리고 plist 의 `--tmp-dir` 디렉터리에 쓸 수 있는지 (위 **로컬 AI** 2) |
 
 ## 앞으로 생길 것의 자리
 

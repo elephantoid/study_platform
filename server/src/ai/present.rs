@@ -3,8 +3,8 @@
 //! the local model. Audio is never stored or logged; the transcript is.
 
 use axum::Json;
-use axum::body::Bytes;
-use axum::extract::rejection::{BytesRejection, JsonRejection, QueryRejection};
+use axum::body::Body;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -24,8 +24,11 @@ use crate::review::present_db::{NewPresentation, PresentationRow};
 
 /// Route body limit for a recording.
 pub const AUDIO_BODY_BYTES: usize = MAX_AUDIO_BYTES;
-/// Route body limit for a typed talk (12 000 characters of Korean, JSON-quoted).
-pub const TEXT_BODY_BYTES: usize = 64 * 1024;
+/// Route body limit for a typed talk: 12 000 characters even when every one is a JSON
+/// `\uXXXX\uXXXX` surrogate pair (12 bytes), plus the other fields.
+pub const TEXT_BODY_BYTES: usize = 160 * 1024;
+/// `ai_presentation.transcript` CHECK (migration 6), in characters.
+const MAX_TRANSCRIPT_JSON_CHARS: usize = 262_144;
 
 const TEXT_HELP: &str = "body must be JSON {\"cardId\": <id> | \"topic\": <1–200 characters>, \
      \"targetMinutes\": 3 | 5 | 10, \"text\": <1–12000 characters>} with no other fields";
@@ -59,7 +62,11 @@ fn subject(
         }
         (None, Some(t)) => {
             let t = t.trim().to_owned();
-            if t.is_empty() || t.chars().count() > MAX_TOPIC_CHARS || has_control(&t) {
+            // One line, and no U+FFFD: the query parser decodes invalid UTF-8 lossily.
+            if t.is_empty()
+                || t.chars().count() > MAX_TOPIC_CHARS
+                || t.chars().any(|c| c.is_control() || c == '\u{FFFD}')
+            {
                 return Err(ApiError::InvalidBody(help.into()));
             }
             Ok(Subject::Topic(t))
@@ -135,6 +142,14 @@ async fn store(
         Subject::Topic(t) => (None, Some(t.clone())),
     };
     let transcript = serde_json::to_string(transcript).map_err(|e| ApiError::storage(&e))?;
+    if transcript.chars().count() > MAX_TRANSCRIPT_JSON_CHARS {
+        // Only whisper output can be this long (a typed talk is at most 12 000 characters).
+        tracing::warn!(
+            chars = transcript.chars().count(),
+            "stt: transcript too long to store"
+        );
+        return Err(ApiError::AiBadOutput);
+    }
     let timing_json = serde_json::to_string(timing).map_err(|e| ApiError::storage(&e))?;
     let source = match timing.source {
         Source::Audio => "audio",
@@ -219,7 +234,7 @@ pub async fn create_audio(
     State(app): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<AudioQuery>, QueryRejection>,
-    body: Result<Bytes, BytesRejection>,
+    body: Body,
 ) -> Result<Response, ApiError> {
     authorize(&app.review, &headers)?;
     let llm = llm(&app)?;
@@ -229,16 +244,19 @@ pub async fn create_audio(
     let Query(q) = query.map_err(|_| ApiError::InvalidQuery(AUDIO_HELP.into()))?;
     let subject = subject(&app, q.card_id, q.topic, AUDIO_HELP)?;
     let minutes = target(q.target_minutes, AUDIO_HELP)?;
-    let audio = body.map_err(|r| {
-        if r.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            ApiError::PayloadTooLarge
-        } else {
-            ApiError::InvalidBody(AUDIO_HELP.into())
-        }
-    })?;
-    if audio.len() > MAX_AUDIO_BYTES {
-        return Err(ApiError::PayloadTooLarge);
-    }
+    // The body is read only now: after the token and the checks above, one upload at a time.
+    let _upload = llm.upload.try_acquire().map_err(|_| ApiError::AiBusy)?;
+    let audio = axum::body::to_bytes(body, MAX_AUDIO_BYTES)
+        .await
+        .map_err(|e| {
+            let too_large = std::error::Error::source(&e)
+                .is_some_and(<dyn std::error::Error>::is::<http_body_util::LengthLimitError>);
+            if too_large {
+                ApiError::PayloadTooLarge
+            } else {
+                ApiError::InvalidBody(AUDIO_HELP.into())
+            }
+        })?;
     let content_type = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -255,6 +273,9 @@ pub async fn create_audio(
             tracing::warn!("stt: {cause}");
             ApiError::SttUnavailable
         }
+        AiError::Rejected(_) => ApiError::InvalidBody(
+            "the recording could not be decoded (cut off or not audio); record again".into(),
+        ),
         other => other.into(),
     })?;
     drop(audio);
@@ -346,6 +367,7 @@ pub async fn evaluate(
     authorize(&app.review, &headers)?;
     let llm = llm(&app)?;
     let id = presentation_id(&raw)?;
+    let _one = llm.evaluating.lock().await;
     let row = load(&app, id).await?;
     let stored =
         |json: &str| serde_json::from_str::<Evaluation>(json).map_err(|_| corrupt("result"));
@@ -375,13 +397,12 @@ pub async fn evaluate(
     let saved = blocking(move || Ok(review.db().save_presentation_result(id, &json, now)?))
         .await?
         .ok_or(ApiError::PresentationNotFound)?;
-    let saved = stored(&saved)?;
-    let cached = saved != evaluation;
-    tracing::info!(presentation = id, cached, "ai presentation evaluated");
+    // Under `evaluating` nobody else saved in between, so this is the evaluation just made.
+    tracing::info!(presentation = id, "ai presentation evaluated");
     Ok(Json(EvaluatedView {
         presentation_id: id,
-        cached,
-        evaluation: saved,
+        cached: false,
+        evaluation: stored(&saved)?,
     })
     .into_response())
 }

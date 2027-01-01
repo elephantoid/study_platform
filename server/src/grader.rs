@@ -109,7 +109,7 @@ pub(crate) fn normalize(s: &str) -> String {
         .collect()
 }
 
-fn is_punctuation(c: char) -> bool {
+pub(crate) fn is_punctuation(c: char) -> bool {
     c.is_ascii_punctuation()
         || matches!(
             c,

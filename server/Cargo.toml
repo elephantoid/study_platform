@@ -8,6 +8,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
+# Only for LengthLimitError (axum already depends on it): a too-large recording is 413, not 400.
+http-body-util = "0.1.5"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "tracing"] }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
 jsonschema = { version = "0.63.1", default-features = false }
@@ -26,7 +28,6 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
 
 [dev-dependencies]
-http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
 
 [lints.rust]

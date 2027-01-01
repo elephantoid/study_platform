@@ -446,12 +446,12 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 
 | 메서드·경로 | 본문 | 응답 |
 |---|---|---|
-| `POST /api/ai/presentations/audio?cardId=<id>\|topic=<주제>&targetMinutes=3\|5\|10` | 녹음 바이트 그대로 (`Content-Type` `audio/webm`·`audio/mp4`·`audio/ogg`·`audio/wav`, 머리 바이트가 선언과 맞아야 한다. 12 MiB 이하) | `201` 아래 보기. 10분 30초 초과·음성 없음은 `400`, 초과 본문 `413`, `STUDY_STT_PATH_SECRET` 이 없거나 whisper-server 가 꺼져 있으면 `503 STT_UNAVAILABLE` |
+| `POST /api/ai/presentations/audio?cardId=<id>\|topic=<주제>&targetMinutes=3\|5\|10` | 녹음 바이트 그대로 (`Content-Type` `audio/webm`·`audio/mp4`·`audio/ogg`·`audio/wav`, 머리 바이트가 선언과 맞아야 한다. 12 MiB 이하) | `201` 아래 보기. 10분 30초 초과·음성 없음·whisper 가 해독하지 못한 녹음(잘린 녹음)은 `400`, 초과 본문 `413`, 다른 녹음이 올라가는 중이면 `429 AI_BUSY` (본문은 토큰·질의 검사 뒤에 한 번에 하나만 읽는다), `STUDY_STT_PATH_SECRET` 이 없거나 whisper-server 가 꺼져 있으면 `503 STT_UNAVAILABLE`. 전사가 저장 상한(262 144자)을 넘으면 `502 AI_BAD_OUTPUT` |
 | `POST /api/ai/presentations` | `{ cardId \| topic, targetMinutes, text }` (글 발표, 1–12 000자) | `201` 아래 보기 |
 | `POST /api/ai/presentations/{id}/evaluate` | 없음 | `{ presentationId, cached, axes: { structure, clarity, preparedness: { score, talkQuote? } }, feedbackKo, questions: [{ kind: "followUp"\|"weakSpot", text, followUpId?, talkQuote? }], uncited, timing }` |
 | `GET /api/ai/presentations/{id}` | | `{ presentationId, cardId?, topic?, source: "audio"\|"text", transcript, segments?: [{ start, end, text }], timing: { source, targetMinutes, seconds, speechSeconds?, syllables, syllablesPerMinute, longPauses: [{ at, seconds }], pace, rate? }, model, createdAt, evaluation? }` |
 | `DELETE /api/ai/presentations/{id}` | | `204` |
 
-카드는 10점 루브릭이 있는 open 이어야 한다. `cardId` 와 `topic` 은 하나만. 없는 발표는 `404 AI_PRESENTATION_NOT_FOUND`. `/api/ai/status` 의 `stt` 는 비밀 경로가 설정됐는지다 (whisper-server 가 실제로 답하는지는 녹음을 보낼 때 드러난다).
+카드는 10점 루브릭이 있는 open 이어야 한다. `cardId` 와 `topic` 은 하나만. 주제는 한 줄(1–200자, 제어 문자·줄바꿈·U+FFFD 없음)이고 `<topic>` 으로 감싸 발표처럼 자료로만 넘긴다. `talkQuote` 는 모델이 옮긴 문구가 아니라 **발표에서 찾은 그 구간 그대로**다 (쉼표 하나 빠진 인용도 발표의 원문으로 돌려준다). 평가는 인스턴스마다 하나씩 돌아서 같은 발표를 동시에 평가해도 모델은 한 번만 부른다. 없는 발표는 `404 AI_PRESENTATION_NOT_FOUND`. `/api/ai/status` 의 `stt` 는 비밀 경로가 설정됐는지다 (whisper-server 가 실제로 답하는지는 녹음을 보낼 때 드러난다).
 
 **결정 11 게이트 (`make ai-eval`)**: `lib/grader/eval/cases` 를 채점 호출로 돌려 유형별 기대(정답·영어 → pass, 부분 → 빠진 기준 0점, 오개념 → 해당 감점, 동문서답 → fail, 주입 → pass 아님)를 센다. 사례에 사람 라벨이 아직 없어서(`label: null`) 공식 지표(판정 일치 ≥ 90 %, MAE ≤ 1.0)는 계산할 수 없다. 결과는 `docs/ai-eval/` 에 있고, 라벨이 붙기 전까지 `STUDY_AI_READINESS` 는 끈다.

@@ -190,6 +190,15 @@ pub fn parse_verbose(body: &[u8]) -> Result<Transcript, String> {
         }
         last = s.end;
     }
+    // A last segment may end a little past the recording: clamp, so speech ≤ length.
+    let segments = segments
+        .into_iter()
+        .map(|s| Segment {
+            start: s.start.min(v.duration),
+            end: s.end.min(v.duration),
+            text: s.text,
+        })
+        .collect();
     Ok(Transcript {
         duration: v.duration,
         segments,
@@ -243,5 +252,8 @@ mod tests {
         let t = parse_verbose(ok).unwrap();
         assert_eq!(t.text(), "a\nb");
         assert!((t.duration - 8.4).abs() < 1e-9);
+        // A last segment a little past the end is clamped to the recording.
+        let past = br#"{"duration": 10, "segments": [{"start": 9.5, "end": 10.8, "text": "a"}]}"#;
+        assert!((parse_verbose(past).unwrap().segments[0].end - 10.0).abs() < 1e-9);
     }
 }

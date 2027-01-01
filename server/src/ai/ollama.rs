@@ -142,6 +142,11 @@ pub struct Llm {
     /// whisper-server (`STUDY_STT_URL`) and its secret request path. No secret, no speech.
     stt: Url,
     stt_secret: Option<crate::config::SttPathSecret>,
+    /// One recording uploads at a time: each holds up to 12 MiB until it is transcribed.
+    pub(crate) upload: Semaphore,
+    /// One presentation evaluation at a time (the GPU runs one call anyway), so two requests
+    /// for the same talk cannot both call the model: the second finds the stored result.
+    pub(crate) evaluating: tokio::sync::Mutex<()>,
 }
 
 impl std::fmt::Debug for Llm {
@@ -271,6 +276,8 @@ impl Llm {
             judge: cfg.judge_socket.clone(),
             stt: cfg.stt_url.clone(),
             stt_secret: cfg.stt_path_secret.clone(),
+            upload: Semaphore::new(1),
+            evaluating: tokio::sync::Mutex::new(()),
         }))
     }
 
@@ -327,6 +334,9 @@ impl Llm {
                 .map_err(|e| {
                     AiError::Unavailable(format!("POST <stt>/inference: {}", without_url(&e)))
                 })?;
+            if res.status().is_server_error() || res.status().is_client_error() {
+                return Err(stt_refusal(res).await);
+            }
             read_bytes(res)
                 .await
                 .map_err(|e| AiError::Unavailable(format!("POST <stt>/inference: {e}")))
@@ -514,6 +524,25 @@ async fn read_json<T: serde::de::DeserializeOwned>(res: reqwest::Response) -> Re
 }
 
 /// Reads a 2xx body of at most [`MAX_RESPONSE_BYTES`].
+/// whisper-server answers 500 `{"error": "FFmpeg conversion failed."}` (or "failed to read …")
+/// for a recording it cannot decode: that is the input, not the service.
+async fn stt_refusal(mut res: reqwest::Response) -> AiError {
+    let status = res.status().as_u16();
+    let mut body = Vec::new();
+    while let Ok(Some(chunk)) = res.chunk().await {
+        body.extend_from_slice(&chunk);
+        if body.len() > 4096 {
+            break;
+        }
+    }
+    let text = String::from_utf8_lossy(&body).to_lowercase();
+    if text.contains("conversion failed") || text.contains("failed to read") {
+        AiError::Rejected("the recording could not be decoded".into())
+    } else {
+        AiError::Unavailable(format!("POST <stt>/inference: HTTP {status}"))
+    }
+}
+
 async fn read_bytes(mut res: reqwest::Response) -> Result<Vec<u8>, String> {
     let status = res.status();
     if !status.is_success() {
