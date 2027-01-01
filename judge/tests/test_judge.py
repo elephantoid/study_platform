@@ -3,6 +3,7 @@
 Isolation under the real limits is test_isolation.py (Linux container only).
 """
 
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -101,3 +102,29 @@ class Run(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Reap(unittest.TestCase):
+    def test_reap_all_stops_when_only_unsignalable_processes_remain(self):
+        # A `docker exec` healthcheck mid-setup makes kill(-1) fail with EPERM; that must not
+        # crash the request (seen in CI: the reply was empty).
+        import signal
+        import subprocess
+        from unittest import mock
+
+        child = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+        child.wait()
+        real_kill = os.kill
+
+        def kill(pid, sig):
+            if pid == -1:
+                raise PermissionError(1, "Operation not permitted")
+            return real_kill(pid, sig)
+
+        with (
+            mock.patch.object(judge, "_REAP_ALL", True),
+            mock.patch.object(judge, "_others", return_value=[99999]),
+            mock.patch.object(judge.os, "kill", side_effect=kill) as patched,
+        ):
+            judge._reap(child)
+        self.assertEqual(patched.call_args_list.count(mock.call(-1, signal.SIGKILL)), 1)

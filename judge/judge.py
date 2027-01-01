@@ -135,6 +135,11 @@ def _reap(child: subprocess.Popen) -> None:
                 os.kill(-1, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+            except PermissionError:
+                # EPERM: processes remain but none is ours to signal, e.g. a `docker exec`
+                # healthcheck while runc still holds other credentials. Candidate code keeps
+                # this uid (no caps, no-new-privileges), so nothing of the run is left.
+                break
             _collect()
             time.sleep(0.01)
 
