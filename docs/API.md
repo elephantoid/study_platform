@@ -359,7 +359,7 @@ TODO (GRADER.md §6 순서상 아직 아님):
                  "score": 3.25, "lastAnsweredAt": "…", "lastFinishedAt": "…", "ready": true } ] }
 ```
 
-- `basis` = 어떤 점수를 세는지. `self`(기본) 또는 `ai`(`STUDY_AI_READINESS=1`). `ai` 면 AI 점수가 붙은 답만 세고, `lastFinishedAt` 도 AI 점수가 붙은 답이 있는 세션만 본다. 자가 점수만 있는 과거 답은 세지 않는다 (오너 결정 1). 출제 순서(§6)는 어느 쪽이든 자가 점수로 정한다.
+- `basis` = 어떤 점수를 세는지. `self`(기본) 또는 `ai`(`STUDY_AI_READINESS=1`). `ai` 면 AI 점수가 붙은 답만 세고, `lastFinishedAt` 도 AI 점수가 붙은 답이 있는 세션만 본다. 자가 점수만 있는 과거 답은 세지 않는다 (오너 결정 1). 출제 순서(§6)는 어느 쪽이든 자가 점수로 정한다. 화면(`/interview` 준비도)은 `basis` 가 `ai` 가 아니면 "자기평가 기준" 표시를 붙인다 (결정 11 게이트 통과 전 기본값).
 - `score` = 그 영역에서 점수를 받은 카드마다 **가장 최근** 모의 점수를 하나씩 모은 평균. 아직 없으면 `null`. 지금 store 에 없는 카드(숨김·삭제)의 기록은 세지 않는다.
 - 최근 점수는 기록 순서(같은 밀리초면 먼저 쓴 행 다음에 쓴 행)로 정한다.
 - 영역 `ready` = `answeredCards ≥ 10` 이고 `score ≥ 3.0`(포함, 정수 비교) 이고 `lastFinishedAt ≥ 지금 − 14×24시간` 이다.

@@ -45,6 +45,8 @@ test.describe("API 모드", () => {
   test("준비도는 6영역을 보이고, 카드가 없는 영역은 고를 수 없다", async ({ page }) => {
     await page.goto("/interview");
     await expect(page.getByTestId("readiness-panel")).toBeVisible();
+    // STUDY_AI_READINESS 가 꺼진 기본값: 자기평가 점수로 센다는 표시가 붙는다.
+    await expect(page.getByTestId("readiness-basis")).toHaveText("자기평가 기준");
     for (const d of ["coding", "cs", "sd", "ml", "mlsd", "llm"]) await expect(page.getByTestId(`readiness-${d}`)).toBeVisible();
     const enabled = await page.locator("[data-testid^=mock-domain-]:enabled").count();
     if (enabled === 0) {

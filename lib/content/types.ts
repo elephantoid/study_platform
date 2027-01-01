@@ -251,6 +251,8 @@ export type DomainReadiness = {
 /** GET /api/mock/readiness */
 export type Readiness = {
   ready: boolean;
+  /** 센 점수: 자기평가(self) 또는 AI 면접관 점수(ai, 결정 11 게이트 통과 뒤 STUDY_AI_READINESS). */
+  basis: "self" | "ai";
   minCards: number;
   threshold: number;
   windowDays: number;
