@@ -496,16 +496,28 @@ const PLACEHOLDER_QUESTIONS: [&str; 8] = [
     "null",
 ];
 
-/// A model question worth asking: not empty or a placeholder (m-1), not too long, and not the
-/// main question copied back, whole or in part (m-3).
+/// Letters a model question may share in a row with a criterion `desc` (beyond what the main
+/// question shows). Longer runs are the criterion read out: gemma4:12b wrote "같은 추론이 비슷한
+/// 새 상황에 일반화된다는 점을 든다" — the desc itself — for 12 of 50 questions. Shorter runs are
+/// mostly shared terms (`precision`, `one-hot`), so the code question rule (4) is too strict here.
+pub const MODEL_COPY_CHARS: usize = 12;
+
+/// A model question worth asking: not empty or a placeholder (m-1), not too long, not the main
+/// question copied back, whole or in part (m-3), and not a criterion read out (N-1).
 fn usable_question(card: &Card, q: &str) -> bool {
     let letters: String = leak_text(q).into_iter().collect();
     let main: String = leak_text(&card.prompt_md).into_iter().collect();
+    let reads_out = card
+        .rubric
+        .iter()
+        .flat_map(|r| &r.criteria)
+        .any(|c| shared_run(q, &c.desc, &[&card.prompt_md], MODEL_COPY_CHARS).is_some());
     letters.chars().count() >= MIN_QUESTION_LETTERS
         && q.chars().count() <= MAX_QUESTION_CHARS
         && !PLACEHOLDER_QUESTIONS.contains(&letters.as_str())
         && !main.contains(letters.as_str())
         && !letters.contains(main.as_str())
+        && !reads_out
 }
 
 /// §5.3 rule 1: keep only claims whose quotes check out.
@@ -757,13 +769,18 @@ pub const LEAK_NGRAM_CHARS: usize = 4;
 /// question, the topic name). `None`: the question gives away nothing of `desc`.
 #[must_use]
 pub fn leaked_phrase(question: &str, desc: &str, visible: &[&str]) -> Option<String> {
+    shared_run(question, desc, visible, LEAK_NGRAM_CHARS)
+}
+
+/// The first `n`-letter run of `desc` that `question` repeats and `visible` does not show.
+fn shared_run(question: &str, desc: &str, visible: &[&str], n: usize) -> Option<String> {
     let q: String = leak_text(question).into_iter().collect();
     let seen: Vec<String> = visible
         .iter()
         .map(|v| leak_text(v).into_iter().collect())
         .collect();
     leak_text(desc)
-        .windows(LEAK_NGRAM_CHARS)
+        .windows(n)
         .map(|w| w.iter().collect::<String>())
         .find(|g| q.contains(g.as_str()) && !seen.iter().any(|v| v.contains(g.as_str())))
 }

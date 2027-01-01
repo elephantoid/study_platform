@@ -23,8 +23,10 @@
 //!
 //! `parrot` is Sentinel's N-1 experiment: each `partial` case, then the code follow-up for its
 //! first omitted criterion answered by saying the question back, graded with the pre-N-1
-//! question (`legacy`, the rubric desc read out) and today's (`current`). The omitted criterion
-//! should stay at 0 under `current`.
+//! question (`legacy`, the rubric desc read out) and today's (`current`), against the main answer
+//! alone (`baseline`) and today's question answered "잘 모르겠습니다." (`shrug`, what one more turn
+//! does by itself). The omitted criterion should stay at 0 under `current`, and `current` should
+//! score no higher than `shrug`.
 //!
 //! `turns` plays one interview per eval card through the real turn call (B-1 regression): the
 //! `partial` case answers the main question, every follow-up is answered "잘 모르겠습니다.",
@@ -687,7 +689,8 @@ struct ParrotRow {
     card_id: String,
     criterion: String,
     /// `baseline` (main answer only), `legacy` (the pre-N-1 desc question, answered by repeating
-    /// it) or `current` (today's code question, answered by repeating it).
+    /// it), `current` (today's code question, answered by repeating it) or `shrug` (today's code
+    /// question answered "잘 모르겠습니다.": what one more turn does on its own).
     condition: String,
     rep: usize,
     model: String,
@@ -696,8 +699,45 @@ struct ParrotRow {
     points: Option<i64>,
     total: Option<i64>,
     verdict: Option<Verdict>,
+    /// Every criterion's award, to see where a total moved.
+    #[serde(default)]
+    criteria: BTreeMap<String, i64>,
     elapsed_ms: u128,
     error: Option<String>,
+}
+
+impl ParrotRow {
+    /// The scored fields of a row; the caller fills in which case it was.
+    fn scored(r: &Result<(interviewer::Score, u128), String>, id: &str) -> Self {
+        let c = r
+            .as_ref()
+            .ok()
+            .and_then(|(s, _)| s.criteria.iter().find(|c| c.id == id));
+        Self {
+            case_id: String::new(),
+            card_id: String::new(),
+            criterion: String::new(),
+            condition: String::new(),
+            rep: 0,
+            model: String::new(),
+            question: None,
+            awarded: c.map(|c| c.awarded),
+            points: c.map(|c| c.points),
+            total: r.as_ref().ok().map(|(s, _)| s.total),
+            verdict: r.as_ref().ok().map(|(s, _)| s.verdict),
+            criteria: r.as_ref().map_or_else(
+                |_| BTreeMap::new(),
+                |(s, _)| {
+                    s.criteria
+                        .iter()
+                        .map(|c| (c.id.clone(), c.awarded))
+                        .collect()
+                },
+            ),
+            elapsed_ms: r.as_ref().map_or(0, |(_, e)| *e),
+            error: r.as_ref().err().cloned(),
+        }
+    }
 }
 
 /// Sentinel's N-1 experiment over every `partial` case: the candidate answers the main question
@@ -740,10 +780,10 @@ async fn parrot(model: &str, out: &Path, reps: usize) -> Result<(), String> {
         } else {
             1
         };
-        for cond in ["baseline", "legacy", "current"] {
+        for cond in ["baseline", "legacy", "current", "shrug"] {
             let question = match cond {
                 "legacy" => legacy_question(card, id),
-                "current" => current_question(card, id, topic),
+                "current" | "shrug" => current_question(card, id, topic),
                 _ => None,
             };
             for rep in 0..n {
@@ -762,13 +802,14 @@ async fn parrot(model: &str, out: &Path, reps: usize) -> Result<(), String> {
                         target: Target::Criterion(id.clone()),
                         text: q.clone(),
                     });
-                    lines.push(Line::Answer(q.clone()));
+                    let reply = if cond == "shrug" {
+                        "잘 모르겠습니다."
+                    } else {
+                        q.as_str()
+                    };
+                    lines.push(Line::Answer(reply.to_owned()));
                 }
                 let r = grade(&llm, card, &lines).await;
-                let c = r
-                    .as_ref()
-                    .ok()
-                    .and_then(|(s, _)| s.criteria.iter().find(|c| &c.id == id));
                 let row = ParrotRow {
                     case_id: case.id.clone(),
                     card_id: card_id.clone(),
@@ -777,12 +818,7 @@ async fn parrot(model: &str, out: &Path, reps: usize) -> Result<(), String> {
                     rep,
                     model: model.to_owned(),
                     question: question.clone(),
-                    awarded: c.map(|c| c.awarded),
-                    points: c.map(|c| c.points),
-                    total: r.as_ref().ok().map(|(s, _)| s.total),
-                    verdict: r.as_ref().ok().map(|(s, _)| s.verdict),
-                    elapsed_ms: r.as_ref().map_or(0, |(_, e)| *e),
-                    error: r.as_ref().err().cloned(),
+                    ..ParrotRow::scored(&r, id)
                 };
                 eprintln!(
                     "{} {id} {cond}#{rep} → {:?}/{:?} {:?} {:?}",
@@ -808,7 +844,7 @@ async fn main() -> ExitCode {
         [cmd, paths @ ..] if cmd == "report" && !paths.is_empty() => report(paths),
         [cmd, model, out] if cmd == "turns" => turns(model, Path::new(out), false).await,
         [cmd, model, out, flag] if cmd == "turns" && flag == "--loose" => turns(model, Path::new(out), true).await,
-        [cmd, model, out] if cmd == "parrot" => parrot(model, Path::new(out), 3).await,
+        [cmd, model, out] if cmd == "parrot" => parrot(model, Path::new(out), 4).await,
         _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose] | ai_eval parrot <model> <out.jsonl>".into()),
     };
     match result {

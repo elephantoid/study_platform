@@ -122,3 +122,30 @@ fn leaked_phrase_catches_a_read_out_criterion() {
         None
     );
 }
+
+/// A model candidate that reads a criterion out is dropped (gemma4:12b did it for 12 of 50
+/// questions); one that only shares a term with it is kept.
+#[test]
+fn model_questions_that_read_a_criterion_out_are_dropped() {
+    let store = store();
+    let card = store.card("cs329z-2026au-l01-q02").unwrap();
+    let c2 = &card.rubric.as_ref().unwrap().criteria[1];
+    let j: interviewer::TurnJudgment = serde_json::from_value(serde_json::json!({
+        "coverage": [],
+        "pitfallsHit": [],
+        "candidates": [
+            {"target": "criterion:c2", "questionKo": c2.desc},
+            {"target": "criterion:c1", "questionKo": "그 방식이 새 과제에서도 통한다고 볼 근거는 무엇인가요?"},
+        ],
+    }))
+    .unwrap();
+    let cov = interviewer::verify_turn(card, "답", &j);
+    assert!(
+        !cov.candidates.contains_key(&Target::Criterion("c2".into())),
+        "{cov:?}"
+    );
+    assert!(
+        cov.candidates.contains_key(&Target::Criterion("c1".into())),
+        "{cov:?}"
+    );
+}
