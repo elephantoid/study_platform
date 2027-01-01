@@ -434,7 +434,7 @@ async fn interview(
     ];
     let mut asked: Vec<Target> = vec![];
     while asked.len() < MAX_FOLLOW_UPS {
-        let messages = interviewer::turn_messages(card, &lines);
+        let messages = interviewer::turn_messages(card, &lines, None);
         let mut rec = TurnRecord {
             attempts: 0,
             candidates: 0,
