@@ -44,7 +44,8 @@ async function toJpegBase64(source: Blob | HTMLCanvasElement): Promise<string> {
 }
 
 /** 펜·지우개·되돌리기만 있는 최소 캔버스 (오너 결정 3). */
-function PenCanvas({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElement | null> }) {
+/** `onChange`: 획·되돌리기마다. 읽은 뒤 그림이 바뀌면 판독을 버리게 한다. */
+function PenCanvas({ canvasRef, onChange }: { canvasRef: React.RefObject<HTMLCanvasElement | null>; onChange: () => void }) {
   const [tool, setTool] = React.useState<"pen" | "eraser">("pen");
   const undo = React.useRef<ImageData[]>([]);
   const drawing = React.useRef(false);
@@ -68,6 +69,7 @@ function PenCanvas({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElement
     e.currentTarget.setPointerCapture(e.pointerId);
     undo.current = [...undo.current.slice(-19), ctx.getImageData(0, 0, CANVAS_W, CANVAS_H)];
     setUndoCount(undo.current.length);
+    onChange();
     drawing.current = true;
     const p = point(e);
     ctx.beginPath();
@@ -91,6 +93,7 @@ function PenCanvas({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElement
     const last = undo.current.pop();
     if (ctx && last) ctx.putImageData(last, 0, 0);
     setUndoCount(undo.current.length);
+    onChange();
   }
 
   return (
@@ -144,8 +147,24 @@ export function WhiteboardInput({
   const [explanation, setExplanation] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const summaryRef = React.useRef<HTMLTextAreaElement | null>(null);
+  /** 입력이 바뀔 때마다 오른다. 판독 응답이 왔을 때 값이 다르면 그 응답은 지난 그림의 것이라 버린다. */
+  const generation = React.useRef(0);
+  const [focusSummary, setFocusSummary] = React.useState(false);
+
+  React.useEffect(() => {
+    if (focusSummary) summaryRef.current?.focus();
+  }, [focusSummary]);
+
+  function inputChanged() {
+    generation.current += 1;
+    setSummary(null);
+    setFocusSummary(false);
+    setReading(false);
+  }
 
   async function read() {
+    const gen = generation.current;
     setError(null);
     setReading(true);
     try {
@@ -154,10 +173,12 @@ export function WhiteboardInput({
       const image = await toJpegBase64(src).catch(() => null);
       if (!image) return setError("그림을 줄이지 못했습니다. 다른 사진을 고르세요.");
       const r = await readDrawingAction(cardId, image).catch(() => ({ ok: false as const, message: "응답을 받지 못했습니다. 다시 시도하세요." }));
+      if (gen !== generation.current) return; // 읽는 동안 그림이 바뀌었다
       if (!r.ok) return setError(r.message);
       setSummary(r.drawingSummary);
+      setFocusSummary(true);
     } finally {
-      setReading(false);
+      if (gen === generation.current) setReading(false);
     }
   }
 
@@ -182,7 +203,7 @@ export function WhiteboardInput({
             aria-pressed={source === s}
             onClick={() => {
               setSource(s);
-              setSummary(null);
+              inputChanged();
               setError(null);
             }}
             data-testid={`wb-source-${s}`}
@@ -205,19 +226,22 @@ export function WhiteboardInput({
             className="block w-full text-sm"
             onChange={(e) => {
               setFile(e.target.files?.[0] ?? null);
-              setSummary(null);
+              inputChanged();
             }}
             data-testid="wb-photo"
           />
         </div>
       )}
-      {source === "pen" && <PenCanvas canvasRef={canvasRef} />}
+      {source === "pen" && <PenCanvas canvasRef={canvasRef} onChange={inputChanged} />}
 
       {source !== "text" && (
         <Button type="button" variant="outline" disabled={reading || busy || (source === "photo" && !file)} onClick={() => void read()} data-testid="wb-read">
           {reading ? "그림을 읽는 중… (1분 안팎)" : "그림 읽기"}
         </Button>
       )}
+      <p role="status" className="sr-only">
+        {reading ? "그림을 읽는 중입니다." : summary !== null ? "판독을 받았습니다. 아래에서 고칠 수 있습니다." : ""}
+      </p>
       {error && (
         <p role="alert" className="text-sm text-rose-700" data-testid="wb-error">
           {error}
@@ -229,7 +253,7 @@ export function WhiteboardInput({
           <label htmlFor="wb-summary" className="text-xs font-semibold text-slate-700">
             모델이 읽은 그림 — 다르게 읽었으면 고치세요. 면접관은 이 글만 봅니다 (점수 근거로는 쓰지 않습니다)
           </label>
-          <Textarea id="wb-summary" value={summary} onChange={(e) => setSummary(e.target.value)} rows={6} data-testid="wb-summary" />
+          <Textarea ref={summaryRef} id="wb-summary" value={summary} onChange={(e) => setSummary(e.target.value)} rows={6} data-testid="wb-summary" />
           <p className="text-xs text-slate-500">
             {[...summary].length}/{MAX_DRAWING_CHARS}자
           </p>

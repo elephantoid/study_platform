@@ -68,7 +68,8 @@ async function call<T>(base: string, path: string, timeoutMs: number, init?: Req
   if (t) headers.authorization = `Bearer ${t}`;
   let res: Response;
   try {
-    res = await fetch(url, { ...init, headers, cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+    // redirect: "error" — 답·사진·토큰이 STUDY_API_URL 밖으로 따라가지 않게 (307/308 은 본문을 그대로 다시 보낸다).
+    res = await fetch(url, { ...init, headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
   } catch (cause) {
     const timedOut = cause instanceof Error && cause.name === "TimeoutError";
     throw new ReviewApiError(`AI API unreachable: ${init?.method ?? "GET"} ${path}`, timedOut ? 504 : undefined, timedOut ? "AI_TIMEOUT" : undefined, {

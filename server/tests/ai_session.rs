@@ -3,6 +3,7 @@
 //! that the follow-up depends on the answer, that quotes are checked, and how grading, the
 //! result cache and the mock link behave, all without a model.
 
+use base64::Engine as _;
 use std::fmt::Write as _;
 use std::fs;
 use std::net::SocketAddr;
@@ -997,6 +998,13 @@ async fn whiteboard_reading_is_context_not_evidence() {
         .post_empty(&format!("/api/ai/sessions/{id}/grade"))
         .await;
     assert_eq!(g["total"], 0, "nothing scores from the drawing: {g}");
+    // The grader never sees the drawing (deductions and must-haves need no quote).
+    let grade_prompt = fake.seen_prompts.lock().unwrap().last().unwrap().clone();
+    assert!(grade_prompt.contains("<answer>"), "{grade_prompt}");
+    assert!(
+        !grade_prompt.contains("drawing>") && !grade_prompt.contains("앱 → 캐시 → DB"),
+        "{grade_prompt}"
+    );
     let (_, s) = app.get(&format!("/api/ai/sessions/{id}")).await;
     assert!(s["drawing"].as_str().unwrap().contains("TTL 만료"));
 }
@@ -1016,7 +1024,42 @@ async fn whiteboard_input_checks() {
     let big = "A".repeat(3 * 1024 * 1024);
     let (s, _) = app.post("/api/ai/read", &read(big)).await;
     assert_eq!(s, StatusCode::PAYLOAD_TOO_LARGE);
+    // Header checks: a small file declaring a huge canvas, a cut-off header, a JPEG scan with
+    // no frame header.
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let png = |w: u32, h: u32| {
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        b.extend(w.to_be_bytes());
+        b.extend(h.to_be_bytes());
+        b.extend([8, 2, 0, 0, 0]);
+        b
+    };
+    for (bytes, why) in [
+        (png(40_000, 30_000), "huge canvas"),
+        (png(0, 10), "empty canvas"),
+        (png(64, 48)[..18].to_vec(), "cut-off IHDR"),
+        (
+            vec![0xFF, 0xD8, 0xFF, 0xDA, 0, 2],
+            "JPEG scan before frame header",
+        ),
+        (
+            vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10],
+            "JPEG cut off in APP0",
+        ),
+    ] {
+        let (s, v) = app.post("/api/ai/read", &read(b64(&bytes))).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{why}: {v}");
+    }
     assert_eq!(fake.seen_prompts.lock().unwrap().len(), 0);
+    // A JPEG whose APP0 precedes SOF0 (32×16) gets through to the model.
+    let jpeg = [
+        &[0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0][..],
+        &[0xFF, 0xC0, 0, 0x11, 8, 0, 16, 0, 32, 3][..],
+    ]
+    .concat();
+    let (s, v) = app.post("/api/ai/read", &read(b64(&jpeg))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    fake.seen_prompts.lock().unwrap().clear();
     // A drawing over the limit or with control characters.
     let (s, _) = app
         .post(

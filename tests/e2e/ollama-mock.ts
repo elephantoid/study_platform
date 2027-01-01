@@ -56,6 +56,8 @@ function turn(messages: Msg[]) {
 }
 
 function grade(messages: Msg[]) {
+  // 서버는 채점 호출에 판독 글을 넣지 않는다 (docs/API.md §8.3). 들어오면 형식이 틀린 답을 줘 e2e 가 채점 오류로 깨진다.
+  if (messages.some((m) => m.content.includes("<drawing>"))) return { drawingReachedGrader: true };
   const kw = KEYWORDS[cardId(messages)] ?? [];
   const a = answers(messages);
   const points: Record<string, number> = {};

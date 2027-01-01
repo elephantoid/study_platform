@@ -416,12 +416,12 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 - **캐시**(GRADER D6): 카드·루브릭·대화·모델 digest 의 sha256. 같은 키면 모델을 부르지 않는다 (`cached: true`). 호출 앞뒤로 digest 를 보고 바뀌었으면 `503` (두 조회 사이·추론 직전의 바꿔치기는 못 잡는다).
 - 모델 호출이 실패하면 아무것도 저장하지 않는다. 같은 답을 다시 보내면 된다.
 - **한계 (인용 검증이 못 막는 것)**: 인용은 *있는지*만 본다. 모델이 답 속 지시에 넘어가 관련 없는 실제 구간을 근거로 들면 통과한다. 그래서 평가 세트의 주입 유형 pass 0 % 를 결정 11 게이트로 두고, 게이트 전에는 준비도에 AI 점수를 쓰지 않는다.
-- **화이트보드 그림은 문맥일 뿐 근거가 아니다**: `drawing` 은 턴·채점 호출에 `<drawing>` 으로 들어가 질문 고르기에만 쓰인다. 답 인용(`answerQuote`)·채점 근거(`evidence`)는 `<answer>` 안에서만 찾으므로, 판독 글에만 있는 말로는 기준을 채울 수 없다 (`tests/ai_session.rs` `whiteboard_reading_is_context_not_evidence`). 판독 호출(`think` 켬)은 이미지를 `images` 로 한 번 보내고, 오너가 판독 글을 고친 뒤 세션을 연다.
+- **화이트보드 그림은 문맥일 뿐 근거가 아니다**: `drawing` 은 턴 호출에만 `<drawing>` 으로 들어가 질문 고르기에 쓰인다. 답 인용(`answerQuote`)은 `<answer>` 안에서만 찾으므로 판독 글에만 있는 말로는 기준을 채울 수 없고, 채점 호출에는 판독 글을 아예 넣지 않는다 (감점·mustHave 판정은 인용을 요구하지 않으므로) (`tests/ai_session.rs` `whiteboard_reading_is_context_not_evidence`). 판독 호출(`think` 켬)은 이미지를 `images` 로 한 번 보내고, 오너가 판독 글을 고친 뒤 세션을 연다.
 - 모든 라우트는 Bearer 토큰 필수 (§8).
 
 | 메서드·경로 | 본문 | 응답 |
 |---|---|---|
-| `POST /api/ai/read` | `{ cardId, image }` (`image` = JPEG·PNG base64, 디코드 1.5 MiB 이하, 본문 약 2 MiB. 웹은 base64 900 000자 이하로 줄여 보낸다). 화이트보드 그림을 읽는다. 이미지는 저장·로그하지 않는다 | `{ drawingSummary }` (1–4000자). 너무 크면 `413`, JPEG·PNG 가 아니면 `400` |
+| `POST /api/ai/read` | `{ cardId, image }` (`image` = JPEG·PNG base64, 디코드 1.5 MiB 이하, 본문 약 2 MiB. 웹은 base64 900 000자 이하로 줄여 보낸다). 화이트보드 그림을 읽는다. 이미지는 저장·로그하지 않는다 | `{ drawingSummary }` (1–4000자). 너무 크면 `413`, JPEG·PNG 가 아니거나 머리(PNG `IHDR`·JPEG `SOFn`)가 없거나 긴 변이 4096px 을 넘으면 `400`. 픽셀은 서버가 풀지 않는다 (잘린 본문은 모델 서버 오류로 끝난다) |
 | `POST /api/ai/sessions` | `{ cardId, mockSessionId?, drawing? }`. `drawing` = 확인·수정한 판독 글(1–4000자, 제어 문자 금지) | `201 { sessionId, cardId, mockSessionId?, question: { target: "main", text, fromModel }, maxFollowUps, minFollowUps }`. 카드는 10점 루브릭이 있는 open 이어야 한다 (아니면 `400`). `mockSessionId` 는 그 카드가 든 열린 모의 세션 |
 | `POST /api/ai/sessions/{id}/answers` | `{ text, expectedTurns? }` (1–8192 바이트, 줄바꿈·탭 외 제어 문자 금지, 본문 16 KiB). `expectedTurns` = 화면에 있는 턴 수. 다르면 `409 AI_SESSION_CHANGED` (응답을 잃은 재시도가 못 본 질문의 답으로 들어가지 않는다) | `{ sessionId, next: { target, text, fromModel } \| null, followUpsAsked }`. `next: null` 이면 채점 차례 |
 | `POST /api/ai/sessions/{id}/grade` | 없음 | `{ sessionId, cached, total, verdict, readinessScore, criteria, deductions, mustHaveMissing, uncited, axes, feedbackKo, outsideCardNote }`. 두 번째 호출(동시 호출 포함)은 저장된 결과. 질문이 열려 있고 답한 꼬리질문이 2개 미만이면 `409 AI_SESSION_OPEN` |

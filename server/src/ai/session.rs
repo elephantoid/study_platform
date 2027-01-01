@@ -418,7 +418,7 @@ pub async fn grade(
         let (j, out) = call::<GradeJudgment>(
             &llm,
             CallKind::Grade,
-            &interviewer::grade_messages(&card, &lines, row.drawing.as_deref()),
+            &interviewer::grade_messages(&card, &lines),
             &interviewer::grade_schema(&card),
         )
         .await?;
@@ -579,13 +579,45 @@ struct ReadView {
     drawing_summary: String,
 }
 
-fn image_kind(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        Some("jpeg")
-    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some("png")
-    } else {
-        None
+/// Longest side accepted (pixels). The web re-encodes to 1600; this bounds what the model
+/// server must decode for a direct API caller (a small file can declare a huge canvas).
+pub const MAX_IMAGE_SIDE: u32 = 4096;
+
+/// Kind and declared size from the header: PNG `IHDR`, JPEG first `SOFn`. `None` when the
+/// header is missing or truncated. Pixel data is not decoded (the model server does that).
+fn image_kind(bytes: &[u8]) -> Option<(&'static str, u32, u32)> {
+    let be16 = |i: usize| {
+        Some(u32::from(u16::from_be_bytes([
+            *bytes.get(i)?,
+            *bytes.get(i + 1)?,
+        ])))
+    };
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        if bytes.get(12..16)? != b"IHDR" {
+            return None;
+        }
+        let be32 = |i: usize| Some(u32::from_be_bytes(bytes.get(i..i + 4)?.try_into().ok()?));
+        return Some(("png", be32(16)?, be32(20)?));
+    }
+    if !bytes.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut i = 2;
+    loop {
+        if *bytes.get(i)? != 0xFF {
+            return None;
+        }
+        let marker = *bytes.get(i + 1)?;
+        match marker {
+            0xFF => i += 1, // fill byte
+            0xD8 | 0x01 | 0xD0..=0xD7 => i += 2,
+            // SOF0..SOF15 except DHT (C4), JPG (C8), DAC (CC)
+            0xC0..=0xCF if !matches!(marker, 0xC4 | 0xC8 | 0xCC) => {
+                return Some(("jpeg", be16(i + 7)?, be16(i + 5)?));
+            }
+            0xD9 | 0xDA => return None, // end or scan before any frame header
+            _ => i += 2 + usize::try_from(be16(i + 2)?).ok()?,
+        }
     }
 }
 
@@ -612,9 +644,14 @@ pub async fn read(
     if bytes.len() > MAX_IMAGE_BYTES {
         return Err(ApiError::PayloadTooLarge);
     }
-    let Some(kind) = image_kind(&bytes) else {
+    let Some((kind, width, height)) = image_kind(&bytes) else {
         return Err(ApiError::InvalidBody("image must be JPEG or PNG".into()));
     };
+    if width == 0 || height == 0 || width.max(height) > MAX_IMAGE_SIDE {
+        return Err(ApiError::InvalidBody(format!(
+            "image must be at most {MAX_IMAGE_SIDE} px on its longest side"
+        )));
+    }
     let size = bytes.len();
     drop(bytes);
     let (j, _) = call::<ReadJudgment>(

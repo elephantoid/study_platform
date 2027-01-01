@@ -127,7 +127,11 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
   }, [busy, answering]);
 
   /** first: 화이트보드 모드의 판독 글과 설명. 설명은 메인 질문의 첫 답으로 바로 보낸다. */
+  /** 마지막 화이트보드 제출. 모의 세션이 닫혀 "세션 없이 시작" 으로 다시 열 때 그대로 쓴다. */
+  const lastFirst = React.useRef<{ drawing: string | null; explanation: string } | undefined>(undefined);
+
   async function start(mock: number | null = mockSessionId, first?: { drawing: string | null; explanation: string }) {
+    lastFirst.current = first;
     setBusy("start");
     setError(null);
     let opened: Session | null = null;
@@ -241,7 +245,7 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
             </Link>
           )}
           {error.code === "AI_MOCK_MISMATCH" && (
-            <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void start(null)} data-testid="ai-start-standalone">
+            <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void start(null, lastFirst.current)} data-testid="ai-start-standalone">
               세션 없이 시작
             </Button>
           )}

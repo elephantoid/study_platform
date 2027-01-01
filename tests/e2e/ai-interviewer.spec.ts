@@ -191,23 +191,60 @@ test.describe("AI 모드", () => {
       await page.getByTestId("wb-start").click();
       await expect(page.getByTestId("ai-drawing")).toContainText("조화평균");
       await expect(page.getByTestId("ai-answer")).toHaveCount(1);
-      // 판독 글에만 키워드가 있다: 가짜는 <answer> 만 보므로 c1 이 빠진 것으로 나온다.
+      // 판독 글에만 키워드가 있다: 인용은 <answer> 안에서만 찾으므로 c1 이 빠진 것으로 나온다.
       await expect(page.getByTestId("ai-question").last()).toHaveAttribute("data-target", "criterion:c1");
+      // 끝까지 가서 채점해도 판독 글의 키워드는 점수가 되지 않는다 (채점 호출에는 판독 글이 아예 안 간다).
+      for (const text of ["잘 모르겠습니다.", "역시 모르겠습니다."]) {
+        const before = await page.getByTestId("ai-answer").count();
+        await page.getByTestId("ai-draft").fill(text);
+        await page.getByTestId("ai-send").click();
+        await expect(page.getByTestId("ai-answer")).toHaveCount(before + 1);
+      }
+      await page.getByTestId("ai-grade-early").or(page.getByTestId("ai-grade")).first().click();
+      await expect(page.getByTestId("ai-total")).toContainText(/^0\b/);
       await expectNoOverflow(page);
     });
 
-    test("펜으로 그려서 읽는다", async ({ page }) => {
+    test("펜으로 그려서 읽는다. 읽은 뒤 다시 그리면 판독을 버린다", async ({ page }, testInfo) => {
       await openWhiteboard(page);
       await page.getByTestId("wb-source-pen").click();
       const canvas = page.getByTestId("wb-canvas");
-      const box = (await canvas.boundingBox())!;
-      await page.mouse.move(box.x + 20, box.y + 20);
-      await page.mouse.down();
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
-      await page.mouse.up();
+      // 모바일은 손가락(pointerType touch), 데스크톱은 마우스로 긋는다.
+      const touch = Boolean(testInfo.project.use.hasTouch);
+      async function stroke(dx: number) {
+        // 판독이 나타나며 포커스가 옮겨 가면 화면이 움직인다: 매번 가운데로 두고 다시 잰다 (위 고정 헤더를 피한다).
+        await canvas.evaluate((c) => c.scrollIntoView({ block: "center" }));
+        const box = (await canvas.boundingBox())!;
+        const [x0, y0, x1, y1] = [box.x + box.width * 0.25 + dx, box.y + box.height * 0.3, box.x + box.width * 0.6, box.y + box.height * 0.7];
+        if (touch) {
+          // 실제 터치 입력 (CDP): 브라우저가 pointerType "touch" 이벤트를 만든다.
+          const cdp = await page.context().newCDPSession(page);
+          const at = (t: number) => [{ x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t }];
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+          for (let i = 1; i <= 5; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i / 5) });
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          await cdp.detach();
+        } else {
+          await page.mouse.move(x0, y0);
+          await page.mouse.down();
+          await page.mouse.move(x1, y1, { steps: 5 });
+          await page.mouse.up();
+        }
+      }
+      await stroke(0);
       await expect(page.getByTestId("wb-undo")).toBeEnabled();
+      const inked = await canvas.evaluate((c: HTMLCanvasElement) => {
+        const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+        for (let i = 0; i < d.length; i += 4) if (d[i] < 128) return true;
+        return false;
+      });
+      expect(inked, "the stroke reached the canvas").toBe(true);
       await page.getByTestId("wb-read").click();
       await expect(page.getByTestId("wb-summary")).toHaveValue(/데이터 → 모델/);
+      await expect(page.getByTestId("wb-summary")).toBeFocused();
+      await stroke(40);
+      await expect(page.getByTestId("wb-summary")).toHaveCount(0);
+      await expect(page.getByTestId("wb-start")).toBeDisabled();
       await expectNoOverflow(page);
     });
 
