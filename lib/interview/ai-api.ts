@@ -19,8 +19,8 @@ export const MAX_DRAWING_CHARS = 4000;
  */
 export const MAX_IMAGE_BASE64 = 900_000;
 
-/** judge: 손코딩 판정기(STUDY_JUDGE_SOCKET)가 켜져 있다 (B2). */
-export type AiStatus = { available: boolean; model: string; digest?: string; judge?: boolean };
+/** judge: 손코딩 판정기(STUDY_JUDGE_SOCKET)가 켜져 있다 (B2). stt: 발표 녹음 전사(whisper-server 비밀 경로)가 설정됐다 (C1). */
+export type AiStatus = { available: boolean; model: string; digest?: string; judge?: boolean; stt?: boolean };
 
 /** 숨은 테스트 결과 (judge/judge.py). 정답 판정은 이것만 한다 — 모델이 아니다. */
 export type JudgeResult = {
@@ -84,10 +84,10 @@ function token(): string | undefined {
   return process.env.STUDY_API_TOKEN?.trim() || undefined;
 }
 
-async function call<T>(base: string, path: string, timeoutMs: number, init?: RequestInit): Promise<T> {
+async function call<T>(base: string, path: string, timeoutMs: number, init?: RequestInit, contentType = "application/json"): Promise<T> {
   const url = `${base.replace(/\/+$/, "")}${path}`;
   const headers: Record<string, string> = {};
-  if (init?.body !== undefined) headers["content-type"] = "application/json";
+  if (init?.body !== undefined) headers["content-type"] = contentType;
   const t = token();
   if (t) headers.authorization = `Bearer ${t}`;
   let res: Response;
@@ -162,4 +162,80 @@ export function readDrawing(base: string, cardId: string, image: string): Promis
 export function gradeAiSession(base: string, sessionId: number): Promise<AiScore> {
   if (!validSession(sessionId)) throw new ReviewApiError("invalid session", 404, "AI_SESSION_NOT_FOUND");
   return call(base, `/api/ai/sessions/${sessionId}/grade`, TIMEOUT_MS.grade, { method: "POST" });
+}
+
+// ---------- 발표 연습 (C1, docs/API.md §8.4) ----------
+
+/** 서버 상한: 녹음 12 MiB·10분 30초, 글 12 000자, 주제 200자(한 줄). */
+export const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
+export const MAX_TALK_CHARS = 12_000;
+export const MAX_TOPIC_CHARS = 200;
+export const TARGET_MINUTES = [3, 5, 10] as const;
+export type TargetMinutes = (typeof TARGET_MINUTES)[number];
+/** 서버가 머리 바이트로 확인하는 형식. 코덱 매개변수(`;codecs=opus`)는 떼고 보낸다. */
+export const AUDIO_TYPES = ["audio/webm", "audio/mp4", "audio/ogg", "audio/wav"] as const;
+export type AudioType = (typeof AUDIO_TYPES)[number];
+/** 전사(10분 ≈ 20 s)지만 서버는 GPU 대기 180 s + 호출 180 s 까지 기다린다: 채점과 같은 상한. */
+const STT_TIMEOUT_MS = TIMEOUT_MS.grade;
+
+export type TalkSubject = { cardId: string } | { topic: string };
+
+export type TalkTiming = {
+  source: "audio" | "text";
+  targetMinutes: TargetMinutes;
+  seconds: number;
+  speechSeconds?: number;
+  syllables: number;
+  syllablesPerMinute: number;
+  longPauses: { at: number; seconds: number }[];
+  pace: "short" | "onTime" | "long";
+  rate?: "slow" | "normal" | "fast";
+};
+
+export type TalkView = {
+  presentationId: number;
+  cardId?: string;
+  topic?: string;
+  source: "audio" | "text";
+  transcript: string;
+  segments?: { start: number; end: number; text: string }[];
+  timing: TalkTiming;
+  model: string;
+  createdAt: string;
+};
+
+export type TalkAxis = { score: number | null; talkQuote?: string };
+export type TalkQuestion = { kind: "followUp" | "weakSpot"; text: string; followUpId?: string; talkQuote?: string };
+export type TalkEvaluation = {
+  presentationId: number;
+  cached: boolean;
+  axes: { structure: TalkAxis; clarity: TalkAxis; preparedness: TalkAxis };
+  feedbackKo: string;
+  questions: TalkQuestion[];
+  uncited: string[];
+  timing: TalkTiming;
+};
+
+function subjectQuery(subject: TalkSubject): Record<string, string> {
+  return "cardId" in subject ? { cardId: subject.cardId } : { topic: subject.topic };
+}
+
+/** 글 발표. 시간은 서버가 음절 ÷ 350/분으로 추정한다. */
+export function createTextTalk(base: string, subject: TalkSubject, targetMinutes: TargetMinutes, text: string): Promise<TalkView> {
+  return call(base, "/api/ai/presentations", TIMEOUT_MS.status, {
+    method: "POST",
+    body: JSON.stringify({ ...subjectQuery(subject), targetMinutes, text }),
+  });
+}
+
+/** 녹음 발표. 녹음은 서버가 whisper-server 로 넘기기만 하고 저장·로그하지 않는다 (결정 5). */
+export function createAudioTalk(base: string, subject: TalkSubject, targetMinutes: TargetMinutes, audio: ArrayBuffer, type: AudioType): Promise<TalkView> {
+  const qs = new URLSearchParams({ ...subjectQuery(subject), targetMinutes: String(targetMinutes) });
+  return call(base, `/api/ai/presentations/audio?${qs}`, STT_TIMEOUT_MS, { method: "POST", body: audio }, type);
+}
+
+/** 한 번만 모델을 부른다. 이후 호출은 저장된 평가 (cached). */
+export function evaluateTalk(base: string, id: number): Promise<TalkEvaluation> {
+  if (!validSession(id)) throw new ReviewApiError("invalid presentation", 404, "AI_PRESENTATION_NOT_FOUND");
+  return call(base, `/api/ai/presentations/${id}/evaluate`, TIMEOUT_MS.grade, { method: "POST" });
 }

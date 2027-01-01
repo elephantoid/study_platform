@@ -98,6 +98,9 @@ jobs:
           # 이 단계에서만 쓰는 토큰. 실패하면 set -e 로 멈춘다 (export 가 오류를 가리지 않게 따로 만든다).
           token="$(openssl rand -hex 24)"
           export STUDY_API_TOKEN="$token"
+          # 발표 녹음 (C2): 가짜 Ollama 가 가짜 whisper-server 도 한다. 비밀 경로도 이 실행에서만 만든다.
+          stt_secret="$(openssl rand -hex 16)"
+          export STUDY_STT_PATH_SECRET="$stt_secret"
           npx tsx tests/e2e/ollama-mock.ts > ollama-mock.log 2>&1 &
           mock=$!
           # 손코딩 (B2): e2e 전용 카드를 비공개 오버레이로 얹고, 숨은 테스트 실행기를 Unix 소켓으로 띄운다.
@@ -118,14 +121,29 @@ jobs:
           # 방금 띄운 서버가 방금 띄운 가짜 모델을 보는지 (토큰 인증 포함).
           curl -fsS -H "authorization: Bearer $token" http://127.0.0.1:8080/api/ai/status | grep -q '"available":true' || { cat server-ai.log; exit 1; }
           curl -fsS -H "authorization: Bearer $token" http://127.0.0.1:8080/api/ai/status | grep -q '"judge":true' || { cat server-ai.log judge.log; exit 1; }
+          curl -fsS -H "authorization: Bearer $token" http://127.0.0.1:8080/api/ai/status | grep -q '"stt":true' || { cat server-ai.log; exit 1; }
           # 한 워커: AI 동시 호출 상한(1 + 대기 1)에 걸리지 않게 데스크톱·모바일을 차례로.
-          npx playwright test tests/e2e/ai-interviewer.spec.ts --no-deps --workers=1
+          rc=0
+          npx playwright test tests/e2e/ai-interviewer.spec.ts tests/e2e/ai-presentation.spec.ts --no-deps --workers=1 || rc=$?
+          # 테스트가 실패해도 본다: 비밀 경로·토큰은 서버·가짜 로그에 남지 않는다 (docs/API.md §8.4: <stt> 로만).
+          # grep 종료 코드: 0 찾음(누출), 1 없음(깨끗), 2 읽기 오류(실패로 본다). 누출되면 올리기 전에 가린다
+          # (이 실행에서만 만든 값이라 바깥에서 쓸 데는 없지만, 산출물에 남기지 않는다).
+          for v in "$stt_secret" "$token"; do
+            for f in server-ai.log ollama-mock.log; do
+              s=0; grep -qF -- "$v" "$f" || s=$?
+              if [ "$s" -eq 0 ]; then echo "a generated credential leaked into $f"; sed -i "s/$v/<leaked>/g" "$f"; rc=1
+              elif [ "$s" -ne 1 ]; then echo "cannot scan $f"; rc=1; fi
+            done
+          done
+          exit "$rc"
         env:
           CI: "1"
           STUDY_API_URL: http://127.0.0.1:8080
           STUDY_LLM_URL: http://127.0.0.1:11555
+          STUDY_STT_URL: http://127.0.0.1:11555
           STUDY_AI_E2E: "1"
           STUDY_CODING_E2E: "1"
+          STUDY_STT_E2E: "1"
       - if: steps.srv.outputs.present == 'true'
         name: web fails closed when the API is down
         run: |

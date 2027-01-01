@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { MockInterview } from "@/components/interview/mock-interview";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +18,11 @@ export default async function InterviewPage() {
       <header className="space-y-1">
         <h1 className="text-xl font-bold text-slate-900">모의면접</h1>
         <p className="text-sm text-slate-600">영역을 고르면 약한 카드부터 출제합니다. 시간이 끝나면 답이 공개되고, 1–4점으로 스스로 채점합니다.</p>
+        <p className="text-sm">
+          <Link href="/interview/present" className="text-indigo-700 underline underline-offset-2" data-testid="present-link">
+            발표 연습 (3·5·10분, 녹음 또는 글)
+          </Link>
+        </p>
       </header>
       {base ? <MockInterview initialReadiness={await getReadiness(base)} /> : <FileModeNotice />}
     </div>

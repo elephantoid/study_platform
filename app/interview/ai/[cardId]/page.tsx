@@ -49,6 +49,13 @@ export default async function AiInterviewPage({
         </p>
         <h1 className="text-xl font-bold text-slate-900">AI 면접관</h1>
         <p className="text-sm text-slate-600">질문에 답하면 빈 곳을 찌르는 꼬리질문이 이어집니다. 끝나면 채점 기준별 점수와 근거 인용을 보여 줍니다.</p>
+        {gradable && (
+          <p className="text-sm">
+            <Link href={`/interview/present?cardId=${cardId}`} className="text-indigo-700 underline underline-offset-2" data-testid="ai-present-link">
+              이 카드로 발표 연습
+            </Link>
+          </p>
+        )}
       </header>
       {!gradable ? (
         <Notice testId="ai-not-gradable" title="이 카드는 AI 면접관을 쓸 수 없습니다">

@@ -6,6 +6,10 @@
  *
  *   npx tsx tests/e2e/ollama-mock.ts   # 127.0.0.1:${OLLAMA_MOCK_PORT:-11555}
  *
+ * 가짜 whisper-server 도 같은 포트에서 흉내 낸다 (발표 C2): `STUDY_STT_PATH_SECRET` 이 있으면
+ * `/<비밀>/inference` 만 답하고, 녹음 내용과 상관없이 TALK_TRANSCRIPT 를 세그먼트 타임스탬프와 함께 돌려준다.
+ * 서버가 늘 `no_timestamps=false`·`verbose_json` 을 보내는지도 여기서 확인한다 (아니면 400).
+ *
  * 루프백에만 바인딩한다. 실제 모델·외부 호출은 없다.
  */
 import { createServer } from "node:http";
@@ -31,6 +35,11 @@ export const FAIL_WORD = "모델오류";
 /** 그림 판독 응답 (이미지가 있는 호출). 키워드 accuracy 를 넣어, 판독 글이 점수 근거가 되지 않는지 본다. */
 export const DRAWING = "구성 요소: 데이터 → 모델 → 평가\n흐름: 데이터 → 모델 (학습), 모델 → 평가 (accuracy)";
 const MODEL = "gemma4:12b";
+/** 가짜 전사 (녹음 발표). 두 문장이 평가 인용이 된다. */
+export const TALK_TRANSCRIPT = ["결론부터 말하면 쓰기 시 무효화가 가장 단순합니다.", "TTL 만 쓰면 오래된 값이 보일 수 있습니다."];
+const STT_SECRET = process.env.STUDY_STT_PATH_SECRET ?? "";
+/** 마지막으로 받은 녹음: 크기와 EBML(webm) 머리 수. 일시정지 앞뒤가 한 파일에 들어갔는지 e2e 가 본다 (GET /__e2e/last-stt). */
+let lastStt = { bytes: 0, ebmlHeaders: 0 };
 
 type Msg = { role: string; content: string };
 
@@ -53,6 +62,30 @@ function mustHave(messages: Msg[]): string[] {
   return [...(messages[1]?.content ?? "").matchAll(/^\[rubric\.mustHave\.\d+\] (.+)$/gm)].map((m) => m[1]);
 }
 
+/** 발표 평가 (server/src/ai/presentation.rs): 첫 문장·둘째 문장을 인용한다. clarity 는 발표에 없는 말을 인용 → 서버가 버린다. */
+function presentation(messages: Msg[]) {
+  const talk = /<talk>\n([\s\S]*?)\n<\/talk>/.exec(messages.at(-1)?.content ?? "")?.[1] ?? "";
+  const sentences = talk
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((x) => x.trim())
+    .filter((x) => x.length >= 6);
+  const first = sentences[0] ?? talk;
+  const second = sentences[1] ?? first;
+  const card = /\[카드 [a-z0-9-]+\]/.test(messages[1]?.content ?? "");
+  return {
+    axes: {
+      structure: { score: 3, talkQuote: first },
+      clarity: { score: 4, talkQuote: "발표에 없는 문장을 인용합니다" },
+      preparedness: card ? { score: 2, talkQuote: second } : { score: null, talkQuote: "" },
+    },
+    feedbackKo: "결론을 먼저 말한 점이 좋습니다. 용어를 정의하고 예시를 하나 들어 보세요.",
+    weakSpots: [
+      { talkQuote: "발표에 없는 약점", questionKo: "지어낸 약점 질문" },
+      { talkQuote: second, questionKo: "그 부분을 숫자로 설명해 주시겠어요?" },
+    ],
+  };
+}
+
 function turn(messages: Msg[]) {
   const kw = KEYWORDS[cardId(messages)] ?? [];
   const a = `${answers(messages)}\n${code(messages)}`;
@@ -60,7 +93,7 @@ function turn(messages: Msg[]) {
     coverage: kw.map(([id, k]) =>
       a.includes(k)
         ? { criterionId: id, status: "covered", answerQuote: k, basis: { field: `rubric.criteria.${id}`, quote: k } }
-        : { criterionId: id, status: "missing" }
+        : { criterionId: id, status: "missing" },
     ),
     pitfallsHit: [],
     candidates: kw.map(([id, k]) => ({ target: `criterion:${id}`, questionKo: `${k} 부분을 더 설명해 주시겠어요?` })),
@@ -97,6 +130,38 @@ const server = createServer((req, res) => {
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
   };
+  if (STT_SECRET && req.method === "POST" && req.url === `/${STT_SECRET}/inference`) {
+    const parts: Buffer[] = [];
+    req.on("data", (c: Buffer) => parts.push(c));
+    req.on("end", () => {
+      const raw = Buffer.concat(parts);
+      const body = raw.toString("latin1");
+      const file = /name="file"[^\r]*\r\nContent-Type: [^\r]*\r\n\r\n/.exec(body);
+      const start = file ? file.index + file[0].length : 0;
+      const end = raw.lastIndexOf("\r\n--");
+      const audio = raw.subarray(start, end > start ? end : raw.length);
+      let headers = 0;
+      for (let i = audio.indexOf(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])); i >= 0; i = audio.indexOf(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), i + 4)) headers += 1;
+      lastStt = { bytes: audio.length, ebmlHeaders: headers };
+      const field = (name: string) => new RegExp(`name="${name}"\r\n\r\n([^\r]*)\r\n`).exec(body)?.[1];
+      if (field("no_timestamps") !== "false" || field("response_format") !== "verbose_json" || !body.includes('name="file"')) {
+        return send(400, { error: "the e2e whisper fake wants a file with timestamps on" });
+      }
+      const [a, b] = TALK_TRANSCRIPT;
+      send(200, {
+        task: "transcribe",
+        language: "korean",
+        duration: 12.0,
+        text: ` ${a}\n ${b}\n`,
+        segments: [
+          { id: 0, text: ` ${a}`, start: 0.0, end: 3.5 },
+          { id: 1, text: ` ${b}`, start: 8.0, end: 11.0 },
+        ],
+      });
+    });
+    return;
+  }
+  if (req.method === "GET" && req.url === "/__e2e/last-stt") return send(200, lastStt);
   if (req.method === "GET" && req.url === "/api/tags") {
     return send(200, { models: [{ name: MODEL, model: MODEL, digest: "e2e0mock0digest" }] });
   }
@@ -109,11 +174,13 @@ const server = createServer((req, res) => {
       const hasImage = body.messages.some((m) => (m as Msg & { images?: string[] }).images?.length);
       const content = hasImage
         ? { drawingSummaryKo: DRAWING }
-        : lastAnswer.includes(FAIL_WORD)
-          ? { nonsense: true }
-          : body.think
-            ? grade(body.messages)
-            : turn(body.messages);
+        : (body.messages[0]?.content ?? "").includes("발표 전달력")
+          ? presentation(body.messages)
+          : lastAnswer.includes(FAIL_WORD)
+            ? { nonsense: true }
+            : body.think
+              ? grade(body.messages)
+              : turn(body.messages);
       send(200, { model: MODEL, message: { role: "assistant", content: JSON.stringify(content) }, done: true, done_reason: "stop" });
     });
     return;
