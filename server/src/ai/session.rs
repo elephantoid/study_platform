@@ -36,7 +36,7 @@ pub const ANSWER_BODY_BYTES: usize = 16 * 1024;
 const CREATE_HELP: &str =
     "body must be JSON {\"cardId\": <id>, \"mockSessionId\"?: <id>} with no other fields";
 const ANSWER_HELP: &str = "body must be JSON {\"text\": <1–8192 bytes, no control characters \
-     other than newline and tab>} with no other fields";
+     other than newline and tab>, \"expectedTurns\"?: <turns the client has seen>} with no other fields";
 
 fn body_error(rejection: &JsonRejection, help: &str) -> ApiError {
     match rejection {
@@ -203,9 +203,12 @@ pub async fn create(
 // ---------- POST /api/ai/sessions/{id}/answers ----------
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct AnswerBody {
     text: String,
+    /// Turns (questions + answers) the client has on screen. A retry after a lost response
+    /// then cannot land on a question the client never saw.
+    expected_turns: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -239,6 +242,9 @@ pub async fn answer(
     let row = load(&app, id).await?;
     if row.score.is_some() {
         return Err(refused(AiRefusal::Graded));
+    }
+    if body.expected_turns.is_some_and(|n| n != row.lines.len()) {
+        return Err(refused(AiRefusal::Stale));
     }
     if !row.awaiting_answer() {
         return Err(refused(AiRefusal::NotAwaitingAnswer));

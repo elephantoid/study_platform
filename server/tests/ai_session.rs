@@ -584,6 +584,26 @@ async fn input_and_state_errors() {
     );
     let (s, _) = app.answer(id, "   ").await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+    // A retry built on an older transcript (1 turn seen, 3 stored) is refused, not misfiled.
+    let (_, v) = app.answer(id, "TTL 만료 를 씁니다.").await;
+    assert!(v["next"].is_object(), "{v}");
+    let (s, v) = app
+        .post(
+            &format!("/api/ai/sessions/{id}/answers"),
+            &json!({"text": "TTL 만료 를 씁니다.", "expectedTurns": 1}),
+        )
+        .await;
+    assert_eq!(
+        (s, v["error"]["code"].as_str()),
+        (StatusCode::CONFLICT, Some("AI_SESSION_CHANGED"))
+    );
+    let (s, _) = app
+        .post(
+            &format!("/api/ai/sessions/{id}/answers"),
+            &json!({"text": "쓰기 시 무효화 도 합니다.", "expectedTurns": 3}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
     let (s, _) = app.answer(id, "\u{0}TTL 만료").await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "control characters are refused");
     let (s, _) = app

@@ -421,7 +421,7 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 | 메서드·경로 | 본문 | 응답 |
 |---|---|---|
 | `POST /api/ai/sessions` | `{ cardId, mockSessionId? }` | `201 { sessionId, cardId, mockSessionId?, question: { target: "main", text, fromModel }, maxFollowUps, minFollowUps }`. 카드는 10점 루브릭이 있는 open 이어야 한다 (아니면 `400`). `mockSessionId` 는 그 카드가 든 열린 모의 세션 |
-| `POST /api/ai/sessions/{id}/answers` | `{ text }` (1–8192 바이트, 줄바꿈·탭 외 제어 문자 금지, 본문 16 KiB) | `{ sessionId, next: { target, text, fromModel } \| null, followUpsAsked }`. `next: null` 이면 채점 차례 |
+| `POST /api/ai/sessions/{id}/answers` | `{ text, expectedTurns? }` (1–8192 바이트, 줄바꿈·탭 외 제어 문자 금지, 본문 16 KiB). `expectedTurns` = 화면에 있는 턴 수. 다르면 `409 AI_SESSION_CHANGED` (응답을 잃은 재시도가 못 본 질문의 답으로 들어가지 않는다) | `{ sessionId, next: { target, text, fromModel } \| null, followUpsAsked }`. `next: null` 이면 채점 차례 |
 | `POST /api/ai/sessions/{id}/grade` | 없음 | `{ sessionId, cached, total, verdict, readinessScore, criteria, deductions, mustHaveMissing, uncited, axes, feedbackKo, outsideCardNote }`. 두 번째 호출(동시 호출 포함)은 저장된 결과. 질문이 열려 있고 답한 꼬리질문이 2개 미만이면 `409 AI_SESSION_OPEN` |
 | `GET /api/ai/sessions/{id}` | | `{ sessionId, cardId, mockSessionId?, model, createdAt, turns: [{ kind, target?, text, fromModel? }], awaitingAnswer, score? }` |
 | `DELETE /api/ai/sessions/{id}` | | `204`. 대화와 점수를 지운다. 모의 답에 복사된 `ai_score` 는 남는다 |
