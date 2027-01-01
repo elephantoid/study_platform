@@ -199,7 +199,7 @@ macOS 한국어 음성(`say -v Yuna`)으로 만든 43초 발표문과, 그것을
 |---|---|---|---|
 | **A1** | `feat(server)` 로컬 AI 연결 | `Config`: `STUDY_LLM_URL`(기본 `http://127.0.0.1:11434`)·`STUDY_LLM_MODEL`(기본 `gemma4:12b`)·`STUDY_STT_URL`(기본 `http://127.0.0.1:8178`)·`STUDY_STT_PATH_SECRET`(비밀값, `Debug` 가림), 루프백 허용 목록, `reqwest` 기반 Ollama 클라이언트(`/api/chat` + `format` + `think`), 기동 때 `/api/tags` 로 모델·digest 확인, 클라우드 모델 차단, 세마포어·시간 제한, AI 라우트는 토큰 있을 때만, **외부 호출 0 보장 테스트 4종**(§4.1), SELF_HOSTING 에 호스트 서비스 안내(`brew services start ollama`, whisper-server launchd), compose 의 server 에 AI env·`mem_limit` 256m (~~`extra_hosts`~~ — §3 A1 실측으로 뺌) | ±450 |
 | **A2** | `feat(server)` AI 면접관 세션 API | 1판과 같음 (세션·턴·점수 테이블, `mock_answer.ai_score`, 선택 규칙, 인용 검증, 준비도 AI 점수 기준). 추가: **GRADER 평가 세트를 로컬 모델로 실행**해 `gemma4:12b` 대 `qwen3:8b` 를 고르고 결과를 PR 에 붙인다 | ±850 |
-| **A3** | `feat(ui)` AI 면접관 화면 | 1판과 같음. 외부 전송 동의 화면은 **빼고**, 대신 "로컬 모델 채점 — 참고용 한계" 안내를 첫 실행 때 1회 | ±650 |
+| **A3** | `feat(ui)` AI 면접관 화면 | 1판과 같음. 외부 전송 동의 화면은 **빼고**, 대신 "로컬 모델 채점 — 참고용 한계" 안내를 첫 실행 때 1회. **구현 메모**: 화면은 `/interview/ai/[cardId]`(모의면접 문항에서 새 탭 링크, `?mock=` 로 세션에 묶음). 모의면접 자가평가 칸에 AI 점수를 자동으로 채우는 연결(`aiSessionId`)은 준비도 반영(결정 11)과 함께 켠다 — 지금은 API 만 있다. Host 허용 목록은 `STUDY_ALLOWED_HOSTS` 로 넓히고, k8s 프로브는 `Host: localhost` 를 보낸다 | ±650 |
 | **B1** | `feat` 화이트보드 (설계) | 1판 + §5.4 의 판독 수정·텍스트 경로 | ±600 |
 | **B2** | `feat` 손코딩 + 숨은 테스트 | 1판 그대로 (계약 변경, `judge` 컨테이너). LLM 과 무관해 바뀌지 않는다 | ±900 |
 | **C1** | `feat(server)` 발표 평가 | whisper-server 클라이언트(세그먼트 타임스탬프 사용, `-nt` 류 모드 금지를 테스트로 고정), 시간·침묵 계산, 발표 루브릭·청중 질문 | ±450 |

@@ -20,6 +20,8 @@ services:
       STUDY_API_URL: ${WEB_STUDY_API_URL-http://server:8080}
       # 설정하면 복습 평가(POST)에 Bearer 토큰을 붙인다. server 와 같은 값. 브라우저로는 가지 않는다.
       STUDY_API_TOKEN: ${STUDY_API_TOKEN:-}
+      # localhost·127.0.0.1·*.localhost 말고 다른 이름(Tailscale 등)으로 열 때만. 쉼표 구분 (proxy.ts, DNS rebinding).
+      STUDY_ALLOWED_HOSTS: ${STUDY_ALLOWED_HOSTS:-}
     # server 가 healthy(콘텐츠 검증 통과)가 된 뒤에 뜬다. server 가 나중에 죽으면 카드 페이지만 500 이 된다.
     depends_on:
       server:

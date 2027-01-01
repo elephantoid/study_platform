@@ -275,9 +275,23 @@ export function MockInterview({ initialReadiness }: { initialReadiness: Readines
               <Textarea id="mock-memo" value={memo} onChange={(e) => setMemo(e.target.value)} disabled={phase.kind !== "question"} />
             </div>
             {phase.kind === "question" && (
-              <Button type="button" variant="primary" onClick={() => reveal(phase.index, phase.startedAt)} data-testid="mock-reveal">
-                답 공개
-              </Button>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="button" variant="primary" onClick={() => reveal(phase.index, phase.startedAt)} data-testid="mock-reveal">
+                  답 공개
+                </Button>
+                {current.type === "open" && (
+                  // 새 탭: 이 세션의 타이머·메모를 잃지 않는다. 점수는 여기서 자가평가로 매긴다 (AI 점수는 참고용).
+                  <a
+                    href={`/interview/ai/${current.questionId}?mock=${session.sessionId}`}
+                    target="_blank"
+                    rel="noopener"
+                    className="text-sm text-indigo-700 underline underline-offset-2"
+                    data-testid="mock-ai-link"
+                  >
+                    AI 면접관으로 연습 ↗
+                  </a>
+                )}
+              </div>
             )}
             {phase.kind === "revealed" && (
               <>

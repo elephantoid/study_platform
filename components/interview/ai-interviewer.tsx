@@ -1,0 +1,375 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { answerAi, gradeAi, startAi, type AiFail } from "@/app/interview/ai/actions";
+import type { AiAxis, AiBasis, AiScore } from "@/lib/interview/ai-api";
+import { Markdown } from "@/components/common/markdown";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+
+const NOTICE_KEY = "study.ai-interviewer.notice.v1";
+const MAX_ANSWER_BYTES = 8 * 1024;
+
+/** 안내를 본 적이 있는지 (localStorage). 서버 렌더에서는 null: 안내·본문 둘 다 그리지 않는다. */
+const noticeListeners = new Set<() => void>();
+function readNotice(): boolean {
+  try {
+    return window.localStorage.getItem(NOTICE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function subscribeNotice(f: () => void) {
+  noticeListeners.add(f);
+  return () => void noticeListeners.delete(f);
+}
+
+type Turn = { kind: "question"; target: string; text: string; fromModel: boolean } | { kind: "answer"; text: string };
+type Session = { id: number; min: number; max: number };
+
+/** 질문 대상 → 화면 이름 (docs/API.md §8.3 `target`). */
+export function targetLabel(target: string): string {
+  if (target === "main") return "메인 질문";
+  const [kind, rest] = [target.slice(0, target.indexOf(":")), target.slice(target.indexOf(":") + 1)];
+  if (kind === "criterion") return `꼬리질문 · 기준 ${rest}`;
+  if (kind === "pitfall") return "꼬리질문 · 함정 확인";
+  if (kind === "followUp") return "꼬리질문 · 카드";
+  return "꼬리질문";
+}
+
+/** 인용 근거의 카드 필드 경로 → 화면 이름. */
+export function fieldLabel(field: string): string {
+  const parts = field.split(".");
+  if (parts[0] === "rubric") {
+    if (parts[1] === "criteria") return `채점 기준 ${parts[2]}`;
+    if (parts[1] === "modelAnswerKo") return "모범답안";
+    if (parts[1] === "mustHave") return "필수 개념";
+    if (parts[1] === "deductions") return "감점 항목";
+  }
+  if (parts[0] === "pitfalls") return "함정";
+  if (parts[0] === "coreAnswerKo") return "핵심 답";
+  if (parts[0] === "explanation") return "해설";
+  if (parts[0] === "followUps") return parts.at(-1) === "promptMd" ? "꼬리질문" : "꼬리질문 모범답안";
+  return field;
+}
+
+const VERDICT: Record<AiScore["verdict"], { label: string; variant: "success" | "warning" | "danger" }> = {
+  pass: { label: "합격선", variant: "success" },
+  partial: { label: "부분", variant: "warning" },
+  fail: { label: "미달", variant: "danger" },
+};
+
+const AXES: { key: keyof AiScore["axes"]; label: string }[] = [
+  { key: "accuracy", label: "정확성" },
+  { key: "depth", label: "깊이" },
+  { key: "tradeoff", label: "트레이드오프" },
+  { key: "delivery", label: "전달" },
+];
+
+/**
+ * AI 면접관 대화 (docs/AI_INTERVIEWER.md §5.3). 다음 질문은 서버 코드가 고르고, 모델은 판정만 한다.
+ * 첫 실행 때 "로컬 모델 채점 — 참고용" 안내를 한 번 보인다 (이 브라우저의 localStorage).
+ */
+export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { cardId: string; promptMd: string; mockSessionId: number | null; model: string }) {
+  const noticeSeen = React.useSyncExternalStore<boolean | null>(subscribeNotice, readNotice, () => null);
+  const [session, setSession] = React.useState<Session | null>(null);
+  const [turns, setTurns] = React.useState<Turn[]>([]);
+  const [draft, setDraft] = React.useState("");
+  const [busy, setBusy] = React.useState<null | "start" | "answer" | "grade">(null);
+  const [error, setError] = React.useState<AiFail | null>(null);
+  const [score, setScore] = React.useState<AiScore | null>(null);
+
+  const [noticeDismissed, setNoticeDismissed] = React.useState(false);
+
+  function acknowledge() {
+    try {
+      window.localStorage.setItem(NOTICE_KEY, "1");
+    } catch {
+      /* 저장 못 해도 이번에는 넘어간다 */
+    }
+    setNoticeDismissed(true);
+    noticeListeners.forEach((f) => f());
+  }
+
+  const awaiting = turns.at(-1)?.kind === "question";
+  const answeredFollowUps = Math.max(0, turns.filter((t) => t.kind === "answer").length - 1);
+  const canGrade = session !== null && score === null && turns.some((t) => t.kind === "answer") && (!awaiting || answeredFollowUps >= session.min);
+  const bytes = new TextEncoder().encode(draft.trim()).length;
+
+  async function start() {
+    setBusy("start");
+    setError(null);
+    const r = await startAi(cardId, mockSessionId);
+    setBusy(null);
+    if (!r.ok) return setError(r);
+    setSession({ id: r.session.sessionId, min: r.session.minFollowUps, max: r.session.maxFollowUps });
+    setTurns([{ kind: "question", ...r.session.question }]);
+  }
+
+  async function send() {
+    if (!session || !draft.trim() || bytes > MAX_ANSWER_BYTES) return;
+    setBusy("answer");
+    setError(null);
+    const text = draft.trim();
+    const r = await answerAi(session.id, text);
+    setBusy(null);
+    // 실패하면 서버는 아무것도 저장하지 않았다: 답을 입력란에 남겨 다시 보낼 수 있게 한다.
+    if (!r.ok) return setError(r);
+    setDraft("");
+    setTurns((ts) => [...ts, { kind: "answer", text }, ...(r.answered.next ? [{ kind: "question" as const, ...r.answered.next }] : [])]);
+  }
+
+  async function grade() {
+    if (!session) return;
+    setBusy("grade");
+    setError(null);
+    const r = await gradeAi(session.id);
+    setBusy(null);
+    if (!r.ok) return setError(r);
+    setScore(r.score);
+  }
+
+  if (noticeSeen === null) return null;
+  if (!noticeSeen && !noticeDismissed) {
+    return (
+      <Card data-testid="ai-notice">
+        <CardHeader>
+          <CardTitle className="text-base">로컬 모델 채점 — 참고용입니다</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm text-slate-700">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              이 Mac 의 로컬 모델(<code>{model}</code>)이 질문하고 채점합니다. 답은 이 컴퓨터 밖으로 나가지 않고, 비용도 없습니다.
+            </li>
+            <li>작은 모델이라 틀릴 수 있습니다. 점수마다 근거 인용(답의 구간·카드의 구간)을 같이 보여 주니 직접 확인하세요.</li>
+            <li>AI 점수는 아직 준비도에 반영하지 않습니다 (평가 세트 검증 전, 오너 결정 11).</li>
+            <li>답 한 번에 수십 초가 걸릴 수 있습니다. 모델을 쓸 수 없으면 자가평가로 진행합니다.</li>
+          </ul>
+          <Button type="button" variant="primary" onClick={acknowledge} data-testid="ai-notice-ok">
+            알겠습니다
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4" data-testid="ai-interviewer">
+      {error && (
+        <div role="alert" data-testid="ai-error" className="space-y-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+          <p>{error.message}</p>
+          {error.selfGrade && (
+            <Link href={`/questions/${cardId}`} className="underline underline-offset-2" data-testid="ai-self-grade-link">
+              자가평가로 진행
+            </Link>
+          )}
+        </div>
+      )}
+
+      {!session ? (
+        <Card>
+          <CardContent className="space-y-3 pt-6">
+            <Markdown className="text-sm">{promptMd}</Markdown>
+            <Button type="button" variant="primary" disabled={busy !== null} onClick={() => void start()} data-testid="ai-start">
+              {busy === "start" ? "시작하는 중…" : "면접 시작"}
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="space-y-3 pt-6">
+            <ol className="space-y-3" data-testid="ai-transcript" aria-live="polite">
+              {turns.map((t, i) =>
+                t.kind === "question" ? (
+                  <li key={i} className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3" data-testid="ai-question" data-target={t.target}>
+                    <p className="text-xs font-medium text-indigo-800">
+                      면접관 · {targetLabel(t.target)}
+                      {!t.fromModel && t.target !== "main" ? " (카드 질문)" : ""}
+                    </p>
+                    <div className="mt-1 break-words text-sm text-slate-900">{t.target === "main" ? <Markdown>{t.text}</Markdown> : t.text}</div>
+                  </li>
+                ) : (
+                  <li key={i} className="ml-6 whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-800" data-testid="ai-answer">
+                    {t.text}
+                  </li>
+                )
+              )}
+            </ol>
+
+            {awaiting && score === null && (
+              <div className="space-y-2">
+                <label htmlFor="ai-draft" className="text-xs text-slate-600">
+                  내 답 ({bytes}/{MAX_ANSWER_BYTES} 바이트)
+                </label>
+                <Textarea
+                  id="ai-draft"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  rows={6}
+                  disabled={busy !== null}
+                  data-testid="ai-draft"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={busy !== null || !draft.trim() || bytes > MAX_ANSWER_BYTES}
+                    onClick={() => void send()}
+                    data-testid="ai-send"
+                  >
+                    {busy === "answer" ? "면접관이 읽는 중…" : "답하기"}
+                  </Button>
+                  {canGrade && (
+                    <Button type="button" variant="outline" disabled={busy !== null} onClick={() => void grade()} data-testid="ai-grade-early">
+                      여기서 끝내고 채점
+                    </Button>
+                  )}
+                  <span className="text-xs text-slate-500" data-testid="ai-progress">
+                    꼬리질문 {answeredFollowUps}/{session.max} (최소 {session.min})
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {!awaiting && score === null && (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm text-slate-700">면접이 끝났습니다.</p>
+                <Button type="button" variant="primary" disabled={busy !== null} onClick={() => void grade()} data-testid="ai-grade">
+                  {busy === "grade" ? "채점하는 중… (최대 몇 분)" : "채점하기"}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {score && <ScoreView score={score} />}
+    </div>
+  );
+}
+
+function Quote({ label, text, testId }: { label: string; text: string; testId: string }) {
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-baseline gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs" data-testid={testId}>
+      <span className="font-medium text-slate-600">{label}</span>
+      <q className="break-words text-slate-900" data-testid={`${testId}-quote`}>
+        {text}
+      </q>
+    </span>
+  );
+}
+
+function BasisChip({ basis }: { basis: AiBasis }) {
+  return (
+    <span data-field={basis.field}>
+      <Quote label={`카드 · ${fieldLabel(basis.field)}`} text={basis.quote} testId="ai-basis" />
+    </span>
+  );
+}
+
+function AxisRow({ label, axis, testId }: { label: string; axis: AiAxis | null; testId: string }) {
+  return (
+    <li className="space-y-1" data-testid={testId}>
+      <p className="text-sm">
+        <span className="font-medium text-slate-800">{label}</span>{" "}
+        {axis ? <strong className="tabular-nums">{axis.score}/4</strong> : <span className="text-slate-500">근거 없음 (해당 없음)</span>}
+      </p>
+      {axis && (
+        <div className="flex flex-wrap gap-1">
+          <Quote label="답" text={axis.answerQuote} testId="ai-answer-quote" />
+          {axis.basis && <BasisChip basis={axis.basis} />}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function ScoreView({ score }: { score: AiScore }) {
+  const v = VERDICT[score.verdict];
+  return (
+    <Card data-testid="ai-score">
+      <CardHeader>
+        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+          <span>
+            <strong data-testid="ai-total" className="tabular-nums">
+              {score.total}
+            </strong>
+            /10
+          </span>
+          <Badge variant={v.variant} data-testid="ai-verdict">
+            {v.label}
+          </Badge>
+          <span className="text-xs font-normal text-slate-500" data-testid="ai-readiness-score">
+            준비도 환산 {score.readinessScore}/4 (참고용)
+          </span>
+          {score.cached && <span className="text-xs font-normal text-slate-500">저장된 채점</span>}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <section>
+          <h3 className="text-xs font-semibold text-slate-600">채점 기준</h3>
+          <ul className="mt-1 space-y-2" data-testid="ai-criteria">
+            {score.criteria.map((c) => (
+              <li key={c.id} data-testid={`ai-criterion-${c.id}`} className="space-y-1">
+                <p>
+                  <strong className="tabular-nums">
+                    {c.awarded}/{c.points}
+                  </strong>{" "}
+                  <span className="text-slate-800">{c.desc}</span>
+                  {score.uncited.includes(c.id) && (
+                    <Badge variant="danger" className="ml-1" data-testid={`ai-uncited-${c.id}`}>
+                      근거가 답에 없어 0점
+                    </Badge>
+                  )}
+                </p>
+                {c.evidence && c.awarded > 0 && <Quote label="답" text={c.evidence} testId="ai-evidence" />}
+              </li>
+            ))}
+          </ul>
+        </section>
+        {score.deductions.length > 0 && (
+          <section>
+            <h3 className="text-xs font-semibold text-slate-600">감점</h3>
+            <ul className="mt-1 list-disc pl-5" data-testid="ai-deductions">
+              {score.deductions.map((d, i) => (
+                <li key={i}>
+                  {d.desc} ({d.points})
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {score.mustHaveMissing.length > 0 && (
+          <p className="text-slate-700" data-testid="ai-must-have-missing">
+            빠진 필수 개념: {score.mustHaveMissing.join(", ")}
+          </p>
+        )}
+        <section>
+          <h3 className="text-xs font-semibold text-slate-600">피드백 축 (1–4)</h3>
+          <ul className="mt-1 space-y-2" data-testid="ai-axes">
+            {AXES.map((a) => (
+              <AxisRow key={a.key} label={a.label} axis={score.axes[a.key]} testId={`ai-axis-${a.key}`} />
+            ))}
+          </ul>
+        </section>
+        {score.feedbackKo && (
+          <section>
+            <h3 className="text-xs font-semibold text-slate-600">피드백</h3>
+            <p className="mt-1 whitespace-pre-wrap text-slate-800" data-testid="ai-feedback">
+              {score.feedbackKo}
+            </p>
+          </section>
+        )}
+        {score.outsideCardNote && (
+          <aside className="rounded-lg border border-amber-200 bg-amber-50 p-3" data-testid="ai-outside-note">
+            <p className="text-xs font-semibold text-amber-900">카드 밖 의견 — 점수에 반영하지 않음</p>
+            <p className="mt-1 whitespace-pre-wrap text-amber-900">{score.outsideCardNote}</p>
+          </aside>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

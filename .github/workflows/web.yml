@@ -88,6 +88,23 @@ jobs:
           STUDY_API_URL: http://127.0.0.1:8080
       # 위 통과가 파일 로더 덕이 아니라는 확인: API 를 끄면 카드 페이지는 500(파일로 되돌아가지 않음), 정적 `/` 는 200.
       - if: steps.srv.outputs.present == 'true'
+        # AI 면접관 (docs/AI_INTERVIEWER.md §7): 토큰을 켠 Rust 서버 + 가짜 Ollama(키워드 판정). 실제 모델·외부 호출 없음.
+        # 토큰은 이 실행에서만 만든다. 앞 단계와 DB 를 나누어 FSRS 숫자를 흔들지 않는다.
+        name: AI interviewer e2e (token + fake Ollama)
+        run: |
+          pkill -f target/release/study-server || true; sleep 1
+          npx tsx tests/e2e/ollama-mock.ts > ollama-mock.log 2>&1 &
+          for i in $(seq 30); do curl -fsS -o /dev/null http://127.0.0.1:11555/api/tags && break; sleep 0.5; done
+          export STUDY_API_TOKEN="$(openssl rand -hex 24)"
+          STUDY_DB_PATH="$RUNNER_TEMP/ai-e2e.db" ./server/target/release/study-server > server-ai.log 2>&1 &
+          node tests/parity/wait-for-api.mjs || { cat server-ai.log; exit 1; }
+          npx playwright test tests/e2e/ai-interviewer.spec.ts --no-deps
+        env:
+          CI: "1"
+          STUDY_API_URL: http://127.0.0.1:8080
+          STUDY_LLM_URL: http://127.0.0.1:11555
+          STUDY_AI_E2E: "1"
+      - if: steps.srv.outputs.present == 'true'
         name: web fails closed when the API is down
         run: |
           pkill -f target/release/study-server
@@ -108,5 +125,7 @@ jobs:
             playwright-report/
             test-results/
             server.log
+            server-ai.log
+            ollama-mock.log
             web.log
           retention-days: 7

@@ -70,6 +70,10 @@ spec:
             httpGet:
               path: /
               port: http
+              # web 은 Host 허용 목록 밖(파드 IP)을 400 으로 막는다 (proxy.ts, DNS rebinding).
+              httpHeaders:
+                - name: Host
+                  value: localhost
             periodSeconds: 2
             failureThreshold: 30
           # `/` 는 정적 페이지라 API 장애와 무관하다. API 가 죽으면 카드 페이지만 500 이 되고 강의·대시보드는 남는다.
@@ -77,6 +81,10 @@ spec:
             httpGet:
               path: /
               port: http
+              # web 은 Host 허용 목록 밖(파드 IP)을 400 으로 막는다 (proxy.ts, DNS rebinding).
+              httpHeaders:
+                - name: Host
+                  value: localhost
             periodSeconds: 10
             timeoutSeconds: 3
           # 프로세스가 죽었는지만 본다. 나중에 DB 가 붙어도 DB 장애로 재시작되지 않는다.

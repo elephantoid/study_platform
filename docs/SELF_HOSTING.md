@@ -110,7 +110,7 @@ docker compose logs -f web server
 
 AI 면접관·화이트보드·발표 연습은 **이 Mac 에서 도는 모델만** 쓴다 (`docs/AI_INTERVIEWER.md`). 유료 API 키는 없다. 모델 서버 두 개는 GPU(Metal)를 써야 해서 컨테이너가 아니라 **호스트의 launchd 사용자 에이전트**로 띄우고, **127.0.0.1 에만** 바인딩한다. 컨테이너 server 는 `host.docker.internal` 로 닿는다. 꺼져 있으면 AI 화면은 자가평가로 진행한다 (`503 AI_UNAVAILABLE`).
 
-AI 라우트는 `STUDY_API_TOKEN` 이 있어야 생긴다. `.env` 에 토큰부터 넣는다.
+AI 라우트는 `STUDY_API_TOKEN` 이 있어야 생긴다. `.env` 에 토큰부터 넣는다. 화면은 `/interview/ai/<카드 id>` (모의면접 문항의 "AI 면접관으로 연습") 이다.
 
 **1. Ollama** (모델 약 8 GB)
 
@@ -253,6 +253,7 @@ docker compose down                               # 컨테이너·네트워크 �
 | `package.json 이 없다` / `"/package-lock.json": not found` | 앱이 없는 브랜치다. 위 **전제** 참고 |
 | `port is already allocated` | `.env` 의 `WEB_PORT`·`SERVER_PORT` 를 바꾼다 |
 | `unhealthy` | `docker compose logs web`. 앱이 루트(`/`)에서 2xx 를 주는지 본다 |
+| 브라우저에 `Bad Request: host not allowed` | web 은 `localhost`·`127.0.0.0/8`·`[::1]`·`*.localhost` 만 받는다 (DNS rebinding 방어, `proxy.ts`). 다른 이름(Tailscale·LAN 이름)으로 열면 `.env` 의 `STUDY_ALLOWED_HOSTS` 에 쉼표로 넣는다. IP 로 열지 말고 이름을 쓴다 |
 | server 가 `Restarting` / 바로 종료 | `docker compose logs server`. 콘텐츠 검증 실패면 원인 목록이 찍힌다 (`make check`·`make server-test` 로 재현) |
 | server `Permission denied` (마운트) | 컨테이너 사용자 65532 가 `content/` 를 읽을 수 있어야 한다. 파일이 `600` 이면 `644` 로 |
 | server 가 `cannot open the review database` 로 종료 | `/data` 에 쓸 수 없다. 기본 볼륨이면 생기지 않는다. `STUDY_DATA=./data` 로 바꿨다면 그 디렉터리 소유자를 65532 로 (`sudo chown 65532:65532 data`, macOS Docker Desktop 은 불필요) |
