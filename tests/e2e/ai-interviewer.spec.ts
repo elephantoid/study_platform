@@ -174,9 +174,12 @@ test.describe("AI 모드", () => {
 
     async function openWhiteboard(page: Page) {
       await page.goto(URL);
+      // open() 과 같이: 안내·본문 중 하나가 hydration 뒤 보일 때까지 기다린다.
       const ok = page.getByTestId("ai-notice-ok");
-      if (await ok.isVisible().catch(() => false)) await ok.click();
-      await page.getByTestId("ai-mode-whiteboard").click();
+      const mode = page.getByTestId("ai-mode-whiteboard");
+      await expect(ok.or(mode).first()).toBeVisible();
+      if (await ok.isVisible()) await ok.click();
+      await mode.click();
       await expect(page.getByTestId("wb-input")).toBeVisible();
     }
 
