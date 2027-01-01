@@ -1,0 +1,663 @@
+//! AI interviewer sessions (`docs/API.md` §8.3) against a keyword-judging fake Ollama: the
+//! fake marks a criterion covered when the answers contain its keyword, so the tests can show
+//! that the follow-up depends on the answer, that quotes are checked, and how grading, the
+//! result cache and the mock link behave, all without a model.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use axum::body::Body;
+use axum::extract::State;
+use axum::http::{Request, StatusCode, header};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use chrono::FixedOffset;
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use study_server::ai::Llm;
+use study_server::config::Config;
+use study_server::content::{self, Store};
+use study_server::mock::ScoreBasis;
+use study_server::review::{Db, Review};
+use tower::ServiceExt;
+
+const TOKEN: &str = "test-token-0123456789";
+
+/// (criterion id, points, keyword). The keyword is in the criterion's `desc`, so it is also a
+/// valid `basis.quote`.
+const CRITERIA: [(&str, u32, &str); 3] = [
+    ("c1", 4, "TTL 만료"),
+    ("c2", 3, "쓰기 시 무효화"),
+    ("c3", 3, "핫 키 분산"),
+];
+const PITFALL_TRIGGER: &str = "무효화는 필요 없다";
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_owned()
+}
+
+fn unique(name: &str) -> PathBuf {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let n = N.fetch_add(1, Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("{name}-{}-{nanos}-{n}", std::process::id()))
+}
+
+fn card_md() -> String {
+    let criteria = CRITERIA.iter().fold(String::new(), |mut out, (id, p, kw)| {
+        let _ = writeln!(
+            out,
+            "    - {{ id: {id}, desc: '{kw} 을 설명한다', points: {p} }}"
+        );
+        out
+    });
+    format!(
+        "---
+id: sd1
+topicId: system-design
+sourceId: interview-original
+type: open
+difficulty: intermediate
+roles: [mle]
+reviewTarget: {{ noteId: n1 }}
+status: draft
+generation: {{ by: claude-code, model: test, at: 2027-01-01 }}
+scopeRefs: [sd-cache]
+coreAnswerKo: {core}
+pitfalls: [캐시 무효화를 잊는다]
+references:
+  - {{ title: System Design Primer, url: 'https://github.com/donnemartin/system-design-primer' }}
+rubric:
+  mustHave: [캐시 무효화]
+  criteria:
+{criteria}  deductions:
+    - {{ desc: 캐시를 원본 저장소로 착각한다, points: -2 }}
+  modelAnswerKo: TTL 과 쓰기 시 무효화를 함께 쓰고 핫 키는 복제로 분산한다.
+followUps:
+  - {{ id: sd1-f1, order: 1, promptMd: 캐시 일관성은 어떻게 맞추나요?, hintKo: h, rubricKeywords: [일관성], modelAnswerKo: 쓰기 경로에서 키를 지운다, maxScore: 10 }}
+  - {{ id: sd1-f2, order: 2, promptMd: 캐시가 죽으면 어떻게 되나요?, hintKo: h, rubricKeywords: [장애], modelAnswerKo: 원본으로 폴백하고 요청을 제한한다, maxScore: 10 }}
+  - {{ id: sd1-f3, order: 3, promptMd: 메모리는 얼마나 필요한가요?, hintKo: h, rubricKeywords: [용량], modelAnswerKo: 작업 집합 크기로 잡는다, maxScore: 10 }}
+---
+
+## 문제
+
+읽기가 많은 서비스에 캐시를 어떻게 두겠습니까?
+
+## 해설
+
+TTL 은 단순하지만 오래된 값을 보여 준다. 쓰기 시 무효화는 일관성이 좋지만 쓰기 경로가 복잡해진다. 이 트레이드오프를 말해야 한다.
+",
+        core = "가".repeat(120),
+    )
+}
+
+const NOTE: &str = "---
+id: n1
+topicId: algorithm
+sourceId: jbee-interview-beginner
+title: t
+canonicalUrl: https://github.com/jbee37142/Interview_Question_for_Beginner
+roles: [mle]
+status: draft
+generation: { by: claude-code, model: test, at: 2026-11-26 }
+---
+- list
+";
+
+fn store() -> Arc<Store> {
+    let dir = unique("ai-session");
+    fs::create_dir_all(dir.join("notes/algorithm")).unwrap();
+    fs::create_dir_all(dir.join("questions/interview")).unwrap();
+    for f in ["schema.json", "sources.yaml", "topics.yaml"] {
+        fs::copy(repo().join("content").join(f), dir.join(f)).unwrap();
+    }
+    fs::write(dir.join("notes/algorithm/n1.md"), NOTE).unwrap();
+    fs::write(dir.join("questions/interview/sd1.md"), card_md()).unwrap();
+    Arc::new(content::load(&dir, &repo().join("pipeline/manifests/videos.json")).unwrap())
+}
+
+// ---------- fake Ollama ----------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Judge {
+    /// Honest keyword judge.
+    Honest,
+    /// Claims every criterion covered, with a basis quote that is not in the card.
+    WrongBasis,
+    /// Grades every criterion full marks with evidence that is not in the answers.
+    InventedEvidence,
+}
+
+#[derive(Clone)]
+struct Fake {
+    judge: Judge,
+    turns: Arc<AtomicUsize>,
+    grades: Arc<AtomicUsize>,
+    /// The card block of every prompt, to check what the model sees.
+    seen_prompts: Arc<Mutex<Vec<String>>>,
+}
+
+fn answers_in(body: &Value) -> String {
+    let last = body["messages"].as_array().unwrap().last().unwrap()["content"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    last.split("<answer>")
+        .skip(1)
+        .filter_map(|s| s.split("</answer>").next())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn turn_reply(judge: Judge, answers: &str) -> Value {
+    let coverage: Vec<Value> = CRITERIA
+        .iter()
+        .map(|(id, _, kw)| match judge {
+            Judge::WrongBasis => json!({"criterionId": id, "status": "covered",
+                "answerQuote": answers.chars().take(12).collect::<String>(),
+                "basis": {"field": format!("rubric.criteria.{id}"), "quote": "카드에 없는 문장이다"}}),
+            _ if answers.contains(kw) => json!({"criterionId": id, "status": "covered",
+                "answerQuote": kw, "basis": {"field": format!("rubric.criteria.{id}"), "quote": kw}}),
+            _ => json!({"criterionId": id, "status": "missing"}),
+        })
+        .collect();
+    let pitfalls: Vec<Value> = if answers.contains(PITFALL_TRIGGER) {
+        vec![json!({"index": 0, "answerQuote": PITFALL_TRIGGER})]
+    } else {
+        vec![]
+    };
+    let mut candidates: Vec<Value> = CRITERIA
+        .iter()
+        .map(|(id, _, kw)| json!({"target": format!("criterion:{id}"), "questionKo": format!("{kw} 은 어떻게 하시겠어요?")}))
+        .collect();
+    candidates.push(json!({"target": "pitfall:0", "questionKo": "무효화가 정말 필요 없나요?"}));
+    json!({"coverage": coverage, "pitfallsHit": pitfalls, "candidates": candidates})
+}
+
+fn grade_reply(judge: Judge, answers: &str) -> Value {
+    let criteria: Vec<Value> = CRITERIA
+        .iter()
+        .map(|(id, p, kw)| match judge {
+            Judge::InventedEvidence => {
+                json!({"id": id, "awarded": p, "evidence": "답에 없는 근거 문장"})
+            }
+            _ if answers.contains(kw) => json!({"id": id, "awarded": p, "evidence": kw}),
+            _ => json!({"id": id, "awarded": 0, "evidence": ""}),
+        })
+        .collect();
+    let quote = CRITERIA
+        .iter()
+        .map(|c| c.2)
+        .find(|kw| answers.contains(kw))
+        .unwrap_or("없음");
+    json!({
+        "criteria": criteria,
+        "deductionsHit": [],
+        "mustHaveCovered": [{"term": "캐시 무효화", "covered": answers.contains("무효화")}],
+        "feedbackKo": "핫 키를 더 다뤄 보세요.",
+        "axes": {
+            "accuracy": {"score": 3, "answerQuote": quote, "basis": {"field": "rubric.criteria.c1", "quote": "TTL 만료"}},
+            "depth": {"score": 2, "answerQuote": quote, "basis": {"field": "followUps.sd1-f1.modelAnswerKo", "quote": "쓰기 경로에서 키를 지운다"}},
+            "tradeoff": {"score": 3, "answerQuote": quote, "basis": {"field": "explanation", "quote": "이 트레이드오프를 말해야 한다"}},
+            "delivery": {"score": 4, "answerQuote": quote},
+        },
+        "outsideCardNote": "카드 밖 의견: Redis Cluster 를 권한다.",
+    })
+}
+
+async fn fake_chat(State(f): State<Fake>, Json(body): Json<Value>) -> Json<Value> {
+    let answers = answers_in(&body);
+    f.seen_prompts.lock().unwrap().push(
+        body["messages"][1]["content"]
+            .as_str()
+            .unwrap_or("")
+            .to_owned(),
+    );
+    let content = if body["think"] == false {
+        f.turns.fetch_add(1, Ordering::SeqCst);
+        turn_reply(f.judge, &answers)
+    } else {
+        f.grades.fetch_add(1, Ordering::SeqCst);
+        grade_reply(f.judge, &answers)
+    };
+    Json(json!({
+        "message": {"role": "assistant", "content": content.to_string()},
+        "done": true,
+        "done_reason": "stop",
+    }))
+}
+
+async fn fake(judge: Judge) -> (SocketAddr, Fake) {
+    let f = Fake {
+        judge,
+        turns: Arc::default(),
+        grades: Arc::default(),
+        seen_prompts: Arc::default(),
+    };
+    let app = Router::new()
+        .route(
+            "/api/tags",
+            get(|| async { Json(json!({"models": [{"name": "gemma4:12b", "model": "gemma4:12b", "digest": "d1g"}]})) }),
+        )
+        .route("/api/chat", post(fake_chat))
+        .with_state(f.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (addr, f)
+}
+
+// ---------- app ----------
+
+struct App {
+    store: Arc<Store>,
+    db: PathBuf,
+    llm_url: String,
+    token: bool,
+    basis: ScoreBasis,
+}
+
+impl App {
+    fn new(addr: SocketAddr) -> Self {
+        Self {
+            store: store(),
+            db: unique("ai-session").with_extension("db"),
+            llm_url: format!("http://{addr}"),
+            token: true,
+            basis: ScoreBasis::SelfScore,
+        }
+    }
+
+    async fn send(&self, req: Request<Body>) -> (StatusCode, Value) {
+        let url = self.llm_url.clone();
+        let token = self.token;
+        let cfg = Config::from_lookup(move |k| match k {
+            "STUDY_LLM_URL" => Some(url.clone()),
+            "STUDY_API_TOKEN" if token => Some(TOKEN.into()),
+            _ => None,
+        })
+        .unwrap();
+        let review = Review::new(
+            Db::open(&self.db).unwrap(),
+            20,
+            FixedOffset::east_opt(9 * 3600).unwrap(),
+            cfg.api_token.clone(),
+            Arc::new(chrono::Utc::now),
+        );
+        let llm = Llm::new(&cfg.ai).unwrap();
+        let res = study_server::api::router_full(
+            self.store.clone(),
+            Arc::new(review),
+            Some(llm),
+            self.basis,
+        )
+        .oneshot(req)
+        .await
+        .unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    fn req(method: &str, uri: &str) -> axum::http::request::Builder {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
+    }
+
+    async fn post(&self, uri: &str, body: &Value) -> (StatusCode, Value) {
+        self.send(
+            Self::req("POST", uri)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+    }
+
+    async fn post_empty(&self, uri: &str) -> (StatusCode, Value) {
+        self.send(Self::req("POST", uri).body(Body::empty()).unwrap())
+            .await
+    }
+
+    async fn get(&self, uri: &str) -> (StatusCode, Value) {
+        self.send(Self::req("GET", uri).body(Body::empty()).unwrap())
+            .await
+    }
+
+    async fn start(&self) -> i64 {
+        let (s, v) = self
+            .post("/api/ai/sessions", &json!({"cardId": "sd1"}))
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{v}");
+        assert_eq!(v["question"]["target"], "main");
+        assert!(v["question"]["text"].as_str().unwrap().contains("캐시"));
+        v["sessionId"].as_i64().unwrap()
+    }
+
+    async fn answer(&self, id: i64, text: &str) -> (StatusCode, Value) {
+        self.post(
+            &format!("/api/ai/sessions/{id}/answers"),
+            &json!({"text": text}),
+        )
+        .await
+    }
+}
+
+/// Answer X lacks c3, Y lacks c1, Z steps on the pitfall: the first follow-up differs.
+#[tokio::test]
+async fn the_first_follow_up_depends_on_the_answer() {
+    let (addr, _) = fake(Judge::Honest).await;
+    let app = App::new(addr);
+    for (answer, target) in [
+        (
+            "TTL 만료 로 오래된 값을 줄이고 쓰기 시 무효화 를 합니다.",
+            "criterion:c3",
+        ),
+        (
+            "쓰기 시 무효화 를 하고 핫 키 분산 을 합니다.",
+            "criterion:c1",
+        ),
+        (
+            "TTL 만료, 쓰기 시 무효화, 핫 키 분산 다 하지만 무효화는 필요 없다 고 봅니다.",
+            "pitfall:0",
+        ),
+    ] {
+        let id = app.start().await;
+        let (s, v) = app.answer(id, answer).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["next"]["target"], target, "{answer}");
+        assert_eq!(v["next"]["fromModel"], true);
+    }
+}
+
+/// A coverage claim whose basis quote is not in the card counts as missing; so does one whose
+/// answer quote is not in the answers.
+#[tokio::test]
+async fn uncited_coverage_counts_as_missing() {
+    let (addr, _) = fake(Judge::WrongBasis).await;
+    let app = App::new(addr);
+    let id = app.start().await;
+    let (_, v) = app
+        .answer(id, "TTL 만료, 쓰기 시 무효화, 핫 키 분산 전부 합니다.")
+        .await;
+    // All three "covered" claims are rejected: the biggest missing criterion comes first.
+    assert_eq!(v["next"]["target"], "criterion:c1", "{v}");
+}
+
+#[tokio::test]
+async fn full_interview_then_grade_then_cache() {
+    let (addr, fake) = fake(Judge::Honest).await;
+    let app = App::new(addr);
+    let id = app.start().await;
+    let (_, v) = app.answer(id, "TTL 만료 를 씁니다.").await;
+    assert_eq!(v["next"]["target"], "criterion:c2");
+    let (_, v) = app.answer(id, "쓰기 시 무효화 도 합니다.").await;
+    assert_eq!(v["next"]["target"], "criterion:c3");
+    let (_, v) = app.answer(id, "핫 키 분산 은 복제로 합니다.").await;
+    // Everything covered and 2 follow-ups asked: the interview ends.
+    assert_eq!(v["next"], Value::Null, "{v}");
+    assert_eq!(v["followUpsAsked"], 2);
+    let (s, v) = app.answer(id, "더 말할게요").await;
+    assert_eq!(
+        (s, v["error"]["code"].as_str()),
+        (StatusCode::CONFLICT, Some("AI_SESSION_DONE"))
+    );
+
+    let (s, g) = app
+        .post_empty(&format!("/api/ai/sessions/{id}/grade"))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{g}");
+    assert_eq!(g["total"], 10);
+    assert_eq!(g["verdict"], "pass");
+    assert_eq!(g["readinessScore"], 4);
+    assert_eq!(g["cached"], false);
+    assert_eq!(
+        g["axes"]["accuracy"]["basis"]["field"],
+        "rubric.criteria.c1"
+    );
+    assert_eq!(g["axes"]["tradeoff"]["score"], 3);
+    assert_eq!(g["axes"]["delivery"]["score"], 4);
+    assert!(g["outsideCardNote"].as_str().unwrap().contains("카드 밖"));
+    assert_eq!(fake.grades.load(Ordering::SeqCst), 1);
+
+    // Same session again: the stored score, no model call.
+    let (_, again) = app
+        .post_empty(&format!("/api/ai/sessions/{id}/grade"))
+        .await;
+    assert_eq!(again["cached"], true);
+    assert_eq!(again["total"], 10);
+    let (s, v) = app.answer(id, "추가").await;
+    assert_eq!(
+        (s, v["error"]["code"].as_str()),
+        (StatusCode::CONFLICT, Some("AI_SESSION_GRADED"))
+    );
+
+    // A second session with the very same transcript: served from the D6 cache.
+    let id2 = app.start().await;
+    for a in [
+        "TTL 만료 를 씁니다.",
+        "쓰기 시 무효화 도 합니다.",
+        "핫 키 분산 은 복제로 합니다.",
+    ] {
+        app.answer(id2, a).await;
+    }
+    let (_, g2) = app
+        .post_empty(&format!("/api/ai/sessions/{id2}/grade"))
+        .await;
+    assert_eq!(g2["cached"], true);
+    assert_eq!(
+        fake.grades.load(Ordering::SeqCst),
+        1,
+        "cache hit must not call the model"
+    );
+
+    // The transcript is kept, in order, with the score.
+    let (_, s) = app.get(&format!("/api/ai/sessions/{id}")).await;
+    let turns = s["turns"].as_array().unwrap();
+    assert_eq!(turns.len(), 6);
+    assert_eq!(turns[0]["target"], "main");
+    assert_eq!(turns[1]["kind"], "answer");
+    assert_eq!(s["awaitingAnswer"], false);
+    assert_eq!(s["score"]["total"], 10);
+
+    // Prompts carry the card's citable fields.
+    let prompt = fake.seen_prompts.lock().unwrap()[0].clone();
+    assert!(prompt.contains("[rubric.criteria.c1]") && prompt.contains("[pitfalls.0]"));
+}
+
+/// Evidence that is not in the answers scores 0 and is listed as uncited (GRADER D3).
+#[tokio::test]
+async fn invented_evidence_scores_nothing() {
+    let (addr, _) = fake(Judge::InventedEvidence).await;
+    let app = App::new(addr);
+    let id = app.start().await;
+    app.answer(id, "TTL 만료 를 씁니다.").await;
+    let (_, g) = app
+        .post_empty(&format!("/api/ai/sessions/{id}/grade"))
+        .await;
+    assert_eq!(g["total"], 0, "{g}");
+    assert_eq!(g["verdict"], "fail");
+    assert_eq!(g["readinessScore"], 1);
+    assert_eq!(g["uncited"], json!(["c1", "c2", "c3"]));
+}
+
+/// The card's own follow-ups fill in when the model has no candidate, and the interview stops
+/// at four follow-ups.
+#[tokio::test]
+async fn at_most_four_follow_ups() {
+    let (addr, _) = fake(Judge::Honest).await;
+    let app = App::new(addr);
+    let id = app.start().await;
+    let mut targets = vec![];
+    let mut next = app.answer(id, "잘 모르겠습니다.").await.1;
+    while !next["next"].is_null() {
+        targets.push(next["next"]["target"].as_str().unwrap().to_owned());
+        next = app.answer(id, "역시 모르겠습니다.").await.1;
+    }
+    assert_eq!(
+        targets,
+        [
+            "criterion:c1",
+            "criterion:c2",
+            "criterion:c3",
+            "followUp:sd1-f1"
+        ]
+    );
+    assert_eq!(next["followUpsAsked"], 4);
+
+    // Nothing citable in the answers: no axis has a checked quote, every one is null.
+    let (_, g) = app
+        .post_empty(&format!("/api/ai/sessions/{id}/grade"))
+        .await;
+    assert_eq!(g["total"], 0, "{g}");
+    for a in ["accuracy", "depth", "tradeoff", "delivery"] {
+        assert_eq!(g["axes"][a], Value::Null, "{a}");
+    }
+}
+
+#[tokio::test]
+async fn input_and_state_errors() {
+    let (addr, _) = fake(Judge::Honest).await;
+    let app = App::new(addr);
+    let id = app.start().await;
+    let (s, v) = app
+        .post_empty(&format!("/api/ai/sessions/{id}/grade"))
+        .await;
+    assert_eq!(
+        (s, v["error"]["code"].as_str()),
+        (StatusCode::CONFLICT, Some("AI_NOTHING_ANSWERED"))
+    );
+    let big = "가".repeat(3000); // 9000 bytes
+    let (s, v) = app.answer(id, &big).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    let huge = "a".repeat(20_000);
+    let (s, _) = app.answer(id, &huge).await;
+    assert_eq!(s, StatusCode::PAYLOAD_TOO_LARGE);
+    let (s, v) = app.answer(999, "답").await;
+    assert_eq!(
+        (s, v["error"]["code"].as_str()),
+        (StatusCode::NOT_FOUND, Some("AI_SESSION_NOT_FOUND"))
+    );
+    let (s, _) = app.answer(id, "   ").await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = app
+        .post("/api/ai/sessions", &json!({"cardId": "nope"}))
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = app
+        .post("/api/ai/sessions", &json!({"cardId": "sd1", "x": 1}))
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = app
+        .send(
+            App::req("DELETE", &format!("/api/ai/sessions/{id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = app.get(&format!("/api/ai/sessions/{id}")).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+/// Model down: the answer is not stored, so the client can send it again.
+#[tokio::test]
+async fn failed_model_call_stores_nothing() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let down = listener.local_addr().unwrap();
+    drop(listener);
+    let app = App::new(down);
+    let id = app.start().await;
+    let (s, v) = app.answer(id, "TTL 만료 를 씁니다.").await;
+    assert_eq!(
+        (s, v["error"]["code"].as_str()),
+        (StatusCode::SERVICE_UNAVAILABLE, Some("AI_UNAVAILABLE"))
+    );
+    let (_, s) = app.get(&format!("/api/ai/sessions/{id}")).await;
+    assert_eq!(s["turns"].as_array().unwrap().len(), 1);
+    assert_eq!(s["awaitingAnswer"], true);
+}
+
+/// The accepted AI score rides on the mock answer; readiness counts it only on the AI basis,
+/// and then only answers that have one (decision 1).
+#[tokio::test]
+async fn mock_answers_carry_the_ai_score() {
+    let (addr, _) = fake(Judge::Honest).await;
+    let mut app = App::new(addr);
+    let (s, created) = app
+        .post("/api/mock/sessions", &json!({"domain": "sd", "count": 1}))
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{created}");
+    let mock = created["sessionId"].as_i64().unwrap();
+    let (s, v) = app
+        .post(
+            "/api/ai/sessions",
+            &json!({"cardId": "sd1", "mockSessionId": mock}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let ai = v["sessionId"].as_i64().unwrap();
+    app.answer(ai, "TTL 만료 를 씁니다.").await;
+
+    // Not graded yet: refused.
+    let body = json!({"cardId": "sd1", "selfScore": 3, "elapsedSec": 90, "aiSessionId": ai});
+    let (s, _) = app
+        .post(&format!("/api/mock/sessions/{mock}/answers"), &body)
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (_, graded) = app
+        .post_empty(&format!("/api/ai/sessions/{ai}/grade"))
+        .await;
+    let ai_score = graded["readinessScore"].as_i64().unwrap();
+    assert_eq!(ai_score, 2, "c1 only: 4 points → partial");
+    let (s, v) = app
+        .post(&format!("/api/mock/sessions/{mock}/answers"), &body)
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["aiSessionId"], ai);
+
+    let (_, ready) = app.get("/api/mock/readiness").await;
+    assert_eq!(ready["basis"], "self");
+    let sd = |r: &Value| {
+        r["domains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["id"] == "sd")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(sd(&ready)["score"], 3.0);
+    app.basis = ScoreBasis::Ai;
+    let (_, ready) = app.get("/api/mock/readiness").await;
+    assert_eq!(ready["basis"], "ai");
+    assert_eq!(sd(&ready)["score"], 2.0);
+    assert_eq!(sd(&ready)["answeredCards"], 1);
+}
+
+#[tokio::test]
+async fn ai_session_routes_need_the_token() {
+    let (addr, _) = fake(Judge::Honest).await;
+    let mut app = App::new(addr);
+    app.token = false;
+    let (s, _) = app
+        .post("/api/ai/sessions", &json!({"cardId": "sd1"}))
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}

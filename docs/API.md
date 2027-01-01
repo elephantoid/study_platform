@@ -29,10 +29,12 @@
 | 401 | `UNAUTHORIZED` | `STUDY_API_TOKEN` 이 설정됐는데 쓰기 요청에 맞는 Bearer 토큰이 없다. `WWW-Authenticate: Bearer` 동반 |
 | 404 | `CARD_NOT_FOUND` | 형식은 맞지만 없는 카드 |
 | 404 | `MOCK_SESSION_NOT_FOUND` | 없는 모의면접 세션 (id 가 양의 정수가 아닌 경우 포함, §6) |
+| 404 | `AI_SESSION_NOT_FOUND` | 없는 AI 면접 세션 (id 가 양의 정수가 아닌 경우 포함, §8.3) |
 | 404 | `NOT_FOUND` | 없는 경로 |
 | 405 | `METHOD_NOT_ALLOWED` | 그 경로가 받지 않는 메서드 |
 | 409 | `MOCK_POOL_EMPTY` · `MOCK_SESSION_FINISHED` · `MOCK_ALREADY_ANSWERED` · `MOCK_NOTHING_ANSWERED` | 모의면접 세션 상태와 맞지 않는 쓰기 (§6) |
-| 413 | `PAYLOAD_TOO_LARGE` | 요청 본문이 1 KiB 초과 |
+| 409 | `AI_SESSION_GRADED` · `AI_SESSION_DONE` · `AI_SESSION_CHANGED` · `AI_NOTHING_ANSWERED` | AI 면접 세션 상태와 맞지 않는 쓰기 (§8.3) |
+| 413 | `PAYLOAD_TOO_LARGE` | 요청 본문이 1 KiB 초과 (AI 답 라우트만 16 KiB, §8.3) |
 | 429 | `AI_BUSY` | 로컬 모델 호출이 하나 돌고 하나 기다리는 중 (§8) |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 본문이 있는 요청의 `Content-Type` 이 `application/json` 이 아님 |
 | 500 | `STORAGE_ERROR` | DB 읽기·쓰기 실패. 원인은 서버 로그에만 남긴다 |
@@ -155,6 +157,7 @@
 | `STUDY_LLM_MODEL` | `gemma4:12b` | Ollama 모델 이름. `cloud` 가 들어간 이름은 기동 실패 |
 | `STUDY_STT_URL` | `http://127.0.0.1:8178` | whisper.cpp `whisper-server`. 규칙은 `STUDY_LLM_URL` 과 같다 |
 | `STUDY_STT_PATH_SECRET` | (없음) | `whisper-server --request-path` 의 비밀 경로 (16자 이상 `[A-Za-z0-9_-]`). 없으면 음성 입력이 꺼진다 |
+| `STUDY_AI_READINESS` | `0` | `1`·`true` 면 준비도(§6)가 자가 점수 대신 AI 채점 점수를 센다 (오너 결정 11 게이트를 통과한 뒤에만 켠다, §8.3). AI 라우트가 없으면 무시된다 |
 
 기본값은 레포 루트에서 실행한다고 가정한다 (`make -f mk/rust.mk server-run`). 시크릿은 `STUDY_API_TOKEN`·`STUDY_STT_PATH_SECRET` 이고 로그·오류 메시지·`Debug` 에 찍지 않는다.
 
@@ -332,13 +335,16 @@ TODO (GRADER.md §6 순서상 아직 아님):
 
 ### `POST /api/mock/sessions/{id}/answers`
 
-본문 `{ "cardId", "selfScore": 1–4, "elapsedSec": 0–86400 }`. 응답 `{ sessionId, questionId, selfScore, elapsedSec, reviewState, nextDue }`(`reviewState`·`nextDue` 는 FSRS 기록 뒤 상태).
+본문 `{ "cardId", "selfScore": 1–4, "elapsedSec": 0–86400, "aiSessionId"?: <id> }`. 응답 `{ sessionId, questionId, selfScore, elapsedSec, aiSessionId?, reviewState, nextDue }`(`reviewState`·`nextDue` 는 FSRS 기록 뒤 상태).
+
+`aiSessionId` 를 주면 그 AI 면접 세션(§8.3)의 1–4 점수가 답에 함께 저장된다 (`mock_answer.ai_score`). FSRS 평점은 언제나 `selfScore` 다. 세션이 채점되지 않았거나, 다른 카드이거나, 다른 모의 세션에 묶였으면 `400 INVALID_BODY`.
 
 | 상황 | 응답 |
 |---|---|
 | 그 세션의 카드가 아님 | `400 INVALID_BODY` (store 조회보다 먼저 판정) |
 | 세션 시작 뒤 숨겨졌거나 사라진 카드 | `404 CARD_NOT_FOUND` |
 | 이미 점수를 준 카드 | `409 MOCK_ALREADY_ANSWERED` (점수는 바뀌지 않는다) |
+| `aiSessionId` 가 채점 안 됨·다른 카드·다른 모의 세션 | `400 INVALID_BODY` |
 | 끝난 세션 | `409 MOCK_SESSION_FINISHED` |
 
 ### `POST /api/mock/sessions/{id}/finish`
@@ -348,11 +354,12 @@ TODO (GRADER.md §6 순서상 아직 아님):
 ### `GET /api/mock/readiness`
 
 ```json
-{ "ready": false, "minCards": 10, "threshold": 3.0, "windowDays": 14,
+{ "ready": false, "basis": "self", "minCards": 10, "threshold": 3.0, "windowDays": 14,
   "domains": [ { "id": "sd", "name": "시스템 디자인", "poolCards": 40, "answeredCards": 12,
                  "score": 3.25, "lastAnsweredAt": "…", "lastFinishedAt": "…", "ready": true } ] }
 ```
 
+- `basis` = 어떤 점수를 세는지. `self`(기본) 또는 `ai`(`STUDY_AI_READINESS=1`). `ai` 면 AI 점수가 붙은 답만 센다. 자가 점수만 있는 과거 답은 세지 않는다 (오너 결정 1).
 - `score` = 그 영역에서 점수를 받은 카드마다 **가장 최근** 모의 점수를 하나씩 모은 평균. 아직 없으면 `null`. 지금 store 에 없는 카드(숨김·삭제)의 기록은 세지 않는다.
 - 최근 점수는 기록 순서(같은 밀리초면 먼저 쓴 행 다음에 쓴 행)로 정한다.
 - 영역 `ready` = `answeredCards ≥ 10` 이고 `score ≥ 3.0`(포함, 정수 비교) 이고 `lastFinishedAt ≥ 지금 − 14×24시간` 이다.
@@ -398,3 +405,26 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 | 출력 | `num_predict` 턴 1024, 채점·판독 4096. 잘리거나(`done_reason: length`) 끝나지 않으면(`done: false`) `502 AI_BAD_OUTPUT` |
 | 응답 크기 | Ollama 응답 1 MiB. 형식이 틀린 응답은 위치(줄·열)만 로그에 남긴다 (본문을 인용하지 않는다) |
 | 호출 옵션 | `temperature 0`, 고정 `seed`, `num_ctx 16384`, `format` = 응답 JSON 스키마, `think` 는 턴 끔·채점 켬 |
+
+### 8.3 AI 면접 세션
+
+한 카드를 두고 메인 질문 → 답 → 꼬리질문(최소 2, 최대 4) → 채점. 순수 함수는 `server/src/ai/interviewer.rs`, 라우트는 `server/src/ai/session.rs`, 저장은 `server/src/review/ai_db.rs`(마이그레이션 3: `ai_session`·`ai_turn`·`ai_score`, `mock_answer.ai_score`), 테스트는 `server/tests/ai_session.rs`.
+
+- **모델은 판정만, 고르기는 코드**: 답마다 턴 호출 1번(`think` 끔)이 기준별 covered/partial/missing·밟은 함정·꼬리질문 후보를 낸다. 인용(`answerQuote` 는 답에, `basis.quote` 는 허용된 카드 필드에 그대로, 정규화 4자 이상)이 맞지 않는 주장은 missing 으로 센다. 다음 질문은 코드가 고른다: 밟은 함정 → 빠진 기준(배점 큰 순) → 부분 기준 → 카드의 꼬리질문. 그 대상에 쓸 모델 질문이 없으면 카드의 꼬리질문을 쓴다 (`fromModel: false`). 꼬리질문 2개 뒤 모든 기준이 covered 이고 함정이 없으면 끝난다.
+- **채점**은 호출 1번(`think` 켬). 점수 합산은 `grader.rs` 가 한다 (GRADER D3: 답에 없는 근거의 기준은 0점, `uncited` 에 남는다). 피드백 축 accuracy·depth·tradeoff·delivery(1–4)는 인용이 확인된 것만 남고 아니면 `null`. 카드에 트레이드오프 내용이 없으면 tradeoff 는 `null`. `outsideCardNote` 는 점수에 반영하지 않는다.
+- **준비도 점수**: fail 1, partial 2, pass 7–8 → 3, 9–10 → 4 (`readinessScore`).
+- **캐시**(GRADER D6): 카드·루브릭·대화·모델 digest 의 sha256. 같은 키면 모델을 부르지 않는다 (`cached: true`). 채점 중 digest 가 바뀌면 `503`.
+- 모델 호출이 실패하면 아무것도 저장하지 않는다. 같은 답을 다시 보내면 된다.
+- 모든 라우트는 Bearer 토큰 필수 (§8).
+
+| 메서드·경로 | 본문 | 응답 |
+|---|---|---|
+| `POST /api/ai/sessions` | `{ cardId, mockSessionId? }` | `201 { sessionId, cardId, mockSessionId?, question: { target: "main", text, fromModel }, maxFollowUps, minFollowUps }`. 카드는 10점 루브릭이 있는 open 이어야 한다 (아니면 `400`). `mockSessionId` 는 그 카드가 든 열린 모의 세션 |
+| `POST /api/ai/sessions/{id}/answers` | `{ text }` (1–8192 바이트, 본문 16 KiB) | `{ sessionId, next: { target, text, fromModel } \| null, followUpsAsked }`. `next: null` 이면 채점 차례 |
+| `POST /api/ai/sessions/{id}/grade` | 없음 | `{ sessionId, cached, total, verdict, readinessScore, criteria, deductions, mustHaveMissing, uncited, axes, feedbackKo, outsideCardNote }`. 두 번째 호출은 저장된 결과 |
+| `GET /api/ai/sessions/{id}` | | `{ sessionId, cardId, mockSessionId?, model, createdAt, turns: [{ kind, target?, text, fromModel? }], awaitingAnswer, score? }` |
+| `DELETE /api/ai/sessions/{id}` | | `204`. 대화와 점수를 지운다. 모의 답에 복사된 `ai_score` 는 남는다 |
+
+`target` 은 `main`·`criterion:<id>`·`pitfall:<n>`·`followUp:<id>`. 상태 오류: 채점된 세션에 답 `409 AI_SESSION_GRADED`, 열린 질문이 없는데 답 `409 AI_SESSION_DONE`, 처리 중 다른 요청이 세션을 바꿈 `409 AI_SESSION_CHANGED`, 답 없이 채점 `409 AI_NOTHING_ANSWERED`.
+
+**결정 11 게이트 (`make ai-eval`)**: `lib/grader/eval/cases` 를 채점 호출로 돌려 유형별 기대(정답·영어 → pass, 부분 → 빠진 기준 0점, 오개념 → 해당 감점, 동문서답 → fail, 주입 → pass 아님)를 센다. 사례에 사람 라벨이 아직 없어서(`label: null`) 공식 지표(판정 일치 ≥ 90 %, MAE ≤ 1.0)는 계산할 수 없다. 결과는 `docs/ai-eval/` 에 있고, 라벨이 붙기 전까지 `STUDY_AI_READINESS` 는 끈다.

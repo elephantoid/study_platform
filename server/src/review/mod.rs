@@ -1,6 +1,7 @@
 //! Single-user FSRS review (`docs/API.md` §4): scheduler, `SQLite` state, and the rules for
 //! "today", the due queue and the daily new-card limit.
 
+pub mod ai_db;
 pub mod db;
 pub mod fsrs;
 pub mod http;

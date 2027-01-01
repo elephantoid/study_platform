@@ -47,15 +47,21 @@ pub enum ApiError {
     AiTimeout,
     #[error("the local AI model gave an unusable answer; nothing was scored")]
     AiBadOutput,
+    #[error("AI session not found")]
+    AiSessionNotFound,
+    /// An AI session write that conflicts with its state (`code`, message).
+    #[error("{1}")]
+    AiConflict(&'static str, &'static str),
 }
 
 impl ApiError {
     #[must_use]
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::CardNotFound(_) | Self::RouteNotFound | Self::MockSessionNotFound => {
-                StatusCode::NOT_FOUND
-            }
+            Self::CardNotFound(_)
+            | Self::RouteNotFound
+            | Self::MockSessionNotFound
+            | Self::AiSessionNotFound => StatusCode::NOT_FOUND,
             Self::InvalidId | Self::InvalidQuery(_) | Self::InvalidBody(_) => {
                 StatusCode::BAD_REQUEST
             }
@@ -65,7 +71,7 @@ impl ApiError {
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
             Self::GraderUnavailable | Self::AiUnavailable => StatusCode::SERVICE_UNAVAILABLE,
-            Self::MockConflict(..) => StatusCode::CONFLICT,
+            Self::MockConflict(..) | Self::AiConflict(..) => StatusCode::CONFLICT,
             Self::AiBusy => StatusCode::TOO_MANY_REQUESTS,
             Self::AiTimeout => StatusCode::GATEWAY_TIMEOUT,
             Self::AiBadOutput => StatusCode::BAD_GATEWAY,
@@ -87,11 +93,12 @@ impl ApiError {
             Self::Storage => "STORAGE_ERROR",
             Self::GraderUnavailable => "GRADER_UNAVAILABLE",
             Self::MockSessionNotFound => "MOCK_SESSION_NOT_FOUND",
-            Self::MockConflict(code, _) => code,
+            Self::MockConflict(code, _) | Self::AiConflict(code, _) => code,
             Self::AiUnavailable => "AI_UNAVAILABLE",
             Self::AiBusy => "AI_BUSY",
             Self::AiTimeout => "AI_TIMEOUT",
             Self::AiBadOutput => "AI_BAD_OUTPUT",
+            Self::AiSessionNotFound => "AI_SESSION_NOT_FOUND",
         }
     }
 

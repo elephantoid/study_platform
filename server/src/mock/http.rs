@@ -23,7 +23,7 @@ const ELAPSED: std::ops::RangeInclusive<i64> = 0..=86_400;
 const SESSION_HELP: &str = "body must be JSON {\"domain\": <id>, \"count\"?: 1-20, \
 \"timeLimitSec\"?: 60-14400} with no other fields";
 const ANSWER_HELP: &str = "body must be JSON {\"cardId\": <id>, \"selfScore\": 1|2|3|4, \
-\"elapsedSec\": 0-86400} with no other fields";
+\"elapsedSec\": 0-86400, \"aiSessionId\"?: <graded AI session of this card>} with no other fields";
 
 fn body_error(rejection: &JsonRejection, help: &str) -> ApiError {
     match rejection {
@@ -59,6 +59,9 @@ fn refused(r: MockRefusal, card_id: &str) -> ApiError {
         MockRefusal::NothingAnswered => ApiError::MockConflict(
             "MOCK_NOTHING_ANSWERED",
             "score at least one card before finishing the session",
+        ),
+        MockRefusal::AiSessionMismatch => ApiError::InvalidBody(
+            "aiSessionId must be a graded AI session for this card (and this mock session)".into(),
         ),
     }
 }
@@ -139,11 +142,12 @@ pub async fn create_session(
         ));
     }
     let review = app.review.clone();
+    let basis = app.score_basis;
     let view = blocking(move || {
         let now = review.now();
         let seed = super::seed_from(now);
         let answers = review.db().mock_answers()?;
-        let last = super::latest(&answers);
+        let last = super::latest_by(&answers, basis);
         let pool_size = super::pool(store.cards(), &domain).count();
         let picked = super::plan(super::pool(store.cards(), &domain), &last, seed, count);
         if picked.is_empty() {
@@ -191,6 +195,8 @@ pub struct AnswerBody {
     card_id: String,
     self_score: i64,
     elapsed_sec: i64,
+    /// A graded AI interviewer session for this card: its 1–4 score is stored with the answer.
+    ai_session_id: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -199,6 +205,8 @@ struct AnswerView {
     session_id: i64,
     question_id: String,
     self_score: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ai_session_id: Option<i64>,
     elapsed_sec: i64,
     /// The FSRS state after the same number was recorded as a review rating.
     review_state: CardStateKind,
@@ -233,12 +241,13 @@ pub async fn answer(
         let scheduler = review.scheduler().clone();
         let next = review
             .db()
-            .record_mock_answer(
+            .record_mock_answer_with_ai(
                 session,
                 &body.card_id,
                 in_store,
                 rating,
                 body.elapsed_sec,
+                body.ai_session_id,
                 now,
                 |prev| scheduler.review(prev, rating, now),
             )?
@@ -248,6 +257,7 @@ pub async fn answer(
             session_id: session,
             question_id: body.card_id,
             self_score: rating.number(),
+            ai_session_id: body.ai_session_id,
             elapsed_sec: body.elapsed_sec,
             review_state: next.state,
             next_due: iso(next.due),
@@ -306,19 +316,20 @@ pub async fn finish(
 // ---------- GET /api/mock/readiness ----------
 
 pub async fn readiness(State(app): State<AppState>) -> Result<Response, ApiError> {
-    let (store, review) = (app.store.clone(), app.review.clone());
+    let (store, review, basis) = (app.store.clone(), app.review.clone(), app.score_basis);
     let r = blocking(move || {
         let now = review.now();
         let (answers, finished) = {
             let db = review.db();
             (db.mock_answers()?, db.finished_mock_sessions()?)
         };
-        Ok(super::readiness(
+        Ok(super::readiness_by(
             store.interview(),
             store.cards(),
             &answers,
             &finished,
             now,
+            basis,
         ))
     })
     .await?;

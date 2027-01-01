@@ -62,6 +62,7 @@ services:
       STUDY_LLM_MODEL: ${STUDY_LLM_MODEL:-gemma4:12b}
       STUDY_STT_URL: ${STUDY_STT_URL:-http://host.docker.internal:8178}
       STUDY_STT_PATH_SECRET: ${STUDY_STT_PATH_SECRET:-}
+      STUDY_AI_READINESS: ${STUDY_AI_READINESS:-0}
     # 이미지에 구운 콘텐츠 대신 레포의 것을 읽기 전용으로 쓴다. 콘텐츠를 고친 뒤엔
     # `docker compose restart server` 로 다시 읽는다 (기동 때 검증, 틀리면 뜨지 않는다).
     volumes:

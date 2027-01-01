@@ -43,19 +43,45 @@ pub struct Last {
     pub at: DateTime<Utc>,
 }
 
+/// Which number a mock answer counts with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScoreBasis {
+    /// The owner's self-score (F5).
+    #[default]
+    #[serde(rename = "self")]
+    SelfScore,
+    /// The AI interviewer's score. Only answers that have one count: past self-scores do not
+    /// (`docs/AI_INTERVIEWER.md` decision 1). On only when the local model passed the grader
+    /// eval (decision 11, `STUDY_AI_READINESS`).
+    Ai,
+}
+
 /// Latest score per card. `answers` must be oldest first, so a later answer replaces an
 /// earlier one.
 #[must_use]
 pub fn latest(answers: &[MockAnswerRow]) -> HashMap<&str, Last> {
+    latest_by(answers, ScoreBasis::SelfScore)
+}
+
+/// [`latest`] on the given basis.
+#[must_use]
+pub fn latest_by(answers: &[MockAnswerRow], basis: ScoreBasis) -> HashMap<&str, Last> {
     let mut out = HashMap::new();
     for a in answers {
-        out.insert(
-            a.card_id.as_str(),
-            Last {
-                score: a.self_score,
-                at: a.answered_at,
-            },
-        );
+        let score = match basis {
+            ScoreBasis::SelfScore => Some(a.self_score),
+            ScoreBasis::Ai => a.ai_score,
+        };
+        if let Some(score) = score {
+            out.insert(
+                a.card_id.as_str(),
+                Last {
+                    score,
+                    at: a.answered_at,
+                },
+            );
+        }
     }
     out
 }
@@ -170,6 +196,8 @@ pub struct DomainReadiness {
 pub struct Readiness {
     /// Every domain ready; false while the scope has no domains.
     pub ready: bool,
+    /// Which score counted (`self` or `ai`).
+    pub basis: ScoreBasis,
     pub min_cards: usize,
     pub threshold: f64,
     pub window_days: i64,
@@ -187,7 +215,20 @@ pub fn readiness(
     finished: &[(String, DateTime<Utc>)],
     now: DateTime<Utc>,
 ) -> Readiness {
-    let last = latest(answers);
+    readiness_by(scope, cards, answers, finished, now, ScoreBasis::SelfScore)
+}
+
+/// [`readiness`] on the given basis.
+#[must_use]
+pub fn readiness_by(
+    scope: &InterviewScope,
+    cards: &[Card],
+    answers: &[MockAnswerRow],
+    finished: &[(String, DateTime<Utc>)],
+    now: DateTime<Utc>,
+    basis: ScoreBasis,
+) -> Readiness {
+    let last = latest_by(answers, basis);
     let since = now - Duration::days(WINDOW_DAYS);
     let domains: Vec<DomainReadiness> = scope
         .domains
@@ -228,6 +269,7 @@ pub fn readiness(
         .collect();
     Readiness {
         ready: !domains.is_empty() && domains.iter().all(|d| d.ready),
+        basis,
         min_cards: MIN_CARDS,
         threshold: f64::from(THRESHOLD),
         window_days: WINDOW_DAYS,
@@ -300,6 +342,7 @@ mod tests {
             self_score: score,
             elapsed_sec: 60,
             answered_at: at,
+            ai_score: None,
         }
     }
 

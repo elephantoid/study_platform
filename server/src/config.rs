@@ -56,6 +56,10 @@ pub struct AiConfig {
     /// `STUDY_STT_PATH_SECRET`: the `--request-path` of `whisper-server`. Without it speech
     /// input is off (the server would otherwise answer any web page, `docs/AI_INTERVIEWER.md` T3).
     pub stt_path_secret: Option<SttPathSecret>,
+    /// `STUDY_AI_READINESS` (`1`/`true`), default off. On: mock readiness counts AI scores
+    /// only. Turn it on after the local model passed the grader eval (decision 11,
+    /// `make -f mk/rust.mk ai-eval`).
+    pub readiness: bool,
 }
 
 /// URL path segment that `whisper-server --request-path` requires. Never printed.
@@ -205,7 +209,19 @@ fn ai_from_lookup(get: &impl Fn(&str) -> Option<String>) -> Result<AiConfig, Con
         }
         Some(v) => Some(SttPathSecret(v)),
     };
+    let readiness = match get("STUDY_AI_READINESS").as_deref() {
+        None | Some("" | "0" | "false") => false,
+        Some("1" | "true") => true,
+        Some(v) => {
+            return Err(ConfigError {
+                var: "STUDY_AI_READINESS",
+                value: v.to_owned(),
+                reason: "must be 1, true, 0 or false".into(),
+            });
+        }
+    };
     Ok(AiConfig {
+        readiness,
         llm_url: local_url(
             "STUDY_LLM_URL",
             get("STUDY_LLM_URL"),

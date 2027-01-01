@@ -8,7 +8,9 @@
 //!   cloud model (name or `remote_host`), and its digest is kept for result caching.
 
 pub mod http;
+pub mod interviewer;
 pub mod ollama;
+pub mod session;
 
 pub use ollama::{CallKind, ChatMessage, Llm, ModelInfo, Role};
 

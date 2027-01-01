@@ -69,6 +69,36 @@ const MIGRATIONS: &[&str] = &[
         FOREIGN KEY (session_id, card_id) REFERENCES mock_item (session_id, card_id)
     ) STRICT;
     CREATE INDEX mock_answer_time ON mock_answer (answered_at);",
+    // 3: AI interviewer sessions (docs/API.md §8.3). The transcript and score live here;
+    // `mock_answer.ai_score` keeps the 1–4 number the owner accepted for a mock card, so it
+    // survives deleting the AI session. No images or audio are stored (decision 5).
+    "CREATE TABLE ai_session (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        card_id         TEXT    NOT NULL CHECK (length(card_id) BETWEEN 1 AND 80),
+        mock_session_id INTEGER REFERENCES mock_session (id),
+        model           TEXT    NOT NULL CHECK (length(model) BETWEEN 1 AND 200),
+        created_at      INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE ai_turn (
+        session_id      INTEGER NOT NULL REFERENCES ai_session (id) ON DELETE CASCADE,
+        seq             INTEGER NOT NULL CHECK (seq >= 0),
+        kind            TEXT    NOT NULL CHECK (kind IN ('question', 'answer')),
+        target          TEXT,
+        text            TEXT    NOT NULL CHECK (length(text) BETWEEN 1 AND 20000),
+        from_model      INTEGER NOT NULL CHECK (from_model IN (0, 1)),
+        created_at      INTEGER NOT NULL,
+        PRIMARY KEY (session_id, seq)
+    ) STRICT;
+    CREATE TABLE ai_score (
+        session_id      INTEGER PRIMARY KEY REFERENCES ai_session (id) ON DELETE CASCADE,
+        cache_key       TEXT    NOT NULL,
+        model_digest    TEXT    NOT NULL,
+        readiness_score INTEGER NOT NULL CHECK (readiness_score BETWEEN 1 AND 4),
+        result          TEXT    NOT NULL,
+        graded_at       INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX ai_score_cache ON ai_score (cache_key);
+    ALTER TABLE mock_answer ADD COLUMN ai_score INTEGER CHECK (ai_score BETWEEN 1 AND 4);",
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -99,7 +129,7 @@ pub struct LogRow {
 }
 
 pub struct Db {
-    conn: Connection,
+    pub(super) conn: Connection,
 }
 
 impl std::fmt::Debug for Db {
@@ -108,11 +138,11 @@ impl std::fmt::Debug for Db {
     }
 }
 
-fn ms(t: DateTime<Utc>) -> i64 {
+pub(super) fn ms(t: DateTime<Utc>) -> i64 {
     t.timestamp_millis()
 }
 
-fn from_ms(table: &'static str, v: i64) -> Result<DateTime<Utc>, DbError> {
+pub(super) fn from_ms(table: &'static str, v: i64) -> Result<DateTime<Utc>, DbError> {
     DateTime::from_timestamp_millis(v).ok_or_else(|| DbError::Corrupt {
         table,
         detail: format!("timestamp {v} out of range"),
@@ -315,6 +345,8 @@ pub struct MockAnswerRow {
     pub self_score: u8,
     pub elapsed_sec: i64,
     pub answered_at: DateTime<Utc>,
+    /// The AI interviewer's 1–4 score for this answer, when it was graded by one.
+    pub ai_score: Option<u8>,
 }
 
 /// Why a mock write was refused. Checked inside the write transaction, so two requests
@@ -328,6 +360,9 @@ pub enum MockRefusal {
     CardGone,
     AlreadyAnswered,
     NothingAnswered,
+    /// The AI session given with the answer is missing, ungraded, for another card, or tied to
+    /// another mock session.
+    AiSessionMismatch,
 }
 
 /// The result of a mock write: done, or refused for a reason the caller maps to an error.
@@ -381,6 +416,32 @@ impl Db {
         now: DateTime<Utc>,
         schedule: impl FnOnce(Option<&CardState>) -> CardState,
     ) -> MockWrite<CardState> {
+        self.record_mock_answer_with_ai(
+            session_id,
+            card_id,
+            in_store,
+            rating,
+            elapsed_sec,
+            None,
+            now,
+            schedule,
+        )
+    }
+
+    /// [`Db::record_mock_answer`] that also copies the readiness score of a graded AI session
+    /// for the same card (and, if the AI session is tied to one, the same mock session).
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_mock_answer_with_ai(
+        &mut self,
+        session_id: i64,
+        card_id: &str,
+        in_store: bool,
+        rating: Rating,
+        elapsed_sec: i64,
+        ai_session: Option<i64>,
+        now: DateTime<Utc>,
+        schedule: impl FnOnce(Option<&CardState>) -> CardState,
+    ) -> MockWrite<CardState> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -406,10 +467,32 @@ impl Db {
         if answered.is_some() {
             return Ok(Err(MockRefusal::AlreadyAnswered));
         }
+        let ai_score: Option<i64> = match ai_session {
+            None => None,
+            Some(ai) => {
+                let found: Option<(String, Option<i64>, i64)> = tx
+                    .query_row(
+                        "SELECT s.card_id, s.mock_session_id, c.readiness_score
+                         FROM ai_session s JOIN ai_score c ON c.session_id = s.id
+                         WHERE s.id = ?1",
+                        params![ai],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()?;
+                match found {
+                    Some((card, mock, score))
+                        if card == card_id && mock.is_none_or(|m| m == session_id) =>
+                    {
+                        Some(score)
+                    }
+                    _ => return Ok(Err(MockRefusal::AiSessionMismatch)),
+                }
+            }
+        };
         tx.execute(
-            "INSERT INTO mock_answer (session_id, card_id, self_score, elapsed_sec, answered_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![session_id, card_id, rating.number(), elapsed_sec, ms(now)],
+            "INSERT INTO mock_answer (session_id, card_id, self_score, elapsed_sec, answered_at, ai_score)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![session_id, card_id, rating.number(), elapsed_sec, ms(now), ai_score],
         )?;
         let prev = read_state(&tx, card_id)?;
         finish(tx, card_id, rating, now, prev.as_ref(), schedule).map(Ok)
@@ -508,7 +591,7 @@ fn read_mock_answers(
     p: impl rusqlite::Params,
 ) -> Result<Vec<MockAnswerRow>, DbError> {
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT session_id, card_id, self_score, elapsed_sec, answered_at FROM mock_answer {tail}"
+        "SELECT session_id, card_id, self_score, elapsed_sec, answered_at, ai_score FROM mock_answer {tail}"
     ))?;
     let rows = stmt.query_map(p, |r| {
         Ok((
@@ -517,10 +600,11 @@ fn read_mock_answers(
             r.get::<_, i64>(2)?,
             r.get::<_, i64>(3)?,
             r.get::<_, i64>(4)?,
+            r.get::<_, Option<i64>>(5)?,
         ))
     })?;
     rows.map(|r| {
-        let (session_id, card_id, score, elapsed_sec, at) = r?;
+        let (session_id, card_id, score, elapsed_sec, at, ai) = r?;
         Ok(MockAnswerRow {
             session_id,
             card_id,
@@ -533,6 +617,17 @@ fn read_mock_answers(
                 })?,
             elapsed_sec,
             answered_at: from_ms("mock_answer", at)?,
+            ai_score: ai
+                .map(|v| {
+                    u8::try_from(v)
+                        .ok()
+                        .filter(|s| (1..=4).contains(s))
+                        .ok_or_else(|| DbError::Corrupt {
+                            table: "mock_answer",
+                            detail: format!("ai_score {v}"),
+                        })
+                })
+                .transpose()?,
         })
     })
     .collect()

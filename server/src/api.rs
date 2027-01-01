@@ -18,6 +18,7 @@ use crate::content::model::{
     Attribution, Card, CardType, Difficulty, FollowUp, Interview, ReviewTarget, RoleId, Status,
 };
 use crate::error::ApiError;
+use crate::mock::ScoreBasis;
 use crate::review::{Review, http as review_http};
 
 pub const DEFAULT_LIMIT: usize = 50;
@@ -36,6 +37,8 @@ pub struct AppState {
     pub review: Arc<Review>,
     /// Local model client; `None` when AI routes are off (no `STUDY_API_TOKEN`).
     pub ai: Option<Arc<Llm>>,
+    /// Which mock score counts for readiness (`STUDY_AI_READINESS`, decision 11).
+    pub score_basis: ScoreBasis,
 }
 
 impl FromRef<AppState> for Arc<Store> {
@@ -52,10 +55,38 @@ pub fn router(store: Arc<Store>, review: Arc<Review>) -> Router {
 /// Router with AI routes when both `ai` and `STUDY_API_TOKEN` are present; without a token
 /// the AI routes are not registered at all (`docs/AI_INTERVIEWER.md` decision 7).
 pub fn router_with_ai(store: Arc<Store>, review: Arc<Review>, ai: Option<Arc<Llm>>) -> Router {
+    router_full(store, review, ai, ScoreBasis::SelfScore)
+}
+
+/// [`router_with_ai`] with the readiness basis. `ScoreBasis::Ai` needs the AI routes; without
+/// them readiness stays on self-scores.
+pub fn router_full(
+    store: Arc<Store>,
+    review: Arc<Review>,
+    ai: Option<Arc<Llm>>,
+    score_basis: ScoreBasis,
+) -> Router {
+    use crate::ai::session;
     let ai = ai.filter(|_| review.api_token.is_some());
+    let score_basis = if ai.is_some() {
+        score_basis
+    } else {
+        ScoreBasis::SelfScore
+    };
     let mut app = Router::new();
     if ai.is_some() {
-        app = app.route("/api/ai/status", get(crate::ai::http::status));
+        app = app
+            .route("/api/ai/status", get(crate::ai::http::status))
+            .route("/api/ai/sessions", post(session::create))
+            .route(
+                "/api/ai/sessions/{id}",
+                get(session::get_session).delete(session::delete_session),
+            )
+            .route(
+                "/api/ai/sessions/{id}/answers",
+                post(session::answer).layer(DefaultBodyLimit::max(session::ANSWER_BODY_BYTES)),
+            )
+            .route("/api/ai/sessions/{id}/grade", post(session::grade));
     }
     app.route("/api/health", get(health))
         .route("/api/topics", get(topics))
@@ -91,7 +122,12 @@ pub fn router_with_ai(store: Arc<Store>, review: Arc<Review>, ai: Option<Arc<Llm
             HeaderValue::from_static("nosniff"),
         ))
         .layer(TraceLayer::new_for_http())
-        .with_state(AppState { store, review, ai })
+        .with_state(AppState {
+            store,
+            review,
+            ai,
+            score_basis,
+        })
 }
 
 #[derive(Serialize)]

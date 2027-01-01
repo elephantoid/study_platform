@@ -45,7 +45,7 @@ pub struct MustHaveJudgment {
     pub covered: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Verdict {
     Pass,
@@ -63,7 +63,7 @@ pub enum Rating {
 }
 
 /// CONTRACT §4 `GradeResult.criteria[]`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CriterionResult {
     pub id: String,
     pub desc: String,
@@ -72,7 +72,7 @@ pub struct CriterionResult {
     pub evidence: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeductionResult {
     pub desc: String,
     pub points: i64,
@@ -102,7 +102,7 @@ pub enum GradeError {
 
 /// Lowercase and drop whitespace and punctuation, so evidence matches the answer
 /// regardless of spacing or punctuation (D3: "공백·문장부호만 정규화").
-fn normalize(s: &str) -> String {
+pub(crate) fn normalize(s: &str) -> String {
     s.chars()
         .filter(|c| !c.is_whitespace() && !is_punctuation(*c))
         .flat_map(char::to_lowercase)

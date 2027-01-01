@@ -121,6 +121,13 @@ async fn run() -> Result<(), StartupError> {
         None
     };
 
+    let basis = if ai.is_some() && cfg.ai.readiness {
+        tracing::info!("mock readiness counts AI scores (STUDY_AI_READINESS)");
+        study_server::mock::ScoreBasis::Ai
+    } else {
+        study_server::mock::ScoreBasis::SelfScore
+    };
+
     let addr = std::net::SocketAddr::new(cfg.host, cfg.port);
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -131,7 +138,7 @@ async fn run() -> Result<(), StartupError> {
     tracing::info!(%addr, "listening");
     axum::serve(
         listener,
-        study_server::api::router_with_ai(Arc::new(store), Arc::new(review), ai),
+        study_server::api::router_full(Arc::new(store), Arc::new(review), ai, basis),
     )
     .with_graceful_shutdown(shutdown_signal())
     .await
