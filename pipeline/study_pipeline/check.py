@@ -290,6 +290,33 @@ def interview_manifest_errors(topics: dict[str, dict]) -> list[str]:
     return errors
 
 
+# Shortest letter run of a criterion that a probe may not repeat (server: interviewer::LEAK_NGRAM_CHARS).
+PROBE_LEAK_CHARS = 4
+
+
+def _letters(s: str) -> str:
+    return "".join(c for c in s if c.isalnum()).lower()
+
+
+def probe_errors(f: dict, body: str) -> list[str]:
+    """`rubric.criteria[].probeKo` points at a criterion without saying it (CONTRACT §3.1): it may not repeat a
+    PROBE_LEAK_CHARS-letter run of any criterion desc that the `## 문제` section does not already show."""
+    criteria = (f.get("rubric") or {}).get("criteria") or []
+    question = _letters(body.split("\n## ", 1)[0])
+    errors = []
+    for c in criteria:
+        probe = _letters(c.get("probeKo") or "")
+        if not probe:
+            continue
+        for other in criteria:
+            desc = _letters(other.get("desc") or "")
+            runs = (desc[i:i + PROBE_LEAK_CHARS] for i in range(len(desc) - PROBE_LEAK_CHARS + 1))
+            if hit := next((r for r in runs if r in probe and r not in question), None):
+                errors.append(f"rubric {c.get('id')} probeKo repeats {other.get('id')} desc: {hit!r}")
+                break
+    return errors
+
+
 def interview_errors(f: dict, body: str) -> list[str]:
     """Rules for interview-track cards (scopeRefs) that the schema cannot express (CONTRACT §3.6)."""
     refs = f.get("scopeRefs")
@@ -457,6 +484,7 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
                         elif refs[ref] != f.get("topicId"):
                             warnings.append(f"{rel}: syllabusRef {ref} belongs to {refs[ref]}, card topic is {f.get('topicId')}")
                 errors += [f"{rel}: {e}" for e in interview_errors(f, body)]
+                errors += [f"{rel}: {e}" for e in probe_errors(f, body)]
                 if rt.get("noteId") and rt["noteId"] not in docs["notes"]:
                     errors.append(f"{rel}: reviewTarget.noteId {rt['noteId']} not found")
                 if sid := rt.get("segmentId"):

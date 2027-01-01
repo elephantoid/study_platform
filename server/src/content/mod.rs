@@ -82,6 +82,14 @@ impl Store {
     }
 
     #[must_use]
+    pub fn topic_name(&self, id: &str) -> Option<&str> {
+        self.topics
+            .iter()
+            .find(|t| t.id == id)
+            .map(|t| t.name.as_str())
+    }
+
+    #[must_use]
     pub fn has_topic(&self, id: &str) -> bool {
         self.topics.iter().any(|t| t.id == id)
     }

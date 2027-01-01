@@ -256,16 +256,19 @@ mod tests {
                     id: "c1".into(),
                     desc: "loop".into(),
                     points: 4,
+                    probe_ko: None,
                 },
                 Criterion {
                     id: "c2".into(),
                     desc: "grounding".into(),
                     points: 3,
+                    probe_ko: None,
                 },
                 Criterion {
                     id: "c3".into(),
                     desc: "failure".into(),
                     points: 3,
+                    probe_ko: None,
                 },
             ],
             deductions: vec![Deduction {

@@ -480,6 +480,34 @@ fn coverage_field_fits(id: &str, field: &str) -> bool {
     }
 }
 
+/// Fewest letters (after [`leak_text`]) in a usable model question: `질문`, `?` and other
+/// placeholders are shorter (m-1).
+const MIN_QUESTION_LETTERS: usize = 8;
+
+/// Placeholders a model writes instead of a question (m-1), compared after [`leak_text`].
+const PLACEHOLDER_QUESTIONS: [&str; 8] = [
+    "질문",
+    "꼬리질문",
+    "질문ko",
+    "questionko",
+    "question",
+    "없음",
+    "todo",
+    "null",
+];
+
+/// A model question worth asking: not empty or a placeholder (m-1), not too long, and not the
+/// main question copied back, whole or in part (m-3).
+fn usable_question(card: &Card, q: &str) -> bool {
+    let letters: String = leak_text(q).into_iter().collect();
+    let main: String = leak_text(&card.prompt_md).into_iter().collect();
+    letters.chars().count() >= MIN_QUESTION_LETTERS
+        && q.chars().count() <= MAX_QUESTION_CHARS
+        && !PLACEHOLDER_QUESTIONS.contains(&letters.as_str())
+        && !main.contains(letters.as_str())
+        && !letters.contains(main.as_str())
+}
+
 /// §5.3 rule 1: keep only claims whose quotes check out.
 #[must_use]
 pub fn verify_turn(card: &Card, answers: &str, j: &TurnJudgment) -> Coverage {
@@ -520,8 +548,7 @@ pub fn verify_turn(card: &Card, answers: &str, j: &TurnJudgment) -> Coverage {
         let q = c.question_ko.trim();
         if let Some(t) = Target::parse(c.target.trim())
             && t != Target::Main
-            && !q.is_empty()
-            && q.chars().count() <= MAX_QUESTION_CHARS
+            && usable_question(card, q)
         {
             candidates.entry(t).or_insert_with(|| q.to_owned());
         }
@@ -544,7 +571,8 @@ pub struct Next {
 
 /// §5.3 rules 2–4. `asked` = targets of the follow-up questions already asked.
 #[must_use]
-pub fn select_next(card: &Card, cov: &Coverage, asked: &[Target]) -> Option<Next> {
+/// `topic` = the card's topic name: the only card text a code-made question may use.
+pub fn select_next(card: &Card, cov: &Coverage, asked: &[Target], topic: &str) -> Option<Next> {
     if asked.len() >= MAX_FOLLOW_UPS {
         return None;
     }
@@ -613,7 +641,7 @@ pub fn select_next(card: &Card, cov: &Coverage, asked: &[Target]) -> Option<Next
     }
     if asked.len() < MIN_FOLLOW_UPS {
         let open = by_points(Status::Missing).chain(by_points(Status::Partial));
-        return below_minimum(card, cov, asked, open);
+        return below_minimum(card, cov, asked, open, topic);
     }
     None
 }
@@ -627,12 +655,13 @@ fn below_minimum(
     cov: &Coverage,
     asked: &[Target],
     open: impl Iterator<Item = Target>,
+    topic: &str,
 ) -> Option<Next> {
     for target in open {
         if asked.contains(&target) {
             continue;
         }
-        if let Some(question) = criterion_question(card, &target, OPEN_LEAD) {
+        if let Some(question) = code_question(card, &target, topic, false, asked.len()) {
             return Some(Next {
                 target,
                 question,
@@ -659,7 +688,7 @@ fn below_minimum(
         if asked.contains(&target) {
             continue;
         }
-        if let Some(question) = criterion_question(card, &target, COVERED_LEAD) {
+        if let Some(question) = code_question(card, &target, topic, true, asked.len()) {
             return Some(Next {
                 target,
                 question,
@@ -670,58 +699,73 @@ fn below_minimum(
     None
 }
 
-/// How a code-made question opens: for a criterion not (fully) covered yet, and for one the
-/// answers covered (asked only to reach the minimum).
-const OPEN_LEAD: &str = "이 부분을 더 듣고 싶습니다.";
-const COVERED_LEAD: &str = "조금 더 깊이 여쭙겠습니다.";
-
-/// Rubric statement endings and their request forms, longest match first.
-const ENDINGS: [(&str, &str); 5] = [
-    ("말한다", "말씀해"),
-    ("든다", "들어"),
-    ("짚는다", "짚어"),
-    ("나눈다", "나눠"),
-    ("한다", "해"),
-];
-
-/// A follow-up question for a criterion, made from its rubric description. Parentheses are
-/// left out (they hold the rubric's own definitions and examples), and the statement ending
-/// (`…설명한다`) becomes a request (`…설명해 주시겠어요?`).
-fn criterion_question(card: &Card, target: &Target, lead: &str) -> Option<String> {
+/// A follow-up question made by the code for a criterion (N-1): never from the rubric text,
+/// because `desc` is the answer (reading it out let a candidate score by repeating the question).
+/// The card's own `probeKo` if it has one (it points at the criterion without giving its
+/// content, `ingest check` enforces that), else a neutral question that names only the topic.
+/// `nth` = follow-ups asked so far, so two code questions in a row do not read the same.
+fn code_question(
+    card: &Card,
+    target: &Target,
+    topic: &str,
+    covered: bool,
+    nth: usize,
+) -> Option<String> {
     let Target::Criterion(id) = target else {
         return None;
     };
-    let desc = &card
+    let criterion = card
         .rubric
         .as_ref()?
         .criteria
         .iter()
-        .find(|c| c.id == *id)?
-        .desc;
-    let mut depth = 0usize;
-    let mut plain = String::new();
-    for ch in desc.chars() {
-        match ch {
-            '(' | '（' => depth += 1,
-            ')' | '）' if depth > 0 => depth -= 1,
-            _ if depth == 0 => plain.push(ch),
-            _ => {}
+        .find(|c| c.id == *id)?;
+    let topic = topic.trim();
+    let probe = criterion
+        .probe_ko
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty());
+    Some(match (probe, covered) {
+        (Some(p), false) => p.to_owned(),
+        (Some(p), true) => format!("조금 더 깊이 여쭙겠습니다. {p}"),
+        (None, true) => format!(
+            "앞 답을 조금 더 깊이 듣고 싶습니다. {topic} 측면에서 근거나 예를 더 들어 주시겠어요?"
+        ),
+        (None, false) if nth == 0 => {
+            format!("앞 답에서 다루지 않은 부분이 있습니다. {topic} 측면을 더 설명해 주시겠어요?")
         }
-    }
-    let plain = plain.split_whitespace().collect::<Vec<_>>().join(" ");
-    let plain = plain.trim_end_matches(['.', ' ']);
-    if plain.is_empty() {
-        return None;
-    }
-    let body = ENDINGS
+        (None, false) => format!(
+            "아직 다루지 않은 부분이 더 있습니다. {topic}에서 앞 답에 없던 점을 더 설명해 주시겠어요?"
+        ),
+    })
+}
+
+/// Letters and digits only, lowercased: the text a leak check compares.
+fn leak_text(s: &str) -> Vec<char> {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Shortest run of characters that counts as a phrase of the answer.
+pub const LEAK_NGRAM_CHARS: usize = 4;
+
+/// The first [`LEAK_NGRAM_CHARS`]-character run of `desc` (letters and digits only) that
+/// `question` repeats, skipping runs the candidate already sees in `visible` (the main
+/// question, the topic name). `None`: the question gives away nothing of `desc`.
+#[must_use]
+pub fn leaked_phrase(question: &str, desc: &str, visible: &[&str]) -> Option<String> {
+    let q: String = leak_text(question).into_iter().collect();
+    let seen: Vec<String> = visible
         .iter()
-        .find_map(|(from, to)| {
-            plain
-                .strip_suffix(from)
-                .map(|stem| format!("{stem}{to} 주시겠어요?"))
-        })
-        .unwrap_or_else(|| format!("{plain} — 이 부분을 설명해 주시겠어요?"));
-    Some(format!("{lead} {body}"))
+        .map(|v| leak_text(v).into_iter().collect())
+        .collect();
+    leak_text(desc)
+        .windows(LEAK_NGRAM_CHARS)
+        .map(|w| w.iter().collect::<String>())
+        .find(|g| q.contains(g.as_str()) && !seen.iter().any(|v| v.contains(g.as_str())))
 }
 
 // ---------- grade ----------

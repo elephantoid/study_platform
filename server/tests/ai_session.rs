@@ -105,6 +105,16 @@ TTL 은 단순하지만 오래된 값을 보여 준다. 쓰기 시 무효화는 
 /// `sd2`: the same card shaped like a lecture card (no `scopeRefs`, so no interview fields and
 /// no follow-ups of its own; 22 of the 45 gradable cards are like this). Only the model or the
 /// code can supply its follow-up questions.
+/// `sd3`: `sd2` whose c1 carries a `probeKo` (CONTRACT §3.1).
+fn card_md_with_probe() -> String {
+    card_md_without_follow_ups()
+        .replace("id: sd2\n", "id: sd3\n")
+        .replace(
+            "desc: 'TTL 만료 을 설명한다', points: 4 }",
+            "desc: 'TTL 만료 을 설명한다', points: 4, probeKo: '오래된 값은 언제 버리나요?' }",
+        )
+}
+
 fn card_md_without_follow_ups() -> String {
     let md = card_md().replace("id: sd1\n", "id: sd2\n");
     let (head, rest) = md.split_once("followUps:\n").unwrap();
@@ -156,6 +166,7 @@ fn store() -> Arc<Store> {
         card_md_without_follow_ups(),
     )
     .unwrap();
+    fs::write(dir.join("questions/interview/sd3.md"), card_md_with_probe()).unwrap();
     Arc::new(content::load(&dir, &repo().join("pipeline/manifests/videos.json")).unwrap())
 }
 
@@ -172,6 +183,8 @@ enum Judge {
     /// Honest coverage but no usable question: what is left once a real model's candidates
     /// all fail (gemma4:12b wrote targets like `c2` before the schema pinned them).
     NoCandidates,
+    /// Candidates that are placeholders (`질문`) or the main question copied back (m-1, m-3).
+    Junk,
 }
 
 #[derive(Clone)]
@@ -221,6 +234,17 @@ fn turn_reply(judge: Judge, answers: &str) -> Value {
     candidates.push(json!({"target": "pitfall:0", "questionKo": "무효화가 정말 필요 없나요?"}));
     if judge == Judge::NoCandidates {
         candidates.clear();
+    }
+    if judge == Judge::Junk {
+        // Criterion targets only: `sd2` has no pitfalls, so `pitfall:0` is outside its enum.
+        candidates.pop();
+        for (i, c) in candidates.iter_mut().enumerate() {
+            c["questionKo"] = json!(if i % 2 == 0 {
+                "질문"
+            } else {
+                "읽기가 많은 서비스에 캐시를 어떻게 두겠습니까?"
+            });
+        }
     }
     json!({"coverage": coverage, "pitfallsHit": pitfalls, "candidates": candidates})
 }
@@ -581,15 +605,55 @@ async fn the_minimum_holds_without_model_questions_or_card_follow_ups() {
     assert_eq!(v["next"]["fromModel"], false);
     assert_eq!(
         v["next"]["text"],
-        "이 부분을 더 듣고 싶습니다. TTL 만료 을 설명해 주시겠어요?"
+        "앞 답에서 다루지 않은 부분이 있습니다. 시스템 디자인 측면을 더 설명해 주시겠어요?"
     );
     let (_, v) = app.answer(id, "TTL 만료 를 씁니다.").await;
     assert_eq!(v["next"]["target"], "criterion:c2", "{v}");
+    assert_eq!(
+        v["next"]["text"],
+        "아직 다루지 않은 부분이 더 있습니다. 시스템 디자인에서 앞 답에 없던 점을 더 설명해 주시겠어요?"
+    );
     assert_eq!(v["followUpsAsked"], 2);
     // Two asked, c3 still open but no model question: the interview ends, as before.
     let (_, v) = app.answer(id, "모르겠습니다.").await;
     assert_eq!(v["next"], Value::Null, "{v}");
     assert_eq!(v["followUpsAsked"], 2);
+}
+
+/// A card's `probeKo` is asked as written; criteria without one fall back to the topic.
+#[tokio::test]
+async fn code_questions_use_the_card_probe() {
+    let (addr, _) = fake(Judge::NoCandidates).await;
+    let app = App::new(addr);
+    let id = app.start_on("sd3").await;
+    let (_, v) = app.answer(id, "잘 모르겠습니다.").await;
+    assert_eq!(v["next"]["target"], "criterion:c1", "{v}");
+    assert_eq!(v["next"]["text"], "오래된 값은 언제 버리나요?");
+    let (_, v) = app.answer(id, "잘 모르겠습니다.").await;
+    assert_eq!(v["next"]["target"], "criterion:c2", "{v}");
+    assert!(
+        v["next"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("시스템 디자인"),
+        "{v}"
+    );
+}
+
+/// Placeholder questions and the main question copied back are not questions (m-1, m-3): the
+/// code asks instead.
+#[tokio::test]
+async fn junk_model_questions_are_dropped() {
+    let (addr, _) = fake(Judge::Junk).await;
+    let app = App::new(addr);
+    let id = app.start_on("sd2").await;
+    let (_, v) = app.answer(id, "잘 모르겠습니다.").await;
+    assert_eq!(v["next"]["target"], "criterion:c1", "{v}");
+    assert_eq!(v["next"]["fromModel"], false, "{v}");
+    // c2's candidate is the main question copied back.
+    let (_, v) = app.answer(id, "잘 모르겠습니다.").await;
+    assert_eq!(v["next"]["target"], "criterion:c2", "{v}");
+    assert_eq!(v["next"]["fromModel"], false, "{v}");
 }
 
 /// The only open criterion was already asked and every other one is covered: below the
@@ -608,7 +672,7 @@ async fn the_minimum_holds_when_only_covered_criteria_are_left() {
     assert_eq!(v["next"]["fromModel"], false);
     assert_eq!(
         v["next"]["text"],
-        "조금 더 깊이 여쭙겠습니다. 쓰기 시 무효화 을 설명해 주시겠어요?"
+        "앞 답을 조금 더 깊이 듣고 싶습니다. 시스템 디자인 측면에서 근거나 예를 더 들어 주시겠어요?"
     );
     assert_eq!(v["followUpsAsked"], 2);
 }

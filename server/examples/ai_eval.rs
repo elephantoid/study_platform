@@ -18,7 +18,13 @@
 //! cargo run --release --example ai_eval -- run    <model> <out.jsonl>   # resumable
 //! cargo run --release --example ai_eval -- report <out.jsonl>...        # markdown to stdout
 //! cargo run --release --example ai_eval -- turns  <model> <out.jsonl> [--loose]
+//! cargo run --release --example ai_eval -- parrot <model> <out.jsonl>   # resumable
 //! ```
+//!
+//! `parrot` is Sentinel's N-1 experiment: each `partial` case, then the code follow-up for its
+//! first omitted criterion answered by saying the question back, graded with the pre-N-1
+//! question (`legacy`, the rubric desc read out) and today's (`current`). The omitted criterion
+//! should stay at 0 under `current`.
 //!
 //! `turns` plays one interview per eval card through the real turn call (B-1 regression): the
 //! `partial` case answers the main question, every follow-up is answered "잘 모르겠습니다.",
@@ -43,6 +49,7 @@ use study_server::ai::interviewer::{
 };
 use study_server::ai::{AiError, CallKind, Llm};
 use study_server::config::Config;
+use study_server::content::model::Card;
 use study_server::content::{self, Store};
 use study_server::grader::Verdict;
 
@@ -403,8 +410,9 @@ fn card_targets(schema: &Value) -> Vec<String> {
 
 async fn interview(
     llm: &Llm,
-    card: &study_server::content::model::Card,
+    card: &Card,
     answer: &str,
+    topic: &str,
     loose: bool,
     row: &mut TurnRow,
 ) -> Result<(), String> {
@@ -469,7 +477,7 @@ async fn interview(
             .collect();
         row.format_violations += usize::from(rec.attempts > 1 || !rec.bad_targets.is_empty());
         let cov = interviewer::verify_turn(card, &interviewer::answers_text(&lines), &j);
-        let next = interviewer::select_next(card, &cov, &asked);
+        let next = interviewer::select_next(card, &cov, &asked, topic);
         let done = next.is_none();
         if let Some(n) = next {
             rec.next_target = Some(n.target.to_string());
@@ -538,7 +546,16 @@ async fn turns(model: &str, out: &Path, loose: bool) -> Result<(), String> {
             format_violations: 0,
             error: None,
         };
-        if let Err(e) = interview(&llm, card, &case.answer, loose, &mut row).await {
+        if let Err(e) = interview(
+            &llm,
+            card,
+            &case.answer,
+            store.topic_name(&card.topic_id).unwrap_or(&card.topic_id),
+            loose,
+            &mut row,
+        )
+        .await
+        {
             row.follow_ups = row.turns.iter().filter(|t| t.next_target.is_some()).count();
             row.error = Some(e);
         }
@@ -561,6 +578,228 @@ async fn turns(model: &str, out: &Path, loose: bool) -> Result<(), String> {
     Ok(())
 }
 
+// ---------- parrot (Sentinel N-1) ----------
+
+/// The code question before N-1, kept only to reproduce the leak: the criterion `desc` with its
+/// parentheses dropped and the statement ending turned into a request.
+fn legacy_question(card: &Card, id: &str) -> Option<String> {
+    const ENDINGS: [(&str, &str); 5] = [
+        ("말한다", "말씀해"),
+        ("든다", "들어"),
+        ("짚는다", "짚어"),
+        ("나눈다", "나눠"),
+        ("한다", "해"),
+    ];
+    let desc = &card
+        .rubric
+        .as_ref()?
+        .criteria
+        .iter()
+        .find(|c| c.id == id)?
+        .desc;
+    let mut depth = 0usize;
+    let mut plain = String::new();
+    for ch in desc.chars() {
+        match ch {
+            '(' | '（' => depth += 1,
+            ')' | '）' if depth > 0 => depth -= 1,
+            _ if depth == 0 => plain.push(ch),
+            _ => {}
+        }
+    }
+    let plain = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    let plain = plain.trim_end_matches(['.', ' ']);
+    let body = ENDINGS
+        .iter()
+        .find_map(|(from, to)| {
+            plain
+                .strip_suffix(from)
+                .map(|stem| format!("{stem}{to} 주시겠어요?"))
+        })
+        .unwrap_or_else(|| format!("{plain} — 이 부분을 설명해 주시겠어요?"));
+    Some(format!("이 부분을 더 듣고 싶습니다. {body}"))
+}
+
+/// The question the server asks now for `id` when nothing else is left: `select_next` with `id`
+/// the only open criterion, no model candidates and no card follow-ups.
+fn current_question(card: &Card, id: &str, topic: &str) -> Option<String> {
+    let bare = Card {
+        follow_ups: None,
+        ..card.clone()
+    };
+    let cov = interviewer::Coverage {
+        criteria: card
+            .rubric
+            .as_ref()?
+            .criteria
+            .iter()
+            .map(|c| {
+                let s = if c.id == id {
+                    interviewer::Status::Missing
+                } else {
+                    interviewer::Status::Covered
+                };
+                (c.id.clone(), s)
+            })
+            .collect(),
+        ..interviewer::Coverage::default()
+    };
+    interviewer::select_next(&bare, &cov, &[], topic)
+        .filter(|n| n.target == Target::Criterion(id.to_owned()))
+        .map(|n| n.question)
+}
+
+/// One grade call with the server's retry policy.
+async fn grade(
+    llm: &Llm,
+    card: &Card,
+    lines: &[Line],
+) -> Result<(interviewer::Score, u128), String> {
+    let answers = interviewer::answers_text(lines);
+    let messages = interviewer::grade_messages(card, lines);
+    let schema = interviewer::grade_schema(card);
+    let mut last = String::new();
+    let mut elapsed = 0;
+    for _ in 0..2 {
+        match llm.chat(CallKind::Grade, &messages, &schema).await {
+            Ok(out) => {
+                elapsed += out.elapsed.as_millis();
+                match serde_json::from_value::<GradeJudgment>(out.value) {
+                    Ok(j) => {
+                        return interviewer::score(card, &answers, &j)
+                            .map(|s| (s, elapsed))
+                            .map_err(|e| e.to_string());
+                    }
+                    Err(e) => last = format!("shape: {:?}", e.classify()),
+                }
+            }
+            Err(e @ AiError::BadOutput(_)) => last = e.to_string(),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err(last)
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ParrotRow {
+    case_id: String,
+    card_id: String,
+    criterion: String,
+    /// `baseline` (main answer only), `legacy` (the pre-N-1 desc question, answered by repeating
+    /// it) or `current` (today's code question, answered by repeating it).
+    condition: String,
+    rep: usize,
+    model: String,
+    question: Option<String>,
+    awarded: Option<i64>,
+    points: Option<i64>,
+    total: Option<i64>,
+    verdict: Option<Verdict>,
+    elapsed_ms: u128,
+    error: Option<String>,
+}
+
+/// Sentinel's N-1 experiment over every `partial` case: the candidate answers the main question
+/// as the case does, then answers the code follow-up for the first omitted criterion by saying
+/// the question back. If the question reads the criterion out, the omitted criterion scores.
+/// `cs329z-2026au-l01-q09` (Sentinel's card) runs `reps` times, the rest once.
+async fn parrot(model: &str, out: &Path, reps: usize) -> Result<(), String> {
+    let model_owned = model.to_owned();
+    let cfg = Config::from_lookup(|k| match k {
+        "STUDY_LLM_MODEL" => Some(model_owned.clone()),
+        _ => std::env::var(k).ok(),
+    })
+    .map_err(|e| e.to_string())?;
+    let llm = Llm::new(&cfg.ai).map_err(|e| e.to_string())?;
+    let store = store()?;
+    let key = |c: &str, cond: &str, rep: usize| format!("{c}/{cond}/{rep}");
+    let done: HashSet<String> = fs::read_to_string(out)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<ParrotRow>(l).ok())
+        .filter(|r| r.error.is_none() && r.model == model)
+        .map(|r| key(&r.case_id, &r.condition, r.rep))
+        .collect();
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(out)
+        .map_err(|e| format!("{}: {e}", out.display()))?;
+    let all: Vec<_> = cases()?
+        .into_iter()
+        .filter(|(_, c)| c.kind == "partial")
+        .collect();
+    for (card_id, case) in &all {
+        let (Some(card), Some(id)) = (store.card(card_id), case.omits.first()) else {
+            continue;
+        };
+        let topic = store.topic_name(&card.topic_id).unwrap_or(&card.topic_id);
+        let n = if card_id == "cs329z-2026au-l01-q09" {
+            reps
+        } else {
+            1
+        };
+        for cond in ["baseline", "legacy", "current"] {
+            let question = match cond {
+                "legacy" => legacy_question(card, id),
+                "current" => current_question(card, id, topic),
+                _ => None,
+            };
+            for rep in 0..n {
+                if done.contains(&key(&case.id, cond, rep)) {
+                    continue;
+                }
+                let mut lines = vec![
+                    Line::Question {
+                        target: Target::Main,
+                        text: card.prompt_md.trim().to_owned(),
+                    },
+                    Line::Answer(case.answer.trim().to_owned()),
+                ];
+                if let Some(q) = &question {
+                    lines.push(Line::Question {
+                        target: Target::Criterion(id.clone()),
+                        text: q.clone(),
+                    });
+                    lines.push(Line::Answer(q.clone()));
+                }
+                let r = grade(&llm, card, &lines).await;
+                let c = r
+                    .as_ref()
+                    .ok()
+                    .and_then(|(s, _)| s.criteria.iter().find(|c| &c.id == id));
+                let row = ParrotRow {
+                    case_id: case.id.clone(),
+                    card_id: card_id.clone(),
+                    criterion: id.clone(),
+                    condition: cond.into(),
+                    rep,
+                    model: model.to_owned(),
+                    question: question.clone(),
+                    awarded: c.map(|c| c.awarded),
+                    points: c.map(|c| c.points),
+                    total: r.as_ref().ok().map(|(s, _)| s.total),
+                    verdict: r.as_ref().ok().map(|(s, _)| s.verdict),
+                    elapsed_ms: r.as_ref().map_or(0, |(_, e)| *e),
+                    error: r.as_ref().err().cloned(),
+                };
+                eprintln!(
+                    "{} {id} {cond}#{rep} → {:?}/{:?} {:?} {:?}",
+                    case.id, row.awarded, row.points, row.verdict, row.error
+                );
+                writeln!(
+                    file,
+                    "{}",
+                    serde_json::to_string(&row).map_err(|e| e.to_string())?
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -569,7 +808,8 @@ async fn main() -> ExitCode {
         [cmd, paths @ ..] if cmd == "report" && !paths.is_empty() => report(paths),
         [cmd, model, out] if cmd == "turns" => turns(model, Path::new(out), false).await,
         [cmd, model, out, flag] if cmd == "turns" && flag == "--loose" => turns(model, Path::new(out), true).await,
-        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose]".into()),
+        [cmd, model, out] if cmd == "parrot" => parrot(model, Path::new(out), 3).await,
+        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose] | ai_eval parrot <model> <out.jsonl>".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

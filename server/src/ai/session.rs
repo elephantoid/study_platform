@@ -86,6 +86,13 @@ fn gradable(card: &Card) -> bool {
             .is_some_and(|r| r.criteria.iter().map(|c| i64::from(c.points)).sum::<i64>() == SCALE)
 }
 
+/// The card's topic name, the only card text a code-made follow-up may use (N-1).
+fn topic_name<'a>(app: &'a AppState, card: &'a Card) -> &'a str {
+    app.store
+        .topic_name(&card.topic_id)
+        .unwrap_or(&card.topic_id)
+}
+
 fn card(app: &AppState, id: &str) -> Result<Card, ApiError> {
     app.store
         .card(id)
@@ -265,10 +272,12 @@ pub async fn answer(
         )
         .await?;
         let cov = interviewer::verify_turn(&card, &interviewer::answers_text(&lines), &j);
-        interviewer::select_next(&card, &cov, &asked).map(|n| NextQuestion {
-            target: n.target,
-            text: n.question,
-            from_model: n.from_model,
+        interviewer::select_next(&card, &cov, &asked, topic_name(&app, &card)).map(|n| {
+            NextQuestion {
+                target: n.target,
+                text: n.question,
+                from_model: n.from_model,
+            }
         })
     };
 

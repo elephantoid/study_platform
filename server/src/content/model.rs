@@ -280,6 +280,10 @@ pub struct Criterion {
     pub id: String,
     pub desc: String,
     pub points: u32,
+    /// A question that points at this criterion without giving its content (CONTRACT §3.1):
+    /// what the AI interviewer asks when the model offers no usable question for it.
+    #[serde(default, rename = "probeKo")]
+    pub probe_ko: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

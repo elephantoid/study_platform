@@ -661,6 +661,11 @@
               "points": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "probeKo": {
+                "type": "string",
+                "minLength": 1,
+                "description": "기준 내용을 말하지 않고 그 기준을 가리키는 꼬리질문 문구 (CONTRACT §3.1)"
               }
             }
           }
