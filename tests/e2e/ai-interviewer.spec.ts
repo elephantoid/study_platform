@@ -285,9 +285,12 @@ test.describe("AI 모드", () => {
 
     async function openCode(page: Page) {
       await page.goto(CODE_URL);
+      // open() 과 같이: 안내·본문 중 하나가 hydration 뒤 보일 때까지 기다린다.
       const ok = page.getByTestId("ai-notice-ok");
-      if (await ok.isVisible().catch(() => false)) await ok.click();
-      await page.getByTestId("ai-mode-code").click();
+      const mode = page.getByTestId("ai-mode-code");
+      await expect(ok.or(mode).first()).toBeVisible();
+      if (await ok.isVisible()) await ok.click();
+      await mode.click();
       await expect(page.getByTestId("code-problem-title")).toHaveText("정렬 배열 두 수의 합");
     }
 
@@ -336,8 +339,10 @@ test.describe("AI 모드", () => {
     test("채점 기준 카드에 손코딩 문제가 없으면 코드 모드를 보이지 않는다", async ({ page }) => {
       await page.goto(URL);
       const ok = page.getByTestId("ai-notice-ok");
-      if (await ok.isVisible().catch(() => false)) await ok.click();
-      await expect(page.getByTestId("ai-mode-whiteboard")).toBeVisible();
+      const board = page.getByTestId("ai-mode-whiteboard");
+      await expect(ok.or(board).first()).toBeVisible();
+      if (await ok.isVisible()) await ok.click();
+      await expect(board).toBeVisible();
       await expect(page.getByTestId("ai-mode-code")).toHaveCount(0);
     });
   });
