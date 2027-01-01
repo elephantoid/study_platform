@@ -17,7 +17,15 @@
 //! ```text
 //! cargo run --release --example ai_eval -- run    <model> <out.jsonl>   # resumable
 //! cargo run --release --example ai_eval -- report <out.jsonl>...        # markdown to stdout
+//! cargo run --release --example ai_eval -- turns  <model> <out.jsonl> [--loose]
 //! ```
+//!
+//! `turns` plays one interview per eval card through the real turn call (B-1 regression): the
+//! `partial` case answers the main question, every follow-up is answered "잘 모르겠습니다.",
+//! and the server's own `verify_turn` + `select_next` pick each next question. It records
+//! format violations (candidate targets outside the card's set, unusable outputs retried) and
+//! how many follow-ups were asked. `--loose` uses the schema from before the fix (candidate
+//! `target` a free string) to reproduce the bug.
 //!
 //! `run` talks only to `STUDY_LLM_URL` (default `http://127.0.0.1:11434`), through the same
 //! local-only client as the server.
@@ -29,7 +37,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde::{Deserialize, Serialize};
-use study_server::ai::interviewer::{self, GradeJudgment, Line, Target};
+use serde_json::{Value, json};
+use study_server::ai::interviewer::{
+    self, GradeJudgment, Line, MAX_FOLLOW_UPS, MIN_FOLLOW_UPS, Target, TurnJudgment,
+};
 use study_server::ai::{AiError, CallKind, Llm};
 use study_server::config::Config;
 use study_server::content::{self, Store};
@@ -345,13 +356,220 @@ fn report(paths: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+// ---------- turns (B-1) ----------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TurnRecord {
+    attempts: u32,
+    candidates: usize,
+    /// Candidates whose `target` is not one of the card's (`criterion:ID`, `pitfall:N`,
+    /// `followUp:ID`): the question is lost.
+    bad_targets: Vec<String>,
+    /// `None`: the interview ended.
+    next_target: Option<String>,
+    next_question: Option<String>,
+    from_model: Option<bool>,
+    elapsed_ms: u128,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TurnRow {
+    card_id: String,
+    model: String,
+    digest: String,
+    schema: &'static str,
+    has_card_follow_ups: bool,
+    turns: Vec<TurnRecord>,
+    follow_ups: usize,
+    /// At least `MIN_FOLLOW_UPS` follow-ups were asked (the interview's own rule).
+    reached_min: bool,
+    /// Turn outputs with at least one bad target, or retried as unusable.
+    format_violations: usize,
+    error: Option<String>,
+}
+
+fn card_targets(schema: &Value) -> Vec<String> {
+    schema["properties"]["candidates"]["items"]["properties"]["target"]["enum"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+async fn interview(
+    llm: &Llm,
+    card: &study_server::content::model::Card,
+    answer: &str,
+    loose: bool,
+    row: &mut TurnRow,
+) -> Result<(), String> {
+    let pinned = interviewer::turn_schema(card);
+    let allowed = card_targets(&pinned);
+    let mut schema = pinned;
+    if loose {
+        schema["properties"]["candidates"]["items"]["properties"]["target"] =
+            json!({"type": "string"});
+    }
+    let mut lines = vec![
+        Line::Question {
+            target: Target::Main,
+            text: card.prompt_md.trim().to_owned(),
+        },
+        Line::Answer(answer.trim().to_owned()),
+    ];
+    let mut asked: Vec<Target> = vec![];
+    while asked.len() < MAX_FOLLOW_UPS {
+        let messages = interviewer::turn_messages(card, &lines);
+        let mut rec = TurnRecord {
+            attempts: 0,
+            candidates: 0,
+            bad_targets: vec![],
+            next_target: None,
+            next_question: None,
+            from_model: None,
+            elapsed_ms: 0,
+        };
+        // Same policy as the server (`session::call`): one retry on unusable output.
+        let mut judgment = None;
+        let mut last = String::new();
+        for _ in 0..2 {
+            rec.attempts += 1;
+            match llm.chat(CallKind::Turn, &messages, &schema).await {
+                Ok(out) => {
+                    row.digest.clone_from(&out.model.digest);
+                    rec.elapsed_ms += out.elapsed.as_millis();
+                    match serde_json::from_value::<TurnJudgment>(out.value) {
+                        Ok(j) => {
+                            judgment = Some(j);
+                            break;
+                        }
+                        Err(e) => last = format!("shape: {:?}", e.classify()),
+                    }
+                }
+                Err(e @ AiError::BadOutput(_)) => last = e.to_string(),
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        let Some(j) = judgment else {
+            row.format_violations += 1;
+            row.turns.push(rec);
+            return Err(last);
+        };
+        rec.candidates = j.candidates.len();
+        rec.bad_targets = j
+            .candidates
+            .iter()
+            .map(|c| c.target.trim().to_owned())
+            .filter(|t| !allowed.contains(t))
+            .collect();
+        row.format_violations += usize::from(rec.attempts > 1 || !rec.bad_targets.is_empty());
+        let cov = interviewer::verify_turn(card, &interviewer::answers_text(&lines), &j);
+        let next = interviewer::select_next(card, &cov, &asked);
+        let done = next.is_none();
+        if let Some(n) = next {
+            rec.next_target = Some(n.target.to_string());
+            rec.next_question = Some(n.question.clone());
+            rec.from_model = Some(n.from_model);
+            lines.push(Line::Question {
+                target: n.target.clone(),
+                text: n.question,
+            });
+            lines.push(Line::Answer("잘 모르겠습니다.".into()));
+            asked.push(n.target);
+        }
+        row.turns.push(rec);
+        if done {
+            break;
+        }
+    }
+    row.follow_ups = asked.len();
+    Ok(())
+}
+
+async fn turns(model: &str, out: &Path, loose: bool) -> Result<(), String> {
+    let model_owned = model.to_owned();
+    let cfg = Config::from_lookup(|k| match k {
+        "STUDY_LLM_MODEL" => Some(model_owned.clone()),
+        _ => std::env::var(k).ok(),
+    })
+    .map_err(|e| e.to_string())?;
+    let llm = Llm::new(&cfg.ai).map_err(|e| e.to_string())?;
+    let info = llm.model().await.map_err(|e| e.to_string())?;
+    let store = store()?;
+    // One interview per eval card, answered by its `partial` case (the first case otherwise).
+    let mut by_card: BTreeMap<String, Case> = BTreeMap::new();
+    for (card_id, case) in cases()? {
+        let replace = by_card
+            .get(&card_id)
+            .is_none_or(|c| c.kind != "partial" && case.kind == "partial");
+        if replace {
+            by_card.insert(card_id, case);
+        }
+    }
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(out)
+        .map_err(|e| format!("{}: {e}", out.display()))?;
+    let schema_name = if loose { "loose" } else { "pinned" };
+    eprintln!(
+        "{model} ({}) turns, schema {schema_name}: {} cards",
+        info.digest,
+        by_card.len()
+    );
+    for (i, (card_id, case)) in by_card.iter().enumerate() {
+        let Some(card) = store.card(card_id) else {
+            continue;
+        };
+        let mut row = TurnRow {
+            card_id: card_id.clone(),
+            model: model.to_owned(),
+            digest: info.digest.clone(),
+            schema: schema_name,
+            has_card_follow_ups: card.follow_ups.as_ref().is_some_and(|f| !f.is_empty()),
+            turns: vec![],
+            follow_ups: 0,
+            reached_min: false,
+            format_violations: 0,
+            error: None,
+        };
+        if let Err(e) = interview(&llm, card, &case.answer, loose, &mut row).await {
+            row.follow_ups = row.turns.iter().filter(|t| t.next_target.is_some()).count();
+            row.error = Some(e);
+        }
+        row.reached_min = row.follow_ups >= MIN_FOLLOW_UPS;
+        eprintln!(
+            "[{}/{}] {card_id} follow-ups={} turn calls={} violations={}{}",
+            i + 1,
+            by_card.len(),
+            row.follow_ups,
+            row.turns.len(),
+            row.format_violations,
+            row.error
+                .as_deref()
+                .map(|e| format!(" error: {e}"))
+                .unwrap_or_default()
+        );
+        let line = serde_json::to_string(&row).map_err(|e| e.to_string())?;
+        writeln!(file, "{line}").map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.as_slice() {
         [cmd, model, out] if cmd == "run" => run(model, Path::new(out)).await,
         [cmd, paths @ ..] if cmd == "report" && !paths.is_empty() => report(paths),
-        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>...".into()),
+        [cmd, model, out] if cmd == "turns" => turns(model, Path::new(out), false).await,
+        [cmd, model, out, flag] if cmd == "turns" && flag == "--loose" => turns(model, Path::new(out), true).await,
+        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose]".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

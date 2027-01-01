@@ -302,6 +302,25 @@ fn criterion_ids(card: &Card) -> Vec<String> {
         .collect()
 }
 
+/// Every target a follow-up question may aim at, serialized: each criterion, pitfall and card
+/// follow-up. The turn schema pins `candidates[].target` to these, like `criterionId`, so a
+/// small model cannot answer `c2` or `criterion c2` and lose the question.
+fn question_targets(card: &Card) -> Vec<String> {
+    let n_pitfalls = card.interview.as_ref().map_or(0, |i| i.pitfalls.len());
+    criterion_ids(card)
+        .into_iter()
+        .map(Target::Criterion)
+        .chain((0..n_pitfalls).map(Target::Pitfall))
+        .chain(
+            card.follow_ups
+                .iter()
+                .flatten()
+                .map(|f| Target::FollowUp(f.id.clone())),
+        )
+        .map(|t| t.to_string())
+        .collect()
+}
+
 fn basis_schema() -> Value {
     json!({
         "type": "object",
@@ -313,6 +332,13 @@ fn basis_schema() -> Value {
 /// JSON schema of the turn call (also Ollama's `format`).
 #[must_use]
 pub fn turn_schema(card: &Card) -> Value {
+    let targets = question_targets(card);
+    // An empty enum is invalid JSON schema; a card with no criteria never reaches a turn call.
+    let target = if targets.is_empty() {
+        json!({"type": "string"})
+    } else {
+        json!({"type": "string", "enum": targets})
+    };
     json!({
         "type": "object",
         "properties": {
@@ -333,7 +359,7 @@ pub fn turn_schema(card: &Card) -> Value {
             }},
             "candidates": {"type": "array", "items": {
                 "type": "object",
-                "properties": {"target": {"type": "string"}, "questionKo": {"type": "string"}},
+                "properties": {"target": target, "questionKo": {"type": "string"}},
                 "required": ["target", "questionKo"],
             }},
         },
@@ -585,21 +611,117 @@ pub fn select_next(card: &Card, cov: &Coverage, asked: &[Target]) -> Option<Next
             return Some(n);
         }
     }
-    // Below the minimum with nothing left open (everything covered, no card follow-ups):
-    // probe a covered criterion deeper if the model offered a question, in rubric order.
     if asked.len() < MIN_FOLLOW_UPS {
-        for (id, _) in &cov.criteria {
-            let target = Target::Criterion(id.clone());
-            if let (false, Some(q)) = (asked.contains(&target), cov.candidates.get(&target)) {
-                return Some(Next {
-                    target,
-                    question: q.clone(),
-                    from_model: true,
-                });
-            }
+        let open = by_points(Status::Missing).chain(by_points(Status::Partial));
+        return below_minimum(card, cov, asked, open);
+    }
+    None
+}
+
+/// Below the minimum with no model question and no card follow-up left (rule 3b): ask the
+/// open criteria in the code's own words, else probe a covered one, with the model's question
+/// if it offered one. The minimum then does not depend on the model getting the candidate
+/// format right.
+fn below_minimum(
+    card: &Card,
+    cov: &Coverage,
+    asked: &[Target],
+    open: impl Iterator<Item = Target>,
+) -> Option<Next> {
+    for target in open {
+        if asked.contains(&target) {
+            continue;
+        }
+        if let Some(question) = criterion_question(card, &target, OPEN_LEAD) {
+            return Some(Next {
+                target,
+                question,
+                from_model: false,
+            });
+        }
+    }
+    // Nothing left open (everything covered, no card follow-ups): probe a covered
+    // criterion deeper if the model offered a question, in rubric order.
+    for (id, _) in &cov.criteria {
+        let target = Target::Criterion(id.clone());
+        if let (false, Some(q)) = (asked.contains(&target), cov.candidates.get(&target)) {
+            return Some(Next {
+                target,
+                question: q.clone(),
+                from_model: true,
+            });
+        }
+    }
+    // No model question at all: probe the first covered criterion not asked yet in the
+    // code's words, so the minimum holds even when every model candidate is lost.
+    for (id, _) in &cov.criteria {
+        let target = Target::Criterion(id.clone());
+        if asked.contains(&target) {
+            continue;
+        }
+        if let Some(question) = criterion_question(card, &target, COVERED_LEAD) {
+            return Some(Next {
+                target,
+                question,
+                from_model: false,
+            });
         }
     }
     None
+}
+
+/// How a code-made question opens: for a criterion not (fully) covered yet, and for one the
+/// answers covered (asked only to reach the minimum).
+const OPEN_LEAD: &str = "이 부분을 더 듣고 싶습니다.";
+const COVERED_LEAD: &str = "조금 더 깊이 여쭙겠습니다.";
+
+/// Rubric statement endings and their request forms, longest match first.
+const ENDINGS: [(&str, &str); 5] = [
+    ("말한다", "말씀해"),
+    ("든다", "들어"),
+    ("짚는다", "짚어"),
+    ("나눈다", "나눠"),
+    ("한다", "해"),
+];
+
+/// A follow-up question for a criterion, made from its rubric description. Parentheses are
+/// left out (they hold the rubric's own definitions and examples), and the statement ending
+/// (`…설명한다`) becomes a request (`…설명해 주시겠어요?`).
+fn criterion_question(card: &Card, target: &Target, lead: &str) -> Option<String> {
+    let Target::Criterion(id) = target else {
+        return None;
+    };
+    let desc = &card
+        .rubric
+        .as_ref()?
+        .criteria
+        .iter()
+        .find(|c| c.id == *id)?
+        .desc;
+    let mut depth = 0usize;
+    let mut plain = String::new();
+    for ch in desc.chars() {
+        match ch {
+            '(' | '（' => depth += 1,
+            ')' | '）' if depth > 0 => depth -= 1,
+            _ if depth == 0 => plain.push(ch),
+            _ => {}
+        }
+    }
+    let plain = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    let plain = plain.trim_end_matches(['.', ' ']);
+    if plain.is_empty() {
+        return None;
+    }
+    let body = ENDINGS
+        .iter()
+        .find_map(|(from, to)| {
+            plain
+                .strip_suffix(from)
+                .map(|stem| format!("{stem}{to} 주시겠어요?"))
+        })
+        .unwrap_or_else(|| format!("{plain} — 이 부분을 설명해 주시겠어요?"));
+    Some(format!("{lead} {body}"))
 }
 
 // ---------- grade ----------

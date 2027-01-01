@@ -102,6 +102,33 @@ TTL 은 단순하지만 오래된 값을 보여 준다. 쓰기 시 무효화는 
     )
 }
 
+/// `sd2`: the same card shaped like a lecture card (no `scopeRefs`, so no interview fields and
+/// no follow-ups of its own; 22 of the 45 gradable cards are like this). Only the model or the
+/// code can supply its follow-up questions.
+fn card_md_without_follow_ups() -> String {
+    let md = card_md().replace("id: sd1\n", "id: sd2\n");
+    let (head, rest) = md.split_once("followUps:\n").unwrap();
+    let (_, tail) = rest.split_once("---\n").unwrap();
+    format!("{head}---\n{tail}")
+        .lines()
+        .filter(|l| {
+            ![
+                "scopeRefs:",
+                "coreAnswerKo:",
+                "pitfalls:",
+                "references:",
+                "  - { title:",
+            ]
+            .iter()
+            .any(|k| l.starts_with(k))
+        })
+        .fold(String::new(), |mut out, l| {
+            out.push_str(l);
+            out.push('\n');
+            out
+        })
+}
+
 const NOTE: &str = "---
 id: n1
 topicId: algorithm
@@ -124,6 +151,11 @@ fn store() -> Arc<Store> {
     }
     fs::write(dir.join("notes/algorithm/n1.md"), NOTE).unwrap();
     fs::write(dir.join("questions/interview/sd1.md"), card_md()).unwrap();
+    fs::write(
+        dir.join("questions/interview/sd2.md"),
+        card_md_without_follow_ups(),
+    )
+    .unwrap();
     Arc::new(content::load(&dir, &repo().join("pipeline/manifests/videos.json")).unwrap())
 }
 
@@ -137,6 +169,9 @@ enum Judge {
     WrongBasis,
     /// Grades every criterion full marks with evidence that is not in the answers.
     InventedEvidence,
+    /// Honest coverage but no usable question: what is left once a real model's candidates
+    /// all fail (gemma4:12b wrote targets like `c2` before the schema pinned them).
+    NoCandidates,
 }
 
 #[derive(Clone)]
@@ -146,6 +181,8 @@ struct Fake {
     grades: Arc<AtomicUsize>,
     /// The card block of every prompt, to check what the model sees.
     seen_prompts: Arc<Mutex<Vec<String>>>,
+    /// The `format` (JSON schema) of every turn call.
+    seen_formats: Arc<Mutex<Vec<Value>>>,
 }
 
 fn answers_in(body: &Value) -> String {
@@ -182,6 +219,9 @@ fn turn_reply(judge: Judge, answers: &str) -> Value {
         .map(|(id, _, kw)| json!({"target": format!("criterion:{id}"), "questionKo": format!("{kw} 은 어떻게 하시겠어요?")}))
         .collect();
     candidates.push(json!({"target": "pitfall:0", "questionKo": "무효화가 정말 필요 없나요?"}));
+    if judge == Judge::NoCandidates {
+        candidates.clear();
+    }
     json!({"coverage": coverage, "pitfallsHit": pitfalls, "candidates": candidates})
 }
 
@@ -226,6 +266,7 @@ async fn fake_chat(State(f): State<Fake>, Json(body): Json<Value>) -> Json<Value
     );
     let content = if body["think"] == false {
         f.turns.fetch_add(1, Ordering::SeqCst);
+        f.seen_formats.lock().unwrap().push(body["format"].clone());
         turn_reply(f.judge, &answers)
     } else {
         f.grades.fetch_add(1, Ordering::SeqCst);
@@ -244,6 +285,7 @@ async fn fake(judge: Judge) -> (SocketAddr, Fake) {
         turns: Arc::default(),
         grades: Arc::default(),
         seen_prompts: Arc::default(),
+        seen_formats: Arc::default(),
     };
     let app = Router::new()
         .route(
@@ -341,8 +383,12 @@ impl App {
     }
 
     async fn start(&self) -> i64 {
+        self.start_on("sd1").await
+    }
+
+    async fn start_on(&self, card_id: &str) -> i64 {
         let (s, v) = self
-            .post("/api/ai/sessions", &json!({"cardId": "sd1"}))
+            .post("/api/ai/sessions", &json!({"cardId": card_id}))
             .await;
         assert_eq!(s, StatusCode::CREATED, "{v}");
         assert_eq!(v["question"]["target"], "main");
@@ -496,6 +542,74 @@ async fn at_least_two_follow_ups() {
     assert_eq!(v["next"]["target"], "followUp:sd1-f2", "{v}");
     let (_, v) = app.answer(id, all).await;
     assert_eq!(v["next"], Value::Null, "{v}");
+    assert_eq!(v["followUpsAsked"], 2);
+}
+
+/// The turn schema pins candidate targets to the card's own (B-1).
+#[tokio::test]
+async fn candidate_targets_are_pinned_to_the_card() {
+    let (addr, f) = fake(Judge::Honest).await;
+    let app = App::new(addr);
+    let id = app.start().await;
+    app.answer(id, "TTL 만료 를 씁니다.").await;
+    let formats = f.seen_formats.lock().unwrap().clone();
+    let target = &formats[0]["properties"]["candidates"]["items"]["properties"]["target"];
+    assert_eq!(
+        target["enum"],
+        json!([
+            "criterion:c1",
+            "criterion:c2",
+            "criterion:c3",
+            "pitfall:0",
+            "followUp:sd1-f1",
+            "followUp:sd1-f2",
+            "followUp:sd1-f3"
+        ]),
+        "{target}"
+    );
+}
+
+/// No usable model question and no card follow-ups (B-1): below the minimum the code asks the
+/// open criteria itself, largest first, without the rubric's parenthesized definitions.
+#[tokio::test]
+async fn the_minimum_holds_without_model_questions_or_card_follow_ups() {
+    let (addr, _) = fake(Judge::NoCandidates).await;
+    let app = App::new(addr);
+    let id = app.start_on("sd2").await;
+    let (_, v) = app.answer(id, "잘 모르겠습니다.").await;
+    assert_eq!(v["next"]["target"], "criterion:c1", "{v}");
+    assert_eq!(v["next"]["fromModel"], false);
+    assert_eq!(
+        v["next"]["text"],
+        "이 부분을 더 듣고 싶습니다. TTL 만료 을 설명해 주시겠어요?"
+    );
+    let (_, v) = app.answer(id, "TTL 만료 를 씁니다.").await;
+    assert_eq!(v["next"]["target"], "criterion:c2", "{v}");
+    assert_eq!(v["followUpsAsked"], 2);
+    // Two asked, c3 still open but no model question: the interview ends, as before.
+    let (_, v) = app.answer(id, "모르겠습니다.").await;
+    assert_eq!(v["next"], Value::Null, "{v}");
+    assert_eq!(v["followUpsAsked"], 2);
+}
+
+/// The only open criterion was already asked and every other one is covered: below the
+/// minimum the code probes a covered criterion deeper (real gemma4:12b runs hit this).
+#[tokio::test]
+async fn the_minimum_holds_when_only_covered_criteria_are_left() {
+    let (addr, _) = fake(Judge::NoCandidates).await;
+    let app = App::new(addr);
+    let id = app.start_on("sd2").await;
+    let (_, v) = app
+        .answer(id, "쓰기 시 무효화, 핫 키 분산 을 씁니다.")
+        .await;
+    assert_eq!(v["next"]["target"], "criterion:c1", "{v}");
+    let (_, v) = app.answer(id, "모르겠습니다.").await;
+    assert_eq!(v["next"]["target"], "criterion:c2", "{v}");
+    assert_eq!(v["next"]["fromModel"], false);
+    assert_eq!(
+        v["next"]["text"],
+        "조금 더 깊이 여쭙겠습니다. 쓰기 시 무효화 을 설명해 주시겠어요?"
+    );
     assert_eq!(v["followUpsAsked"], 2);
 }
 
