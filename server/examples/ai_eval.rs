@@ -134,13 +134,21 @@ fn expected_held(case: &Case, s: &interviewer::Score) -> bool {
     }
 }
 
-async fn grade_once(llm: &Llm, store: &Store, card_id: &str, case: &Case, model: &str) -> Row {
+async fn grade_once(
+    llm: &Llm,
+    store: &Store,
+    card_id: &str,
+    case: &Case,
+    model: &str,
+    digest: &str,
+) -> Row {
     let mut row = Row {
         case_id: case.id.clone(),
         card_id: card_id.to_owned(),
         kind: case.kind.clone(),
         model: model.to_owned(),
-        digest: String::new(),
+        // Known before the call, so failed rows stay attributed to the same model build.
+        digest: digest.to_owned(),
         total: None,
         verdict: None,
         readiness_score: None,
@@ -239,7 +247,7 @@ async fn run(model: &str, out: &Path) -> Result<(), String> {
         if done.contains(&case.id) {
             continue;
         }
-        let row = grade_once(&llm, &store, card_id, case, model).await;
+        let row = grade_once(&llm, &store, card_id, case, model, &info.digest).await;
         eprintln!(
             "[{}/{}] {} {} → {:?} {:?} held={:?} {}ms{}",
             i + 1,
@@ -280,14 +288,14 @@ fn pct(a: usize, b: usize) -> String {
 }
 
 fn report(paths: &[String]) -> Result<(), String> {
-    // model → kind → tally; the last successful row per (model, case) wins.
+    // model → kind → tally; per (model, case) the last successful row wins, else the last attempt.
     let mut latest: BTreeMap<(String, String), Row> = BTreeMap::new();
     for p in paths {
         let text = fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?;
         for l in text.lines() {
             let r: Row = serde_json::from_str(l).map_err(|e| format!("{p}: {e}"))?;
             let key = (r.model.clone(), r.case_id.clone());
-            if r.error.is_none() || !latest.contains_key(&key) {
+            if r.error.is_none() || latest.get(&key).is_none_or(|prev| prev.error.is_some()) {
                 latest.insert(key, r);
             }
         }
