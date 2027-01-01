@@ -105,6 +105,21 @@ const MIGRATIONS: &[&str] = &[
     // 5: hand-coding (B2): `{problem, code, judge}` JSON, the judge result computed by the server.
     "ALTER TABLE ai_session ADD COLUMN coding TEXT
         CHECK (coding IS NULL OR length(coding) BETWEEN 2 AND 65536);",
+    // 6: presentation practice (C1). The transcript (whisper segments, or the typed talk as one
+    // segment) and the timing the code measured; never the audio (decision 5).
+    "CREATE TABLE ai_presentation (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        card_id        TEXT    CHECK (card_id IS NULL OR length(card_id) BETWEEN 1 AND 80),
+        topic          TEXT    CHECK (topic IS NULL OR length(topic) BETWEEN 1 AND 200),
+        source         TEXT    NOT NULL CHECK (source IN ('audio', 'text')),
+        transcript     TEXT    NOT NULL CHECK (length(transcript) BETWEEN 2 AND 262144),
+        timing         TEXT    NOT NULL CHECK (length(timing) BETWEEN 2 AND 65536),
+        model          TEXT    NOT NULL CHECK (length(model) BETWEEN 1 AND 200),
+        result         TEXT    CHECK (result IS NULL OR length(result) BETWEEN 2 AND 65536),
+        created_at     INTEGER NOT NULL,
+        evaluated_at   INTEGER,
+        CHECK ((card_id IS NULL) <> (topic IS NULL))
+    ) STRICT;",
 ];
 
 #[derive(Debug, thiserror::Error)]

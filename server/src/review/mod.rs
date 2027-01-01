@@ -5,6 +5,7 @@ pub mod ai_db;
 pub mod db;
 pub mod fsrs;
 pub mod http;
+pub mod present_db;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};

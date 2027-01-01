@@ -11,7 +11,10 @@ pub mod http;
 pub mod interviewer;
 pub mod judge;
 pub mod ollama;
+pub mod present;
+pub mod presentation;
 pub mod session;
+pub mod stt;
 
 pub use ollama::{CallKind, ChatMessage, Llm, ModelInfo, Role};
 

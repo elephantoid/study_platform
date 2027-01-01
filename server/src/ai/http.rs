@@ -35,6 +35,9 @@ pub struct Status {
     digest: Option<String>,
     /// Hand-coding is on: `STUDY_JUDGE_SOCKET` is set and the socket exists (B2).
     judge: bool,
+    /// Recorded talks can be transcribed: `STUDY_STT_PATH_SECRET` is set (C1). Whether
+    /// whisper-server answers shows only when a recording is sent.
+    stt: bool,
 }
 
 /// The AI client of a router that has AI routes. Those routes exist only with one.
@@ -59,5 +62,6 @@ pub async fn status(
         model: llm.model_name().to_owned(),
         digest: checked.ok().map(|m| m.digest),
         judge: llm.judge_socket().is_some_and(std::path::Path::exists),
+        stt: llm.stt_enabled(),
     }))
 }

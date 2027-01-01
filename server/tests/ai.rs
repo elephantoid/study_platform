@@ -489,7 +489,7 @@ async fn ai_routes_exist_only_with_a_token_and_require_it() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(
         body,
-        json!({"available": true, "model": "gemma4:12b", "digest": "6114515d63c1", "judge": false})
+        json!({"available": true, "model": "gemma4:12b", "digest": "6114515d63c1", "judge": false, "stt": false})
     );
 }
 
@@ -502,7 +502,7 @@ async fn status_reports_unavailable_without_leaking_why() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(
         body,
-        json!({"available": false, "model": "gemma4:12b", "judge": false})
+        json!({"available": false, "model": "gemma4:12b", "judge": false, "stt": false})
     );
 }
 

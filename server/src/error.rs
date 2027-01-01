@@ -57,6 +57,11 @@ pub enum ApiError {
     /// An AI session write that conflicts with its state (`code`, message).
     #[error("{1}")]
     AiConflict(&'static str, &'static str),
+    #[error("presentation not found")]
+    PresentationNotFound,
+    /// Speech input is off (no `STUDY_STT_PATH_SECRET`) or whisper-server does not answer (C1).
+    #[error("speech-to-text is unavailable; type the talk instead")]
+    SttUnavailable,
 }
 
 impl ApiError {
@@ -66,7 +71,8 @@ impl ApiError {
             Self::CardNotFound(_)
             | Self::RouteNotFound
             | Self::MockSessionNotFound
-            | Self::AiSessionNotFound => StatusCode::NOT_FOUND,
+            | Self::AiSessionNotFound
+            | Self::PresentationNotFound => StatusCode::NOT_FOUND,
             Self::InvalidId | Self::InvalidQuery(_) | Self::InvalidBody(_) => {
                 StatusCode::BAD_REQUEST
             }
@@ -75,9 +81,10 @@ impl ApiError {
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::GraderUnavailable | Self::AiUnavailable | Self::JudgeUnavailable => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
+            Self::GraderUnavailable
+            | Self::AiUnavailable
+            | Self::JudgeUnavailable
+            | Self::SttUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::MockConflict(..) | Self::AiConflict(..) => StatusCode::CONFLICT,
             Self::AiBusy | Self::JudgeBusy => StatusCode::TOO_MANY_REQUESTS,
             Self::AiTimeout => StatusCode::GATEWAY_TIMEOUT,
@@ -108,6 +115,8 @@ impl ApiError {
             Self::AiSessionNotFound => "AI_SESSION_NOT_FOUND",
             Self::JudgeUnavailable => "JUDGE_UNAVAILABLE",
             Self::JudgeBusy => "JUDGE_BUSY",
+            Self::PresentationNotFound => "AI_PRESENTATION_NOT_FOUND",
+            Self::SttUnavailable => "STT_UNAVAILABLE",
         }
     }
 

@@ -139,6 +139,9 @@ pub struct Llm {
     in_flight: AtomicUsize,
     /// Hand-coding judge socket (`STUDY_JUDGE_SOCKET`), if configured.
     judge: Option<std::path::PathBuf>,
+    /// whisper-server (`STUDY_STT_URL`) and its secret request path. No secret, no speech.
+    stt: Url,
+    stt_secret: Option<crate::config::SttPathSecret>,
 }
 
 impl std::fmt::Debug for Llm {
@@ -266,6 +269,8 @@ impl Llm {
             permit: Semaphore::new(1),
             in_flight: AtomicUsize::new(0),
             judge: cfg.judge_socket.clone(),
+            stt: cfg.stt_url.clone(),
+            stt_secret: cfg.stt_path_secret.clone(),
         }))
     }
 
@@ -273,6 +278,63 @@ impl Llm {
     #[must_use]
     pub fn judge_socket(&self) -> Option<&std::path::Path> {
         self.judge.as_deref()
+    }
+
+    /// Speech input is on (`STUDY_STT_PATH_SECRET` is set; whisper-server refuses other paths).
+    #[must_use]
+    pub fn stt_enabled(&self) -> bool {
+        self.stt_secret.is_some()
+    }
+
+    /// Transcribes a recording with segment timestamps (`stt.rs`). Takes the same slot as a
+    /// chat call: both run on this Mac's GPU.
+    ///
+    /// # Errors
+    ///
+    /// [`AiError::Unavailable`] without a secret or when whisper-server is down,
+    /// [`AiError::Busy`], [`AiError::Timeout`], or [`AiError::BadOutput`] when the reply has
+    /// no timestamps.
+    pub async fn transcribe(
+        &self,
+        audio: &[u8],
+        kind: &str,
+    ) -> Result<super::stt::Transcript, AiError> {
+        let secret = self
+            .stt_secret
+            .as_ref()
+            .ok_or_else(|| AiError::Unavailable("STUDY_STT_PATH_SECRET is not set".into()))?;
+        let _slot = self.admit().ok_or(AiError::Busy)?;
+        let timeout = self.timeouts.long;
+        let _permit = tokio::time::timeout(timeout, self.permit.acquire())
+            .await
+            .map_err(|_| AiError::Timeout)?
+            .map_err(|_| AiError::Unavailable("shutting down".into()))?;
+        let (content_type, body) = super::stt::multipart(audio, kind);
+        // `stt` is scheme://host:port (config); the secret is [A-Za-z0-9_-] only.
+        let url = self
+            .stt
+            .join(&format!("/{}/inference", secret.as_str()))
+            .map_err(|_| AiError::Unavailable("bad STT URL".into()))?;
+        let call = async {
+            let res = self
+                .http
+                .post(url)
+                .header(reqwest::header::CONTENT_TYPE, content_type)
+                .body(body)
+                .send()
+                .await
+                // Never the URL: it carries the secret path.
+                .map_err(|e| {
+                    AiError::Unavailable(format!("POST <stt>/inference: {}", without_url(&e)))
+                })?;
+            read_bytes(res)
+                .await
+                .map_err(|e| AiError::Unavailable(format!("POST <stt>/inference: {e}")))
+        };
+        let bytes = tokio::time::timeout(timeout, call)
+            .await
+            .map_err(|_| AiError::Timeout)??;
+        super::stt::parse_verbose(&bytes).map_err(AiError::BadOutput)
     }
 
     #[must_use]
@@ -446,9 +508,13 @@ fn without_url(e: &reqwest::Error) -> String {
 }
 
 /// Reads a 2xx JSON body of at most [`MAX_RESPONSE_BYTES`].
-async fn read_json<T: serde::de::DeserializeOwned>(
-    mut res: reqwest::Response,
-) -> Result<T, String> {
+async fn read_json<T: serde::de::DeserializeOwned>(res: reqwest::Response) -> Result<T, String> {
+    let buf = read_bytes(res).await?;
+    serde_json::from_slice(&buf).map_err(|e| format!("bad JSON: {}", json_error(&e)))
+}
+
+/// Reads a 2xx body of at most [`MAX_RESPONSE_BYTES`].
+async fn read_bytes(mut res: reqwest::Response) -> Result<Vec<u8>, String> {
     let status = res.status();
     if !status.is_success() {
         return Err(format!("HTTP {}", status.as_u16()));
@@ -466,7 +532,7 @@ async fn read_json<T: serde::de::DeserializeOwned>(
         }
         buf.extend_from_slice(&chunk);
     }
-    serde_json::from_slice(&buf).map_err(|e| format!("bad JSON: {}", json_error(&e)))
+    Ok(buf)
 }
 
 /// Where JSON broke, without serde's message: it can quote the (private) text it choked on.

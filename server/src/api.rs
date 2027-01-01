@@ -66,7 +66,7 @@ pub fn router_full(
     ai: Option<Arc<Llm>>,
     score_basis: ScoreBasis,
 ) -> Router {
-    use crate::ai::session;
+    use crate::ai::{present, session};
     let ai = ai.filter(|_| review.api_token.is_some());
     let score_basis = if ai.is_some() {
         score_basis
@@ -97,7 +97,23 @@ pub fn router_full(
                 "/api/ai/sessions/{id}/answers",
                 post(session::answer).layer(DefaultBodyLimit::max(session::ANSWER_BODY_BYTES)),
             )
-            .route("/api/ai/sessions/{id}/grade", post(session::grade));
+            .route("/api/ai/sessions/{id}/grade", post(session::grade))
+            .route(
+                "/api/ai/presentations",
+                post(present::create_text).layer(DefaultBodyLimit::max(present::TEXT_BODY_BYTES)),
+            )
+            .route(
+                "/api/ai/presentations/audio",
+                post(present::create_audio).layer(DefaultBodyLimit::max(present::AUDIO_BODY_BYTES)),
+            )
+            .route(
+                "/api/ai/presentations/{id}",
+                get(present::get_presentation).delete(present::delete_presentation),
+            )
+            .route(
+                "/api/ai/presentations/{id}/evaluate",
+                post(present::evaluate),
+            );
     }
     app.route("/api/health", get(health))
         .route("/api/topics", get(topics))

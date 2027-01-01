@@ -53,14 +53,14 @@ const READ_HELP: &str =
 
 /// Candidate text: no control characters other than newline, tab and CR (they would break
 /// the answer separator and `SQLite`'s length check).
-fn has_control(text: &str) -> bool {
+pub(crate) fn has_control(text: &str) -> bool {
     text.chars()
         .any(|c| c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
 }
 const ANSWER_HELP: &str = "body must be JSON {\"text\": <1–8192 bytes, no control characters \
      other than newline and tab>, \"expectedTurns\"?: <turns the client has seen>} with no other fields";
 
-fn body_error(rejection: &JsonRejection, help: &str) -> ApiError {
+pub(crate) fn body_error(rejection: &JsonRejection, help: &str) -> ApiError {
     match rejection {
         JsonRejection::MissingJsonContentType(_) => ApiError::UnsupportedMediaType,
         r if r.status() == StatusCode::PAYLOAD_TOO_LARGE => ApiError::PayloadTooLarge,
@@ -68,11 +68,11 @@ fn body_error(rejection: &JsonRejection, help: &str) -> ApiError {
     }
 }
 
-fn llm(app: &AppState) -> Result<Arc<Llm>, ApiError> {
+pub(crate) fn llm(app: &AppState) -> Result<Arc<Llm>, ApiError> {
     app.ai.clone().ok_or(ApiError::RouteNotFound)
 }
 
-fn session_id(raw: &str) -> Result<i64, ApiError> {
+pub(crate) fn session_id(raw: &str) -> Result<i64, ApiError> {
     raw.parse::<i64>()
         .ok()
         .filter(|&n| n > 0 && raw.len() <= 19 && raw.bytes().all(|b| b.is_ascii_digit()))
@@ -100,7 +100,7 @@ fn refused(r: AiRefusal) -> ApiError {
 }
 
 /// Cards the interviewer can run: open cards with a 10-point rubric.
-fn gradable(card: &Card) -> bool {
+pub(crate) fn gradable(card: &Card) -> bool {
     card.card_type == CardType::Open
         && card
             .rubric
@@ -115,7 +115,7 @@ fn topic_name<'a>(app: &'a AppState, card: &'a Card) -> &'a str {
         .unwrap_or(&card.topic_id)
 }
 
-fn card(app: &AppState, id: &str) -> Result<Card, ApiError> {
+pub(crate) fn card(app: &AppState, id: &str) -> Result<Card, ApiError> {
     app.store
         .card(id)
         .cloned()
@@ -133,7 +133,7 @@ fn load(app: &AppState, id: i64) -> impl Future<Output = Result<AiSessionRow, Ap
 }
 
 /// One structured call, retried once if the answer does not parse (§5).
-async fn call<T: DeserializeOwned>(
+pub(crate) async fn call<T: DeserializeOwned>(
     llm: &Llm,
     kind: CallKind,
     messages: &[ChatMessage],

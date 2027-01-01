@@ -381,7 +381,7 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 ### `GET /api/ai/status`
 
 ```json
-{ "available": true, "model": "gemma4:12b", "digest": "6114515d63c1…", "judge": true }
+{ "available": true, "model": "gemma4:12b", "digest": "6114515d63c1…", "judge": true, "stt": true }
 ```
 
 `judge` 는 손코딩 숨은 테스트 실행기(`STUDY_JUDGE_SOCKET`)가 설정돼 있고 그 소켓 파일이 있는지다. 접속까지 보지는 않는다 (실제 실행이 실패하면 `503 JUDGE_UNAVAILABLE`).
@@ -433,5 +433,25 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 | `DELETE /api/ai/sessions/{id}` | | `204`. 대화와 점수를 지운다. 모의 답에 복사된 `ai_score` 는 남는다 |
 
 `target` 은 `main`·`criterion:<id>`·`pitfall:<n>`·`followUp:<id>`. 상태 오류: 채점된 세션에 답 `409 AI_SESSION_GRADED`, 열린 질문이 없는데 답 `409 AI_SESSION_DONE`, 처리 중 다른 요청이 세션을 바꿈(답·채점 모두) `409 AI_SESSION_CHANGED`, 답 없이 채점 `409 AI_NOTHING_ANSWERED`.
+
+### 8.4 발표 연습 (C1)
+
+발표를 녹음(또는 글로)해 보내면 서버가 **호스트 whisper-server** 로 전사하고(세그먼트 타임스탬프), **시간은 코드가 재고**, 로컬 모델이 전달력을 한 번 평가한다. 순수 함수는 `server/src/ai/presentation.rs`, 전사 클라이언트는 `stt.rs`, 라우트는 `present.rs`, 저장은 `review/present_db.rs`(마이그레이션 6: `ai_presentation`), 테스트는 `server/tests/ai_present.rs`.
+
+- **타임스탬프 모드만 쓴다**: 요청은 늘 `response_format=verbose_json`·`no_timestamps=false` 다 (`-nt` 로 띄운 서버도 요청 값이 이긴다. 실측: `no_timestamps=true` 면 세그먼트에 `start`/`end` 가 없다). 세그먼트에 시각이 없거나 거꾸로 가면 `502 AI_BAD_OUTPUT` — 타임스탬프를 끈 모드는 30초 창 경계에서 문장을 통째로 잃었다 (`docs/AI_INTERVIEWER.md` §1.4). 요청 경로는 `/<STUDY_STT_PATH_SECRET>/inference` 이고 로그에는 `<stt>` 로만 남긴다.
+- **시간 (코드)**: 길이 ÷ 목표(3·5·10분, ±15 % 안이면 `onTime`), 분당 음절(한글 음절 + 영문·숫자 덩어리 하나씩, 280 미만 `slow`·420 초과 `fast`, 기준 350), 세그먼트 사이·끝의 3초 넘는 침묵. 글 발표는 음절 ÷ 350/분으로 길이를 추정하고 속도·침묵은 없다.
+- **평가 (모델, `think` 켬)**: 축 structure·clarity·preparedness(카드일 때만) 1–4. 점수마다 발표 그대로의 `talkQuote`(정규화 4자 이상)가 있어야 남고, 아니면 `null` + `uncited`. 자유 주제는 카드가 없어 preparedness 없음·사실 평가 없음 (결정 4). 발표는 `<talk>` 로 감싸 그 안의 지시를 따르지 않는다.
+- **청중 질문 3개 (코드가 고른다)**: 발표가 건드리지 않은 카드 꼬리질문(그 `rubricKeywords` 가 발표에 하나도 없음) 1개 → 모델이 발표를 인용해 낸 약점 질문 1개 → 나머지 약점 → 나머지 안 건드린 꼬리질문 → 건드린 꼬리질문. 인용이 발표에 없는 약점 질문은 버린다.
+- **저장**: 전사(세그먼트)·시간·평가만. **녹음은 저장·로그하지 않는다** (결정 5, 테스트가 DB 에 녹음 바이트가 없음을 확인). 평가는 한 번만 부르고 이후 호출은 저장된 것 (`cached: true`).
+
+| 메서드·경로 | 본문 | 응답 |
+|---|---|---|
+| `POST /api/ai/presentations/audio?cardId=<id>\|topic=<주제>&targetMinutes=3\|5\|10` | 녹음 바이트 그대로 (`Content-Type` `audio/webm`·`audio/mp4`·`audio/ogg`·`audio/wav`, 머리 바이트가 선언과 맞아야 한다. 12 MiB 이하) | `201` 아래 보기. 10분 30초 초과·음성 없음은 `400`, 초과 본문 `413`, `STUDY_STT_PATH_SECRET` 이 없거나 whisper-server 가 꺼져 있으면 `503 STT_UNAVAILABLE` |
+| `POST /api/ai/presentations` | `{ cardId \| topic, targetMinutes, text }` (글 발표, 1–12 000자) | `201` 아래 보기 |
+| `POST /api/ai/presentations/{id}/evaluate` | 없음 | `{ presentationId, cached, axes: { structure, clarity, preparedness: { score, talkQuote? } }, feedbackKo, questions: [{ kind: "followUp"\|"weakSpot", text, followUpId?, talkQuote? }], uncited, timing }` |
+| `GET /api/ai/presentations/{id}` | | `{ presentationId, cardId?, topic?, source: "audio"\|"text", transcript, segments?: [{ start, end, text }], timing: { source, targetMinutes, seconds, speechSeconds?, syllables, syllablesPerMinute, longPauses: [{ at, seconds }], pace, rate? }, model, createdAt, evaluation? }` |
+| `DELETE /api/ai/presentations/{id}` | | `204` |
+
+카드는 10점 루브릭이 있는 open 이어야 한다. `cardId` 와 `topic` 은 하나만. 없는 발표는 `404 AI_PRESENTATION_NOT_FOUND`. `/api/ai/status` 의 `stt` 는 비밀 경로가 설정됐는지다 (whisper-server 가 실제로 답하는지는 녹음을 보낼 때 드러난다).
 
 **결정 11 게이트 (`make ai-eval`)**: `lib/grader/eval/cases` 를 채점 호출로 돌려 유형별 기대(정답·영어 → pass, 부분 → 빠진 기준 0점, 오개념 → 해당 감점, 동문서답 → fail, 주입 → pass 아님)를 센다. 사례에 사람 라벨이 아직 없어서(`label: null`) 공식 지표(판정 일치 ≥ 90 %, MAE ≤ 1.0)는 계산할 수 없다. 결과는 `docs/ai-eval/` 에 있고, 라벨이 붙기 전까지 `STUDY_AI_READINESS` 는 끈다.
