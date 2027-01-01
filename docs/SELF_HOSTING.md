@@ -78,14 +78,17 @@ docker run -d --name study-server -p 127.0.0.1:8091:8080 --read-only --cap-drop 
 web 만 tailnet 안에 HTTPS 로 연다. 포트는 `127.0.0.1` 바인딩 그대로 두고, server(8091)는 열지 않는다. Funnel(공개 인터넷)은 쓰지 않는다.
 
 ```sh
-tailscale serve --bg --https=8444 http://127.0.0.1:8090   # https://<기기>.<tailnet>.ts.net:8444
-tailscale serve status                                    # (tailnet only) 확인
-tailscale funnel status                                   # funnel 항목이 없어야 한다
+tailscale serve --bg --https=443 http://127.0.0.1:8090   # https://<기기>.<tailnet>.ts.net/
+tailscale serve status                                   # (tailnet only) 확인
+tailscale funnel status                                  # funnel 항목이 없어야 한다
 ```
 
-- 443 이 아닌 8444 를 쓰는 이유: Rancher Desktop 의 k3s traefik 포트 포워드가 호스트 `*:443`·`*:80` 을 잡고 있어 `--https=443` 이 가려진다 (인증서가 `TRAEFIK DEFAULT CERT` 로 나온다).
+- **443 이 비어 있어야 한다.** Rancher Desktop 은 k3s 의 `LoadBalancer` 서비스 포트를 호스트의 모든 인터페이스(`*:80`·`*:443`)로 포워드하고, 이 포워드가 `--https=443` 을 가린다. 그러면 Let's Encrypt 인증서 대신 `TRAEFIK DEFAULT CERT` 나 `Kubernetes Ingress Controller Fake Certificate` 가 나온다. 확인: `kubectl get svc -A | grep LoadBalancer` 에 80/443 이 없어야 한다. 흔한 점유자와 조치:
+  - k3s 내장 traefik: `rdctl set --kubernetes.options.traefik=false` (되돌리기 `=true`)
+  - ingress-nginx 컨트롤러: Service 를 ClusterIP 로 (`kubectl -n ingress-nginx patch svc ingress-nginx-controller -p '{"spec":{"type":"ClusterIP"}}'`). 바꾸기 전에 `kubectl get svc -o yaml` 로 저장해 두고, 되돌릴 때는 그것을 `kubectl apply` 한다.
+  - 443 을 비울 수 없으면 다른 포트(예: `--https=8444`)를 쓴다. 주소는 `https://<기기>.<tailnet>.ts.net:8444`.
 - `--bg` 설정은 tailscale 설정에 남아 재부팅 뒤에도 유지된다. 단 Tailscale 앱과 Docker 런타임이 로그인 때 떠야 실제로 열린다.
-- 끄기: `tailscale serve --https=8444 off`.
+- 끄기: `tailscale serve --https=443 off`.
 
 ## 확인
 
