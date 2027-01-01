@@ -31,6 +31,10 @@ const INTERVIEW_MANIFEST: &str = "bigtech-2027.json";
 const LINK_ONLY_BODY_LIMIT: usize = 600;
 /// No content file comes close; this bounds memory if a stray large file lands in `content/`.
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
+/// A hidden test travels to the judge inside one JSON line of at most 256 KiB (`judge.py`
+/// `MAX_REQUEST_BYTES`) together with up to 8 KiB of code; JSON escaping can double it.
+/// Same limit as `check.py`.
+pub const MAX_JUDGE_TEST_BYTES: usize = 96 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
@@ -269,7 +273,14 @@ fn load_judge(
                     continue;
                 }
                 // `read` refuses symlinks and files over the content size limit.
-                out.insert(key, read(&file)?);
+                let text = read(&file)?;
+                if text.len() > MAX_JUDGE_TEST_BYTES {
+                    errs.push(format!(
+                        "{rel}: hidden test over {MAX_JUDGE_TEST_BYTES} bytes (the judge request limit)"
+                    ));
+                    continue;
+                }
+                out.insert(key, text);
             }
         }
     }

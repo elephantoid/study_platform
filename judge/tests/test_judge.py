@@ -52,8 +52,24 @@ class Run(unittest.TestCase):
         r = judge.run(spy, TESTS)
         seen = r["firstFailure"]["actual"]
         self.assertNotIn("CASES", seen)
-        self.assertIn("result.jsonl", seen)
-        self.assertNotIn("input.json", seen)  # removed before the candidate runs
+        # input.json is removed before the candidate runs; results go to an fd the judge opened elsewhere.
+        self.assertTrue(seen.startswith("[[], "), seen)
+
+    def test_a_fifo_in_the_temp_dir_cannot_stall_the_judge(self):
+        # The judge never re-opens a path the child could swap: it reads its own (unlinked) file.
+        r = judge.run("import os\nos.mkfifo('result.jsonl')\ndef pair_sum(a, t):\n    return None\n", TESTS)
+        self.assertEqual(r["passed"], 1)
+
+    def test_a_line_separator_in_a_value_keeps_cases_aligned(self):
+        # json.dumps(ensure_ascii=False) leaves U+2028 raw; str.splitlines() would split on it.
+        tests = "ENTRY = 'f'\nCASES = [((0,), 'a\u2028b'), ((1,), 'c')]\n"
+        r = judge.run("def f(i):\n    return ['a\u2028b', 'c'][i]\n", tests)
+        self.assertEqual((r["passed"], r["total"]), (2, 2), r)
+
+    def test_compare_gets_expected_then_actual(self):
+        tests = "ENTRY = 'f'\nCASES = [((), 10)]\ndef compare(expected, actual):\n    return actual <= expected\n"
+        self.assertEqual(judge.run("def f():\n    return 3\n", tests)["passed"], 1)
+        self.assertEqual(judge.run("def f():\n    return 30\n", tests)["passed"], 0)
 
     def test_printing_does_not_reach_the_result(self):
         r = judge.run('def pair_sum(a, t):\n    print(\'{"ok": [1, 3]}\')\n    return None\n', TESTS)

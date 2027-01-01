@@ -71,6 +71,9 @@ export function CodeInput({
   const [result, setResult] = React.useState<JudgeResult | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const escaped = React.useRef(false);
+  // Bumped on every edit: a run that comes back after the code or problem changed is dropped
+  // (it would show a verdict for code that is no longer there).
+  const edits = React.useRef(0);
   const bytes = new TextEncoder().encode(code).length;
 
   function keyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -86,16 +89,19 @@ export function CodeInput({
     const el = e.currentTarget;
     const { selectionStart: a, selectionEnd: b } = el;
     const next = `${code.slice(0, a)}    ${code.slice(b)}`;
+    edits.current += 1;
     setCode(next);
     setResult(null);
     requestAnimationFrame(() => el.setSelectionRange(a + 4, a + 4));
   }
 
   async function run() {
+    const at = edits.current;
     setRunning(true);
     setError(null);
     try {
       const r = await judgeAction(cardId, problem, code).catch(() => ({ ok: false as const, message: "응답을 받지 못했습니다. 다시 실행하세요." }));
+      if (at !== edits.current) return;
       if (!r.ok) return setError(r.message);
       setResult(r.result);
     } finally {
@@ -117,6 +123,7 @@ export function CodeInput({
             id="code-problem"
             value={problem}
             onChange={(e) => {
+              edits.current += 1;
               setProblem(e.target.value);
               setResult(null);
             }}
@@ -144,6 +151,7 @@ export function CodeInput({
           id="code-editor"
           value={code}
           onChange={(e) => {
+            edits.current += 1;
             setCode(e.target.value);
             setResult(null);
           }}

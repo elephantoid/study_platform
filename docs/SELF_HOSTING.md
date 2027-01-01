@@ -183,7 +183,7 @@ printf 'Authorization: Bearer %s\n' "$STUDY_API_TOKEN" | curl -s -H @- http://lo
 - Linux 의 Docker Engine 에는 이 이름이 호스트 루프백으로 가지 않는다. 그때는 server 를 호스트에서 직접 띄운다: `make -f mk/rust.mk server-run` (기본 `STUDY_LLM_URL=http://127.0.0.1:11434`).
 - Mac 이 잠자면 AI 가 없다. 폰에서 쓸 때도 Mac 이 깨어 있어야 한다.
 
-**4. 손코딩 (judge)** — compose 가 `judge` 를 먼저 띄우고(healthy 가 된 뒤 server), server 는 `STUDY_JUDGE_SOCKET=/run/judge/judge.sock` 으로 접속한다. 모델과 무관하다: 후보자 코드를 실제로 돌리는 유일한 곳이라 가장 좁게 가둔다. 끄려면 `.env` 에 `STUDY_JUDGE_SOCKET=` (빈 값) — 화면에서 "코드로 답하기" 가 사라진다. 확인: `/api/ai/status` 의 `"judge":true`. 후보자 코드가 judge 를 죽이면 `restart: unless-stopped` 가 다시 띄우고, 그동안 실행은 `503 JUDGE_UNAVAILABLE` 이다. compose 밖(`server-run`)에서는 `python3 -I judge/judge.py --socket /tmp/judge.sock` 를 띄우고 `STUDY_JUDGE_SOCKET=/tmp/judge.sock` — 이때는 컨테이너 격리가 없으니 남의 코드를 돌리지 않는다.
+**4. 손코딩 (judge)** — compose 가 `judge` 를 먼저 띄우고(소켓 볼륨 권한 때문. healthy 는 기다리지 않는다), server 는 `STUDY_JUDGE_SOCKET=/run/judge/judge.sock` 으로 접속한다. 모델과 무관하다: 후보자 코드를 실제로 돌리는 유일한 곳이라 가장 좁게 가둔다. 끄려면 `.env` 에 `STUDY_JUDGE_SOCKET=` (빈 값) — 화면에서 "코드로 답하기" 가 사라진다. 확인: `/api/ai/status` 의 `"judge":true`. 후보자 코드가 judge 를 죽이면 `restart: unless-stopped` 가 다시 띄우고, 그동안 실행은 `503 JUDGE_UNAVAILABLE` 이다. compose 밖(`server-run`)에서는 `python3 -I judge/judge.py --socket /tmp/judge.sock` 를 띄우고 `STUDY_JUDGE_SOCKET=/tmp/judge.sock` — 이때는 컨테이너 격리가 없으니 남의 코드를 돌리지 않는다. 컨테이너의 judge 는 **Landlock**(Linux 5.13+, Docker Desktop·Rancher Desktop VM 은 켜져 있다. 실측 Rancher Desktop ABI 7)이 없으면 `judge: Landlock is not available` 을 찍고 뜨지 않는다. 그래도 web·server 는 뜨고 손코딩 실행만 `503` 이다. 화면에서 아예 숨기려면 `.env` 에 `STUDY_JUDGE_SOCKET=`.
 
 ## 수집 파이프라인
 

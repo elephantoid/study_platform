@@ -221,9 +221,9 @@ fn context<'a>(
 ) -> Context<'a> {
     Context {
         drawing: row.drawing.as_deref(),
-        code: coding.zip(summary).map(|(c, judge)| Code {
+        code: coding.map(|c| Code {
             source: &c.code,
-            judge,
+            judge: summary,
         }),
     }
 }
@@ -518,7 +518,6 @@ pub async fn grade(
     }
     let card = card(&app, &row.card_id)?;
     let coding = coding_of(&row)?;
-    let summary = coding.as_ref().map(|c| c.judge.summary_ko());
     let citable = interviewer::citable(&lines, coding.as_ref().map(|c| c.code.as_str()));
     let digest = llm.model().await?.digest;
     let key = cache_key(&card, &lines, &row, &digest);
@@ -532,11 +531,7 @@ pub async fn grade(
         let (j, out) = call::<GradeJudgment>(
             &llm,
             CallKind::Grade,
-            &interviewer::grade_messages(
-                &card,
-                &lines,
-                context(&row, coding.as_ref(), summary.as_deref()).code,
-            ),
+            &interviewer::grade_messages(&card, &lines, coding.as_ref().map(|c| c.code.as_str())),
             &interviewer::grade_schema(&card),
         )
         .await?;

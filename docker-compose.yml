@@ -67,10 +67,12 @@ services:
       STUDY_AI_READINESS: ${STUDY_AI_READINESS:-0}
       # 손코딩 숨은 테스트 (docs/AI_INTERVIEWER.md §7 B2). judge 서비스의 Unix 소켓. 빈 값이면 손코딩이 꺼진다.
       STUDY_JUDGE_SOCKET: ${STUDY_JUDGE_SOCKET-/run/judge/judge.sock}
-    # judge 가 먼저 떠야 소켓 볼륨의 소유자(65532)·권한(700)이 judge 이미지 것으로 잡힌다.
+    # judge 컨테이너가 먼저 만들어져야 소켓 볼륨의 소유자(65532)·권한(700)이 judge 이미지 것으로 잡힌다.
+    # healthy 까지는 기다리지 않는다: judge 가 못 떠도(Landlock 없는 커널 등) 카드·복습은 돈다 (손코딩만 503).
     depends_on:
       judge:
-        condition: service_healthy
+        condition: service_started
+        required: false
     # 이미지에 구운 콘텐츠 대신 레포의 것을 읽기 전용으로 쓴다. 콘텐츠를 고친 뒤엔
     # `docker compose restart server` 로 다시 읽는다 (기동 때 검증, 틀리면 뜨지 않는다).
     volumes:

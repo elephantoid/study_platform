@@ -345,6 +345,10 @@ def interview_errors(f: dict, body: str) -> list[str]:
     return errors
 
 
+# server/src/content/loader.rs MAX_JUDGE_TEST_BYTES: one judge request is at most 256 KiB of JSON.
+MAX_JUDGE_TEST_BYTES = 96 * 1024
+
+
 def judge_errors(content: Path, fronts, private: Path | None = None) -> list[str]:
     """Hidden tests of self-made coding problems (CONTRACT §3.6, B2): `judge/<cardId>/<slug>_test.py` in
     content/ or the private overlay, exactly one per problem with a `slug`, nothing else. Same rules as the
@@ -352,10 +356,11 @@ def judge_errors(content: Path, fronts, private: Path | None = None) -> list[str
     errors, wanted = [], set()
     for f in fronts:
         seen = set()
-        for p in (f.get("coding") or {}).get("problems") or []:
-            slug = p.get("slug")
-            if slug is None:
-                continue
+        coding = f.get("coding")
+        for p in (coding.get("problems") if isinstance(coding, dict) else None) or []:
+            slug = p.get("slug") if isinstance(p, dict) else None
+            if not isinstance(slug, str):
+                continue  # absent, or malformed (the schema check already reported it)
             if not p.get("selfMade"):
                 errors.append(f"{f['id']}: problem {slug}: only self-made problems have a slug (a hidden test)")
             elif slug in seen:
@@ -378,6 +383,8 @@ def judge_errors(content: Path, fronts, private: Path | None = None) -> list[str
                     errors.append(f"{rel}: no self-made problem with slug {key[1]} on card {d.name}")
                 elif key in found:
                     errors.append(f"{rel}: this problem already has a hidden test")
+                elif file.stat().st_size > MAX_JUDGE_TEST_BYTES:
+                    errors.append(f"{rel}: hidden test over {MAX_JUDGE_TEST_BYTES} bytes (the judge request limit)")
                 else:
                     found.add(key)
     errors += [f"{c}: problem {s} has a slug but no judge/{c}/{s}_test.py" for c, s in sorted(wanted - found)]

@@ -106,6 +106,19 @@ def test_judge_errors_name_each_mismatch(tmp_path):
     ]
 
 
+def test_a_malformed_slug_is_left_to_the_schema_check(tmp_path):
+    # `slug: []` is a schema error; judge_errors must not crash on it (Codex B2 P2).
+    assert check.judge_errors(tmp_path, [front({**PROBLEM, "slug": []}), {"id": "c2", "coding": "x"}]) == []
+
+
+def test_a_hidden_test_must_fit_one_judge_request(tmp_path):
+    write(tmp_path, {"judge/c1/pair_sum_test.py": "#" * (check.MAX_JUDGE_TEST_BYTES + 1)})
+    assert check.judge_errors(tmp_path, [front(PROBLEM)]) == [
+        f"judge/c1/pair_sum_test.py: hidden test over {check.MAX_JUDGE_TEST_BYTES} bytes (the judge request limit)",
+        "c1: problem pair_sum has a slug but no judge/c1/pair_sum_test.py",
+    ]
+
+
 def test_the_repo_has_no_judge_errors():
     fronts = [split_front(p.read_text())[0] for p in (CONTENT / "questions").rglob("*.md")]
     assert check.judge_errors(CONTENT, fronts) == []

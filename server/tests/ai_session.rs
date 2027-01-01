@@ -1304,7 +1304,12 @@ async fn a_coding_session_grades_code_and_explanation() {
     // c1 (4, quoted from the code) + c2 (3, from the explanation).
     assert_eq!(g["total"], 7, "{g}");
     let grade_prompt = fake.seen_prompts.lock().unwrap().last().unwrap().clone();
-    assert!(grade_prompt.contains("<code>") && grade_prompt.contains("숨은 테스트 3/4"));
+    // The grader cites the code but never sees the verdict (a timeout cannot move the total).
+    assert!(
+        grade_prompt.contains("<code>\n# TTL 만료"),
+        "{grade_prompt}"
+    );
+    assert!(!grade_prompt.contains("숨은 테스트"), "{grade_prompt}");
 
     // A session takes a drawing or code, not both; an unknown problem is refused.
     for body in [
@@ -1321,7 +1326,7 @@ async fn a_coding_session_grades_code_and_explanation() {
 #[test]
 fn judge_files_must_match_slugged_problems() {
     type BreakIt = fn(&Path);
-    let cases: [(&str, BreakIt); 4] = [
+    let cases: [(&str, BreakIt); 5] = [
         ("has a slug but no judge/cd1/pair_sum_test.py", |d| {
             fs::remove_file(d.join("judge/cd1/pair_sum_test.py")).unwrap();
         }),
@@ -1334,6 +1339,10 @@ fn judge_files_must_match_slugged_problems() {
         ("no self-made problem with slug pair_sum on card sd1", |d| {
             fs::create_dir_all(d.join("judge/sd1")).unwrap();
             fs::write(d.join("judge/sd1/pair_sum_test.py"), "").unwrap();
+        }),
+        // It must fit one judge request (256 KiB of JSON with the code), or every run would 503.
+        ("hidden test over 98304 bytes", |d| {
+            fs::write(d.join("judge/cd1/pair_sum_test.py"), "#".repeat(98_305)).unwrap();
         }),
     ];
     for (want, break_it) in cases {

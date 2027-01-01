@@ -87,6 +87,35 @@ class Isolation(unittest.TestCase):
         )
         self.assertNotEqual(r["firstFailure"]["actual"], '"read"', r)
 
+    def test_the_socket_cannot_be_removed_or_replaced(self):
+        # Same uid as the judge, so only Landlock stops this (writes are allowed only in the temp dir).
+        r = first_answer(
+            "import os, socket\n"
+            "out = []\n"
+            "for act in (lambda: os.unlink(%r), lambda: socket.socket(socket.AF_UNIX).bind('/run/judge/x.sock'),\n"
+            "            lambda: open('/tmp/x', 'w')):\n"
+            "    try:\n"
+            "        act()\n"
+            "        out.append('done')\n"
+            "    except OSError as e:\n"
+            "        out.append(type(e).__name__)\n"
+            "return out" % SOCKET
+        )
+        self.assertNotIn("done", r["firstFailure"]["actual"], r)
+        self.assert_still_judges()
+
+    def test_the_judge_cannot_be_signalled(self):
+        r = first_answer(
+            "import os, signal\n"
+            "try:\n"
+            "    os.kill(os.getppid(), signal.SIGKILL)\n"
+            "    return 'sent'\n"
+            "except OSError as e:\n"
+            "    return type(e).__name__"
+        )
+        self.assertNotEqual(r["firstFailure"]["actual"], '"sent"', r)
+        self.assert_still_judges()
+
     def test_candidate_code_cannot_queue_runs(self):
         r = first_answer(
             "import socket, json\n"

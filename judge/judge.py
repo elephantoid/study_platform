@@ -11,12 +11,16 @@ Trust split:
   runs here, in this process. It defines `ENTRY`, `CASES = [(args, expected), ...]` and
   optionally `compare(expected, actual) -> bool`.
 - Candidate code runs only in a child (`child.py`) under rlimits, in an empty temp dir, with an
-  empty environment. The child gets the inputs only and writes its outputs; this process compares
-  them with the expected values. So the child can neither read the answers nor forge a pass:
-  printing the right outputs is solving the problem.
+  empty environment. The child gets the inputs only and writes its outputs to a file this process
+  opened (an unlinked temp file passed as an fd: nothing is re-opened by path afterwards); this
+  process compares them with the expected values. So the child can neither read the answers nor
+  forge a pass: printing the right outputs is solving the problem.
 - One run at a time. A request that arrives during a run is answered `busy` at once (so candidate
   code that connects to this socket cannot queue more runs). After every run, every process this
   process did not start is killed (`--reap-all`, container mode) or at least the child's group.
+- Container mode (`--reap-all`) also needs Landlock: the child may write only inside its temp dir
+  (so it cannot unlink or replace this socket, same uid or not) and, on Landlock ABI 6+, cannot
+  signal processes outside its own domain. Without Landlock the judge refuses to start.
 """
 
 from __future__ import annotations
@@ -43,9 +47,11 @@ MAX_REQUEST_BYTES = 256 << 10
 MAX_CODE_BYTES = 8192
 MAX_CASES = 200
 SHOW = 300  # characters of input/expected/actual shown for the first failure
+SANDBOX_FAILED = 3  # child exit code: the sandbox could not be applied, nothing ran
 
 _LOCK = threading.Lock()
 _REAP_ALL = False
+_SOCKET: tuple[Path, int, int] | None = None  # (path, st_dev, st_ino) of the socket this process bound
 
 
 class JudgeError(Exception):
@@ -104,18 +110,49 @@ def _reap(child: subprocess.Popen) -> None:
         os.killpg(child.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         pass
-    if _REAP_ALL:
-        me = os.getpid()
-        for entry in Path("/proc").iterdir():
-            if entry.name.isdigit() and int(entry.name) not in (1, me):
-                try:
-                    os.kill(int(entry.name), signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass
     try:
         child.wait(timeout=1)
     except subprocess.TimeoutExpired:
         pass
+    if _REAP_ALL:
+        # kill(-1) reaches every process this uid may signal except PID 1 and this one, in one
+        # call (no /proc walk for a fork loop to outrun). Repeat until none is left so the next
+        # run starts with the whole PID quota.
+        deadline = time.monotonic() + 2
+        while _others() and time.monotonic() < deadline:
+            try:
+                os.kill(-1, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            _collect()
+            time.sleep(0.01)
+
+
+def _others() -> list[int]:
+    me = os.getpid()
+    return [int(e.name) for e in Path("/proc").iterdir() if e.name.isdigit() and int(e.name) not in (1, me)]
+
+
+def _collect() -> None:
+    """Reap zombies that are our own children (orphans go to PID 1, which reaps them)."""
+    while True:
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            return
+        if pid == 0:
+            return
+
+
+def _socket_intact() -> bool:
+    if _SOCKET is None:
+        return True
+    path, dev, ino = _SOCKET
+    try:
+        st = path.lstat()
+    except OSError:
+        return False
+    return (st.st_dev, st.st_ino) == (dev, ino)
 
 
 def run(code: str, tests: str) -> dict:
@@ -128,13 +165,17 @@ def run(code: str, tests: str) -> dict:
     with tempfile.TemporaryDirectory(prefix="judge-") as work:
         Path(work, "input.json").write_text(json.dumps({"code": code, "entry": entry, "inputs": [a for a, _ in cases]}))
         env = {"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0", "HOME": work, "TMPDIR": work, "LANG": "C.UTF-8"}
-        limits = json.dumps({"cpu": CPU_SECONDS, "memory": MEMORY_BYTES, "file": FILE_BYTES})
-        started = time.monotonic()
-        with open(Path(work, "stderr.txt"), "wb") as err:
+        # Outside `work` (the only place the sandboxed child may write) and unlinked at once:
+        # this process reads back from its own fd, never by path (no FIFO or symlink swap).
+        with tempfile.TemporaryFile() as result, open(os.devnull, "wb") as err:
+            limits = json.dumps(
+                {"cpu": CPU_SECONDS, "memory": MEMORY_BYTES, "file": FILE_BYTES, "out": result.fileno(), "sandbox": _REAP_ALL}
+            )
+            started = time.monotonic()
             child = subprocess.Popen(
                 [sys.executable, "-I", "-S", "-B", str(CHILD), limits],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
-                cwd=work, env=env, start_new_session=True, close_fds=True,
+                cwd=work, env=env, start_new_session=True, close_fds=True, pass_fds=(result.fileno(),),
             )
             timed_out = False
             try:
@@ -143,15 +184,17 @@ def run(code: str, tests: str) -> dict:
                 timed_out = True
             finally:
                 _reap(child)
-        elapsed = time.monotonic() - started
-        # A CPU-limit kill (SIGXCPU/SIGKILL) is a timeout too.
-        if child.returncode in (-signal.SIGXCPU, -signal.SIGKILL):
-            timed_out = True
+            elapsed = time.monotonic() - started
+            if child.returncode == SANDBOX_FAILED:
+                raise JudgeError("sandbox unavailable")
+            # A CPU-limit kill (SIGXCPU/SIGKILL) is a timeout too.
+            if child.returncode in (-signal.SIGXCPU, -signal.SIGKILL):
+                timed_out = True
+            result.seek(0)
+            raw = result.read(FILE_BYTES + 1)
         results, compile_error = [], None
-        try:
-            lines = Path(work, "result.jsonl").read_text(errors="replace").splitlines()
-        except FileNotFoundError:
-            lines = []
+        # LF only: str.splitlines() also splits on U+2028 etc., which json.dumps(ensure_ascii=False) leaves raw.
+        lines = [ln for ln in raw.decode("utf-8", errors="replace").split("\n") if ln]
         for line in lines:
             try:
                 item = json.loads(line)
@@ -214,6 +257,10 @@ class _Handler(socketserver.StreamRequestHandler):
         except JudgeError as e:
             self._reply({"error": str(e)})
         finally:
+            if not _socket_intact():
+                # Something replaced or removed our socket: stop, let the restart policy rebind it.
+                print("judge: socket path changed, exiting", file=sys.stderr, flush=True)
+                os._exit(1)
             _LOCK.release()
 
     def _reply(self, obj: dict) -> None:
@@ -228,7 +275,7 @@ class _Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
 
 def main() -> None:
-    global _REAP_ALL
+    global _REAP_ALL, _SOCKET
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--socket", required=True, help="Unix socket path (the directory must exist)")
     p.add_argument("--reap-all", action="store_true", help="after each run kill every other process (container only)")
@@ -240,11 +287,20 @@ def main() -> None:
         import ctypes
 
         ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE, 0
+        sys.path.insert(0, str(CHILD.parent))
+        import child  # noqa: PLC0415 — the same Landlock probe the child uses
+
+        abi = child.landlock_abi()
+        if abi < 1:
+            sys.exit("judge: Landlock is not available; refusing to run candidate code without it")
+        print(f"judge: Landlock ABI {abi}", flush=True)
     path = Path(args.socket)
     path.unlink(missing_ok=True)
     old = os.umask(0o177)  # socket 0600: only this uid (the server runs as the same uid)
     server = _Server(str(path), _Handler)
     os.umask(old)
+    st = path.lstat()
+    _SOCKET = (path, st.st_dev, st.st_ino)
     print(f"judge listening on {path}", flush=True)
     server.serve_forever()
 
