@@ -620,6 +620,37 @@ async fn the_minimum_holds_without_model_questions_or_card_follow_ups() {
     assert_eq!(v["followUpsAsked"], 2);
 }
 
+/// Sentinel N-1: an answer that only says the question back is no answer. Here the model's
+/// questions name the criterion outright; parroting them must not score it, in the turn call
+/// (coverage) or the grade call.
+#[tokio::test]
+async fn parroting_the_question_scores_nothing() {
+    let (addr, fake) = fake(Judge::Honest).await;
+    let app = App::new(addr);
+    let id = app.start().await;
+    let (_, v) = app.answer(id, "TTL 만료 를 씁니다.").await;
+    assert_eq!(v["next"]["target"], "criterion:c2", "{v}");
+    let q = v["next"]["text"].as_str().unwrap().to_owned();
+    assert!(q.contains("쓰기 시 무효화"), "{q}");
+    let (_, v) = app.answer(id, &q).await;
+    assert_eq!(v["next"]["target"], "criterion:c3", "{v}");
+    let q = v["next"]["text"].as_str().unwrap().to_owned();
+    let (_, v) = app.answer(id, &format!("  {q}  ")).await;
+    // Neither echo counted as covering: c2 is still open, so the interview goes on.
+    assert!(v["next"].is_object(), "{v}");
+    // The model never saw the echoes as answers.
+    let prompts = fake.seen_prompts.lock().unwrap().clone();
+    assert!(
+        !prompts.last().unwrap().contains("<answer>\n쓰기 시 무효화"),
+        "{prompts:?}"
+    );
+    let (s, g) = app
+        .post_empty(&format!("/api/ai/sessions/{id}/grade"))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{g}");
+    assert_eq!(g["total"], 4, "only c1 was answered: {g}");
+}
+
 /// A card's `probeKo` is asked as written; criteria without one fall back to the topic.
 #[tokio::test]
 async fn code_questions_use_the_card_probe() {

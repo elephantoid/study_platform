@@ -76,15 +76,47 @@ pub const ANSWER_SEPARATOR: char = '\0';
 /// Every answer, in order: the text all `answerQuote`s must come from.
 #[must_use]
 pub fn answers_text(lines: &[Line]) -> String {
-    lines
-        .iter()
-        .filter_map(|l| match l {
-            Line::Answer(a) => Some(a.as_str()),
-            Line::Question { .. } => None,
-        })
+    own_answers(lines)
+        .into_iter()
+        .map(|a| a.unwrap_or(""))
         .collect::<Vec<_>>()
         .join(&ANSWER_SEPARATOR.to_string())
 }
+
+/// Letters in a row an answer must add to its question to count as saying something.
+pub const ECHO_WINDOW_CHARS: usize = 8;
+
+/// The answer only says its question back (Sentinel N-1: repeating the question moved a
+/// verdict from fail to partial): every [`ECHO_WINDOW_CHARS`]-letter run of it (letters and
+/// digits, spacing ignored) is in the question. Whatever the question gives away, a parroted
+/// answer scores nothing.
+#[must_use]
+pub fn echoes(question: &str, answer: &str) -> bool {
+    let q: String = leak_text(question).into_iter().collect();
+    let a = leak_text(answer);
+    if a.len() < ECHO_WINDOW_CHARS {
+        return !a.is_empty() && q.contains(a.iter().collect::<String>().as_str());
+    }
+    a.windows(ECHO_WINDOW_CHARS)
+        .all(|w| q.contains(w.iter().collect::<String>().as_str()))
+}
+
+/// Each answer in order; `None` for one that only echoes the question before it. Neither the
+/// model nor the quote checks see an echo as the candidate's words.
+fn own_answers(lines: &[Line]) -> Vec<Option<&str>> {
+    let mut question = "";
+    let mut out = vec![];
+    for l in lines {
+        match l {
+            Line::Question { text, .. } => question = text,
+            Line::Answer(a) => out.push((!echoes(question, a)).then_some(a.as_str())),
+        }
+    }
+    out
+}
+
+/// What the model sees in place of an echoed answer.
+const ECHO_NOTE: &str = "(지원자가 질문을 그대로 되풀이했다. 답의 내용으로 보지 않는다.)";
 
 /// A model quote as it may be matched: without the answer separator.
 fn quote_only(q: &str) -> String {
@@ -262,14 +294,20 @@ fn fence(answer: &str) -> String {
 
 fn transcript_block(lines: &[Line]) -> String {
     let mut out = String::from("[대화]\n");
+    let mut answers = own_answers(lines).into_iter();
     for l in lines {
         match l {
             Line::Question { target, text } => {
                 let _ = writeln!(out, "면접관({target}): {text}");
             }
-            Line::Answer(a) => {
-                let _ = writeln!(out, "<answer>\n{}\n</answer>", fence(a));
-            }
+            Line::Answer(_) => match answers.next().flatten() {
+                Some(a) => {
+                    let _ = writeln!(out, "<answer>\n{}\n</answer>", fence(a));
+                }
+                None => {
+                    let _ = writeln!(out, "{ECHO_NOTE}");
+                }
+            },
         }
     }
     out

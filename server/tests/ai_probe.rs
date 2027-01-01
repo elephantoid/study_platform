@@ -149,3 +149,23 @@ fn model_questions_that_read_a_criterion_out_are_dropped() {
         "{cov:?}"
     );
 }
+
+/// What counts as saying the question back.
+#[test]
+fn echoes_are_answers_that_add_nothing() {
+    let q = "앞 답에서 다루지 않은 부분이 있습니다. 도구 호출과 MCP 측면을 더 설명해 주시겠어요?";
+    assert!(interviewer::echoes(q, q));
+    assert!(
+        interviewer::echoes(q, "도구 호출과 MCP 측면을 더 설명해"),
+        "a part of it"
+    );
+    assert!(
+        interviewer::echoes(q, "도구호출과 mcp 측면을, 더 설명해 주시겠어요"),
+        "spacing and case"
+    );
+    assert!(!interviewer::echoes(
+        q,
+        "도구 호출과 MCP 측면에서는 서버가 도구 목록을 먼저 알린다는 점입니다"
+    ));
+    assert!(!interviewer::echoes(q, "잘 모르겠습니다."));
+}

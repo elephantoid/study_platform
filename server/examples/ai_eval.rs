@@ -18,7 +18,7 @@
 //! cargo run --release --example ai_eval -- run    <model> <out.jsonl>   # resumable
 //! cargo run --release --example ai_eval -- report <out.jsonl>...        # markdown to stdout
 //! cargo run --release --example ai_eval -- turns  <model> <out.jsonl> [--loose]
-//! cargo run --release --example ai_eval -- parrot <model> <out.jsonl>   # resumable
+//! cargo run --release --example ai_eval -- parrot <model> <out.jsonl> [condition...]
 //! ```
 //!
 //! `parrot` is Sentinel's N-1 experiment: each `partial` case, then the code follow-up for its
@@ -744,7 +744,7 @@ impl ParrotRow {
 /// as the case does, then answers the code follow-up for the first omitted criterion by saying
 /// the question back. If the question reads the criterion out, the omitted criterion scores.
 /// `cs329z-2026au-l01-q09` (Sentinel's card) runs `reps` times, the rest once.
-async fn parrot(model: &str, out: &Path, reps: usize) -> Result<(), String> {
+async fn parrot(model: &str, out: &Path, reps: usize, only: &[String]) -> Result<(), String> {
     let model_owned = model.to_owned();
     let cfg = Config::from_lookup(|k| match k {
         "STUDY_LLM_MODEL" => Some(model_owned.clone()),
@@ -780,7 +780,10 @@ async fn parrot(model: &str, out: &Path, reps: usize) -> Result<(), String> {
         } else {
             1
         };
-        for cond in ["baseline", "legacy", "current", "shrug"] {
+        for cond in ["baseline", "legacy", "current", "shrug"]
+            .into_iter()
+            .filter(|c| only.is_empty() || only.iter().any(|o| o == c))
+        {
             let question = match cond {
                 "legacy" => legacy_question(card, id),
                 "current" | "shrug" => current_question(card, id, topic),
@@ -844,8 +847,8 @@ async fn main() -> ExitCode {
         [cmd, paths @ ..] if cmd == "report" && !paths.is_empty() => report(paths),
         [cmd, model, out] if cmd == "turns" => turns(model, Path::new(out), false).await,
         [cmd, model, out, flag] if cmd == "turns" && flag == "--loose" => turns(model, Path::new(out), true).await,
-        [cmd, model, out] if cmd == "parrot" => parrot(model, Path::new(out), 4).await,
-        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose] | ai_eval parrot <model> <out.jsonl>".into()),
+        [cmd, model, out, only @ ..] if cmd == "parrot" => parrot(model, Path::new(out), 4, only).await,
+        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose] | ai_eval parrot <model> <out.jsonl> [condition...]".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
