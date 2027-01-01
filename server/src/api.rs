@@ -77,7 +77,14 @@ pub fn router_full(
     if ai.is_some() {
         app = app
             .route("/api/ai/status", get(crate::ai::http::status))
-            .route("/api/ai/sessions", post(session::create))
+            .route(
+                "/api/ai/sessions",
+                post(session::create).layer(DefaultBodyLimit::max(session::ANSWER_BODY_BYTES)),
+            )
+            .route(
+                "/api/ai/read",
+                post(session::read).layer(DefaultBodyLimit::max(session::READ_BODY_BYTES)),
+            )
             .route(
                 "/api/ai/sessions/{id}",
                 get(session::get_session).delete(session::delete_session),

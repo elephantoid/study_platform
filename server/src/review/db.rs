@@ -99,6 +99,9 @@ const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX ai_score_cache ON ai_score (cache_key);
     ALTER TABLE mock_answer ADD COLUMN ai_score INTEGER CHECK (ai_score BETWEEN 1 AND 4);",
+    // 4: whiteboard reading (B1). Text only: the image is never stored (decision 5).
+    "ALTER TABLE ai_session ADD COLUMN drawing TEXT
+        CHECK (drawing IS NULL OR length(drawing) BETWEEN 1 AND 4000);",
 ];
 
 #[derive(Debug, thiserror::Error)]

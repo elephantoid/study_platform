@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { WhiteboardInput } from "@/components/interview/whiteboard-input";
 
 const NOTICE_KEY = "study.ai-interviewer.notice.v1";
 const MAX_ANSWER_BYTES = 8 * 1024;
@@ -94,6 +95,8 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
   const scoreRef = React.useRef<HTMLHeadingElement>(null);
   const draftRef = React.useRef<HTMLTextAreaElement>(null);
   const [status, setStatus] = React.useState("");
+  const [mode, setMode] = React.useState<"talk" | "whiteboard">("talk");
+  const [drawing, setDrawing] = React.useState<string | null>(null);
 
   // 단계가 바뀌면 포커스를 다음 할 일로 옮긴다 (키보드·스크린리더).
   React.useEffect(() => {
@@ -123,26 +126,39 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
     if (busy === null && answering) draftRef.current?.focus();
   }, [busy, answering]);
 
-  async function start(mock: number | null = mockSessionId) {
+  /** first: 화이트보드 모드의 판독 글과 설명. 설명은 메인 질문의 첫 답으로 바로 보낸다. */
+  async function start(mock: number | null = mockSessionId, first?: { drawing: string | null; explanation: string }) {
     setBusy("start");
     setError(null);
+    let opened: Session | null = null;
+    let question: Turn | null = null;
     try {
-      const r = await startAi(cardId, mock).catch(() => LOST);
+      const r = await startAi(cardId, mock, first?.drawing ?? null).catch(() => LOST);
       if (!r.ok) return setError(r.code === "LOST" ? { ...r, message: "면접을 시작하지 못했습니다. 다시 시도하세요." } : r);
-      setSession({ id: r.session.sessionId, min: r.session.minFollowUps, max: r.session.maxFollowUps });
-      setTurns([{ kind: "question", ...r.session.question }]);
+      opened = { id: r.session.sessionId, min: r.session.minFollowUps, max: r.session.maxFollowUps };
+      question = { kind: "question", ...r.session.question };
+      setSession(opened);
+      setTurns([question]);
+      setDrawing(first?.drawing ?? null);
       setStatus("메인 질문이 나왔습니다.");
     } finally {
       setBusy(null);
+    }
+    if (first && opened && question) {
+      setDraft(first.explanation);
+      await sendText(opened, [question], first.explanation);
     }
   }
 
   async function send() {
     if (!session || !draft.trim() || bytes > MAX_ANSWER_BYTES) return;
+    await sendText(session, turns, draft.trim());
+  }
+
+  async function sendText(session: Session, turns: Turn[], text: string) {
     setBusy("answer");
     setError(null);
     setStatus("면접관이 답을 읽는 중입니다.");
-    const text = draft.trim();
     try {
       const r = await answerAi(session.id, text, turns.length).catch(() => LOST);
       if (r.ok) {
@@ -236,14 +252,39 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
         <Card>
           <CardContent className="space-y-3 pt-6">
             <Markdown className="text-sm">{promptMd}</Markdown>
-            <Button ref={startRef} type="button" variant="primary" disabled={busy !== null} onClick={() => void start()} data-testid="ai-start">
-              {busy === "start" ? "시작하는 중…" : "면접 시작"}
-            </Button>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="답하는 방법">
+              <Button type="button" size="sm" variant={mode === "talk" ? "secondary" : "ghost"} aria-pressed={mode === "talk"} onClick={() => setMode("talk")} data-testid="ai-mode-talk">
+                말로 답하기
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === "whiteboard" ? "secondary" : "ghost"}
+                aria-pressed={mode === "whiteboard"}
+                onClick={() => setMode("whiteboard")}
+                data-testid="ai-mode-whiteboard"
+              >
+                화이트보드로 답하기
+              </Button>
+            </div>
+            {mode === "talk" ? (
+              <Button ref={startRef} type="button" variant="primary" disabled={busy !== null} onClick={() => void start()} data-testid="ai-start">
+                {busy === "start" ? "시작하는 중…" : "면접 시작"}
+              </Button>
+            ) : (
+              <WhiteboardInput cardId={cardId} busy={busy !== null} onStart={(drawing, explanation) => void start(mockSessionId, { drawing, explanation })} />
+            )}
           </CardContent>
         </Card>
       ) : (
         <Card>
           <CardContent className="space-y-3 pt-6">
+            {drawing && (
+              <details className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm" data-testid="ai-drawing">
+                <summary className="cursor-pointer text-xs font-medium text-slate-700">그림 판독 (면접관이 질문 근거로만 봅니다)</summary>
+                <p className="mt-1 whitespace-pre-wrap text-slate-800 [overflow-wrap:anywhere]">{drawing}</p>
+              </details>
+            )}
             <ol className="space-y-3" data-testid="ai-transcript">
               {turns.map((t, i) =>
                 t.kind === "question" ? (

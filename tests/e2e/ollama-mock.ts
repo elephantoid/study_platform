@@ -22,6 +22,8 @@ export const KEYWORDS: Record<string, [string, string][]> = {
 const PORT = Number(process.env.OLLAMA_MOCK_PORT ?? 11555);
 /** 마지막 답에 이 말이 있으면 스키마에 맞지 않는 답을 준다 (서버 502 AI_BAD_OUTPUT → 화면 복구 확인). */
 export const FAIL_WORD = "모델오류";
+/** 그림 판독 응답 (이미지가 있는 호출). 키워드 accuracy 를 넣어, 판독 글이 점수 근거가 되지 않는지 본다. */
+export const DRAWING = "구성 요소: 데이터 → 모델 → 평가\n흐름: 데이터 → 모델 (학습), 모델 → 평가 (accuracy)";
 const MODEL = "gemma4:12b";
 
 type Msg = { role: string; content: string };
@@ -90,7 +92,14 @@ const server = createServer((req, res) => {
     req.on("end", () => {
       const body = JSON.parse(raw) as { messages: Msg[]; think?: boolean };
       const lastAnswer = answers(body.messages).split("\n").at(-1) ?? "";
-      const content = lastAnswer.includes(FAIL_WORD) ? { nonsense: true } : body.think ? grade(body.messages) : turn(body.messages);
+      const hasImage = body.messages.some((m) => (m as Msg & { images?: string[] }).images?.length);
+      const content = hasImage
+        ? { drawingSummaryKo: DRAWING }
+        : lastAnswer.includes(FAIL_WORD)
+          ? { nonsense: true }
+          : body.think
+            ? grade(body.messages)
+            : turn(body.messages);
       send(200, { model: MODEL, message: { role: "assistant", content: JSON.stringify(content) }, done: true, done_reason: "stop" });
     });
     return;

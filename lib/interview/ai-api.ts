@@ -11,6 +11,13 @@ import { ReviewApiError, isValidCardId } from "@/lib/review/api";
 /** 서버 쪽 상한(대기 + 호출: 턴 60 s, 채점 180 s)보다 조금 길게. */
 const TIMEOUT_MS = { status: 5_000, turn: 130_000, grade: 370_000 } as const;
 export const MAX_ANSWER_BYTES = 8 * 1024;
+/** 그림 판독 글 상한 (서버 MAX_DRAWING_CHARS). */
+export const MAX_DRAWING_CHARS = 4000;
+/**
+ * 그림 base64 상한. Server Action 본문 기본 상한(1 MB)을 넘지 않게 브라우저가 줄여 보낸다
+ * (next.config.ts 의 bodySizeLimit 을 올리지 않는다).
+ */
+export const MAX_IMAGE_BASE64 = 900_000;
 
 export type AiStatus = { available: boolean; model: string; digest?: string };
 
@@ -88,11 +95,11 @@ export async function getAiStatus(base: string): Promise<AiStatus> {
   return call(base, "/api/ai/status", TIMEOUT_MS.status);
 }
 
-export function createAiSession(base: string, cardId: string, mockSessionId?: number): Promise<AiCreated> {
+export function createAiSession(base: string, cardId: string, mockSessionId?: number, drawing?: string): Promise<AiCreated> {
   if (!isValidCardId(cardId) || (mockSessionId !== undefined && !validSession(mockSessionId))) {
     throw new ReviewApiError("invalid AI session request", 400, "INVALID_BODY");
   }
-  const body = mockSessionId === undefined ? { cardId } : { cardId, mockSessionId };
+  const body = { cardId, ...(mockSessionId === undefined ? {} : { mockSessionId }), ...(drawing === undefined ? {} : { drawing }) };
   return call(base, "/api/ai/sessions", TIMEOUT_MS.status, { method: "POST", body: JSON.stringify(body) });
 }
 
@@ -108,6 +115,12 @@ export function postAiAnswer(base: string, sessionId: number, text: string, expe
 export function getAiSession(base: string, sessionId: number): Promise<AiSessionView> {
   if (!validSession(sessionId)) throw new ReviewApiError("invalid session", 404, "AI_SESSION_NOT_FOUND");
   return call(base, `/api/ai/sessions/${sessionId}`, TIMEOUT_MS.status);
+}
+
+/** 화이트보드 판독 (B1). 이미지는 서버가 저장하지 않는다 (결정 5). */
+export function readDrawing(base: string, cardId: string, image: string): Promise<{ cardId: string; drawingSummary: string }> {
+  if (!isValidCardId(cardId)) throw new ReviewApiError("invalid card", 400, "INVALID_ID");
+  return call(base, "/api/ai/read", TIMEOUT_MS.grade, { method: "POST", body: JSON.stringify({ cardId, image }) });
 }
 
 export function gradeAiSession(base: string, sessionId: number): Promise<AiScore> {

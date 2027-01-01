@@ -2,6 +2,9 @@
 
 import {
   MAX_ANSWER_BYTES,
+  MAX_DRAWING_CHARS,
+  MAX_IMAGE_BASE64,
+  readDrawing,
   createAiSession,
   getAiSession,
   gradeAiSession,
@@ -58,12 +61,24 @@ function sessionOk(id: unknown): id is number {
 
 export type StartAiResult = { ok: true; session: AiCreated } | AiFail;
 
-export async function startAi(cardId: unknown, mockSessionId: unknown): Promise<StartAiResult> {
+/** 줄바꿈·탭 말고 제어 문자가 없는지 (서버와 같은 규칙). */
+function plainText(s: string): boolean {
+  return !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(s);
+}
+
+/** drawing: 화이트보드 판독(후보자가 확인·수정한 글). 질문 근거로만 쓰이고 점수 근거가 아니다. */
+export async function startAi(cardId: unknown, mockSessionId: unknown, drawing: unknown = null): Promise<StartAiResult> {
   const base = mockApiUrl();
   if (!base) return NO_API;
   if (typeof cardId !== "string" || !isValidCardId(cardId) || (mockSessionId !== null && !sessionOk(mockSessionId))) return BAD;
+  let d: string | undefined;
+  if (drawing !== null) {
+    if (typeof drawing !== "string") return BAD;
+    d = drawing.trim();
+    if (!d || [...d].length > MAX_DRAWING_CHARS || !plainText(d)) return { ok: false, message: `그림 설명은 1–${MAX_DRAWING_CHARS}자여야 합니다.` };
+  }
   try {
-    return { ok: true, session: await createAiSession(base, cardId, mockSessionId ?? undefined) };
+    return { ok: true, session: await createAiSession(base, cardId, mockSessionId ?? undefined, d) };
   } catch (e) {
     // 카드·id 는 위에서 검증했으므로 이 400 은 모의 세션 연결 문제다 (끝났거나 이 카드가 없다).
     if (mockSessionId !== null && e instanceof ReviewApiError && e.code === "INVALID_BODY") {
@@ -88,6 +103,24 @@ export async function answerAi(sessionId: unknown, text: unknown, expectedTurns:
     return { ok: true, answered: await postAiAnswer(base, sessionId, t, expectedTurns) };
   } catch (e) {
     return failure(e, "답을 보내지 못했습니다. 같은 답을 다시 보내세요.");
+  }
+}
+
+export type ReadDrawingResult = { ok: true; drawingSummary: string } | AiFail;
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** 화이트보드 사진·캔버스 판독. image: 브라우저가 줄이고 EXIF 를 지운 JPEG 의 base64. */
+export async function readDrawingAction(cardId: unknown, image: unknown): Promise<ReadDrawingResult> {
+  const base = mockApiUrl();
+  if (!base) return NO_API;
+  if (typeof cardId !== "string" || !isValidCardId(cardId) || typeof image !== "string" || image.length > MAX_IMAGE_BASE64 || !BASE64.test(image)) {
+    return { ok: false, message: "그림을 읽을 수 없습니다 (JPEG·PNG, 900 KB 이하)." };
+  }
+  try {
+    return { ok: true, drawingSummary: (await readDrawing(base, cardId, image)).drawingSummary };
+  } catch (e) {
+    return failure(e, "그림을 읽지 못했습니다. 설명만 적고 시작할 수 있습니다.");
   }
 }
 

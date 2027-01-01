@@ -11,13 +11,15 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use base64::Engine as _;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::interviewer::{
-    self, GradeJudgment, Line, MAX_FOLLOW_UPS, MIN_FOLLOW_UPS, Score, Target, TurnJudgment,
+    self, GradeJudgment, Line, MAX_DRAWING_CHARS, MAX_FOLLOW_UPS, MIN_FOLLOW_UPS, ReadJudgment,
+    Score, Target, TurnJudgment,
 };
 use super::ollama::ChatOutput;
 use super::{AiError, CallKind, ChatMessage, Llm};
@@ -30,11 +32,25 @@ use crate::review::http::{authorize, blocking, iso};
 
 /// Largest answer, in bytes (§2.3).
 pub const MAX_ANSWER_BYTES: usize = 8 * 1024;
-/// Route body limit for answers: the text plus JSON quoting.
+/// Route body limit for answers and session creation (a drawing reading): the text plus JSON
+/// quoting.
 pub const ANSWER_BODY_BYTES: usize = 16 * 1024;
+/// Largest whiteboard image, decoded. The browser shrinks photos well below this.
+pub const MAX_IMAGE_BYTES: usize = 1536 * 1024;
+/// Route body limit for `/api/ai/read`: base64 of the largest image plus the card id.
+pub const READ_BODY_BYTES: usize = MAX_IMAGE_BYTES * 4 / 3 + 4096;
 
-const CREATE_HELP: &str =
-    "body must be JSON {\"cardId\": <id>, \"mockSessionId\"?: <id>} with no other fields";
+const CREATE_HELP: &str = "body must be JSON {\"cardId\": <id>, \"mockSessionId\"?: <id>, \
+     \"drawing\"?: <1–4000 characters>} with no other fields";
+const READ_HELP: &str =
+    "body must be JSON {\"cardId\": <id>, \"image\": <base64 JPEG or PNG>} with no other fields";
+
+/// Candidate text: no control characters other than newline, tab and CR (they would break
+/// the answer separator and `SQLite`'s length check).
+fn has_control(text: &str) -> bool {
+    text.chars()
+        .any(|c| c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
+}
 const ANSWER_HELP: &str = "body must be JSON {\"text\": <1–8192 bytes, no control characters \
      other than newline and tab>, \"expectedTurns\"?: <turns the client has seen>} with no other fields";
 
@@ -140,6 +156,8 @@ async fn call<T: DeserializeOwned>(
 pub struct CreateBody {
     card_id: String,
     mock_session_id: Option<i64>,
+    /// Whiteboard reading (from `/api/ai/read`, as the candidate confirmed or corrected it).
+    drawing: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -179,6 +197,13 @@ pub async fn create(
             "the AI interviewer needs an open card with a 10-point rubric".into(),
         ));
     }
+    let drawing = match body.drawing.as_deref().map(str::trim) {
+        None => None,
+        Some(d) if !d.is_empty() && d.chars().count() <= MAX_DRAWING_CHARS && !has_control(d) => {
+            Some(d.to_owned())
+        }
+        Some(_) => return Err(ApiError::InvalidBody(CREATE_HELP.into())),
+    };
     let question = card.prompt_md.trim().to_owned();
     let review = app.review.clone();
     let model = llm.model_name().to_owned();
@@ -187,7 +212,7 @@ pub async fn create(
         let now = review.now();
         let id = review
             .db()
-            .create_ai_session(&card_id, mock, &model, &question, now)?
+            .create_ai_session(&card_id, mock, &model, &question, drawing.as_deref(), now)?
             .map_err(refused)?;
         tracing::info!(session = id, card = %card_id, "ai session started");
         Ok(CreatedView {
@@ -238,12 +263,7 @@ pub async fn answer(
     let id = session_id(&raw)?;
     let Json(body) = body.map_err(|r| body_error(&r, ANSWER_HELP))?;
     let text = body.text.trim().to_owned();
-    // Control characters (NUL included) would break the answer separator and SQLite's
-    // length check; newline, tab and CR are ordinary typing.
-    let control = text
-        .chars()
-        .any(|c| c.is_control() && !matches!(c, '\n' | '\t' | '\r'));
-    if text.is_empty() || text.len() > MAX_ANSWER_BYTES || control {
+    if text.is_empty() || text.len() > MAX_ANSWER_BYTES || has_control(&text) {
         return Err(ApiError::InvalidBody(ANSWER_HELP.into()));
     }
     let row = load(&app, id).await?;
@@ -267,7 +287,7 @@ pub async fn answer(
         let (j, _) = call::<TurnJudgment>(
             &llm,
             CallKind::Turn,
-            &interviewer::turn_messages(&card, &lines),
+            &interviewer::turn_messages(&card, &lines, row.drawing.as_deref()),
             &interviewer::turn_schema(&card),
         )
         .await?;
@@ -325,7 +345,7 @@ struct GradedView {
 
 /// GRADER D6 key, with the model digest (a re-pulled model may grade differently). The
 /// input is JSON of typed values, so no answer text can pose as a turn boundary.
-fn cache_key(card: &Card, lines: &[Line], digest: &str) -> String {
+fn cache_key(card: &Card, lines: &[Line], drawing: Option<&str>, digest: &str) -> String {
     let turns: Vec<(&str, String, &str)> = lines
         .iter()
         .map(|l| match l {
@@ -334,9 +354,10 @@ fn cache_key(card: &Card, lines: &[Line], digest: &str) -> String {
         })
         .collect();
     let input = serde_json::json!({
-        "v": 1,
+        "v": 2,
         "card": card.id,
         "cardBlock": interviewer::card_block(card),
+        "drawing": drawing,
         "turns": turns,
         "digest": digest,
     });
@@ -386,7 +407,7 @@ pub async fn grade(
     }
     let card = card(&app, &row.card_id)?;
     let digest = llm.model().await?.digest;
-    let key = cache_key(&card, &lines, &digest);
+    let key = cache_key(&card, &lines, row.drawing.as_deref(), &digest);
     let cached = {
         let (review, key) = (app.review.clone(), key.clone());
         blocking(move || Ok(review.db().cached_ai_score(&key)?)).await?
@@ -397,7 +418,7 @@ pub async fn grade(
         let (j, out) = call::<GradeJudgment>(
             &llm,
             CallKind::Grade,
-            &interviewer::grade_messages(&card, &lines),
+            &interviewer::grade_messages(&card, &lines, row.drawing.as_deref()),
             &interviewer::grade_schema(&card),
         )
         .await?;
@@ -474,6 +495,8 @@ struct SessionView {
     mock_session_id: Option<i64>,
     model: String,
     created_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drawing: Option<String>,
     turns: Vec<TurnView>,
     awaiting_answer: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -497,6 +520,7 @@ pub async fn get_session(
         mock_session_id: row.mock_session_id,
         model: row.model,
         created_at: iso(row.created_at),
+        drawing: row.drawing,
         turns: row
             .lines
             .into_iter()
@@ -535,4 +559,85 @@ pub async fn delete_session(
     }
     tracing::info!(session = id, "ai session deleted");
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+// ---------- POST /api/ai/read (whiteboard, B1) ----------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ReadBody {
+    card_id: String,
+    /// Base64 (standard alphabet) JPEG or PNG. Never stored or logged (decision 5).
+    image: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadView {
+    card_id: String,
+    /// What the model read. Shown to the candidate to confirm or correct before the interview.
+    drawing_summary: String,
+}
+
+fn image_kind(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("jpeg")
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("png")
+    } else {
+        None
+    }
+}
+
+pub async fn read(
+    State(app): State<AppState>,
+    headers: HeaderMap,
+    body: Result<Json<ReadBody>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    authorize(&app.review, &headers)?;
+    let llm = llm(&app)?;
+    let Json(body) = body.map_err(|r| body_error(&r, READ_HELP))?;
+    if !is_valid_id(&body.card_id) {
+        return Err(ApiError::InvalidId);
+    }
+    let card = card(&app, &body.card_id)?;
+    if !gradable(&card) {
+        return Err(ApiError::InvalidBody(
+            "the AI interviewer needs an open card with a 10-point rubric".into(),
+        ));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(body.image.as_bytes())
+        .map_err(|_| ApiError::InvalidBody(READ_HELP.into()))?;
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return Err(ApiError::PayloadTooLarge);
+    }
+    let Some(kind) = image_kind(&bytes) else {
+        return Err(ApiError::InvalidBody("image must be JPEG or PNG".into()));
+    };
+    let size = bytes.len();
+    drop(bytes);
+    let (j, _) = call::<ReadJudgment>(
+        &llm,
+        CallKind::Read,
+        &interviewer::read_messages(&card, body.image),
+        &interviewer::read_schema(),
+    )
+    .await?;
+    let summary: String = j
+        .drawing_summary_ko
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .take(MAX_DRAWING_CHARS)
+        .collect();
+    if summary.is_empty() {
+        return Err(AiError::BadOutput("empty drawing summary".into()).into());
+    }
+    tracing::info!(card = %card.id, kind, bytes = size, "ai drawing read");
+    Ok(Json(ReadView {
+        card_id: card.id,
+        drawing_summary: summary,
+    })
+    .into_response())
 }

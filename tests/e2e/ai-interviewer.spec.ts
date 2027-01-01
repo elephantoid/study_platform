@@ -164,4 +164,62 @@ test.describe("AI 모드", () => {
     for (const q of evidence) expect(answers).toContain(q);
     await expectNoOverflow(page);
   });
+
+  test.describe("화이트보드 (B1)", () => {
+    /** 64×48 PNG (선 두 줄). 가짜 Ollama 는 픽셀을 보지 않지만, 브라우저가 실제로 디코드·재인코딩한다. */
+    const PNG = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAA7klEQVR4nNXXyQ7DIAwEUP//T6eHSlHVJSVmPAv3wDwRwK6qOrpj51vUqJ0cLoB2FCNAL40XoBHIDnA3kyPgVixTwHoyX8BiOGvASj53wN+IAYDrlBmAi6AxgF9ZkwBf44YBPhPnAd5CRwJec6cCzujBgGf6bED8DphsAmAHtAbMLyQ0wM6AyoA8xBID+BbiG/DXKNkw8g4wDVMPGc0w+BJzDLOlBMEwXgtNGxjF3KiBVI3OGXjl9JCB2g9MGNgNDdwg6MiwBk1LCTTIemKUQdnUQwziBIAZtMsDtlG4NmQeC8DWhSZZFTibEaA34QOLrsIcL417XgAAAABJRU5ErkJggg==",
+      "base64"
+    );
+
+    async function openWhiteboard(page: Page) {
+      await page.goto(URL);
+      const ok = page.getByTestId("ai-notice-ok");
+      if (await ok.isVisible().catch(() => false)) await ok.click();
+      await page.getByTestId("ai-mode-whiteboard").click();
+      await expect(page.getByTestId("wb-input")).toBeVisible();
+    }
+
+    test("사진을 읽고, 판독을 고치고, 설명으로 시작한다. 판독 글은 점수 근거가 아니다", async ({ page }) => {
+      await openWhiteboard(page);
+      await page.getByTestId("wb-photo").setInputFiles({ name: "board.png", mimeType: "image/png", buffer: PNG });
+      await page.getByTestId("wb-read").click();
+      const summary = page.getByTestId("wb-summary");
+      await expect(summary).toHaveValue(/데이터 → 모델/);
+      await summary.fill("데이터 → 모델 → 평가 (accuracy, recall, 조화평균)");
+      await page.getByTestId("wb-explanation").fill("그림처럼 데이터를 모델에 넣고 평가합니다.");
+      await page.getByTestId("wb-start").click();
+      await expect(page.getByTestId("ai-drawing")).toContainText("조화평균");
+      await expect(page.getByTestId("ai-answer")).toHaveCount(1);
+      // 판독 글에만 키워드가 있다: 가짜는 <answer> 만 보므로 c1 이 빠진 것으로 나온다.
+      await expect(page.getByTestId("ai-question").last()).toHaveAttribute("data-target", "criterion:c1");
+      await expectNoOverflow(page);
+    });
+
+    test("펜으로 그려서 읽는다", async ({ page }) => {
+      await openWhiteboard(page);
+      await page.getByTestId("wb-source-pen").click();
+      const canvas = page.getByTestId("wb-canvas");
+      const box = (await canvas.boundingBox())!;
+      await page.mouse.move(box.x + 20, box.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+      await page.mouse.up();
+      await expect(page.getByTestId("wb-undo")).toBeEnabled();
+      await page.getByTestId("wb-read").click();
+      await expect(page.getByTestId("wb-summary")).toHaveValue(/데이터 → 모델/);
+      await expectNoOverflow(page);
+    });
+
+    test("그림 없이 설명만으로 시작한다", async ({ page }) => {
+      await openWhiteboard(page);
+      await page.getByTestId("wb-source-text").click();
+      await expect(page.getByTestId("wb-read")).toHaveCount(0);
+      await expect(page.getByTestId("wb-start")).toBeDisabled();
+      await page.getByTestId("wb-explanation").fill("클래스 불균형에서 accuracy 와 recall 을 봅니다.");
+      await page.getByTestId("wb-start").click();
+      await expect(page.getByTestId("ai-drawing")).toHaveCount(0);
+      await expect(page.getByTestId("ai-question").last()).toHaveAttribute("data-target", "criterion:c3");
+    });
+  });
 });
