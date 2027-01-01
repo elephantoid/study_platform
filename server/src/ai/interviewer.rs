@@ -68,6 +68,11 @@ pub enum Line {
     Answer(String),
 }
 
+/// Separates answers in [`answers_text`]. Normalization keeps it, answers cannot contain it
+/// (`session.rs` refuses control characters) and quotes are stripped of it, so no quote can
+/// span two answers.
+pub const ANSWER_SEPARATOR: char = '\0';
+
 /// Every answer, in order: the text all `answerQuote`s must come from.
 #[must_use]
 pub fn answers_text(lines: &[Line]) -> String {
@@ -78,7 +83,12 @@ pub fn answers_text(lines: &[Line]) -> String {
             Line::Question { .. } => None,
         })
         .collect::<Vec<_>>()
-        .join("\n")
+        .join(&ANSWER_SEPARATOR.to_string())
+}
+
+/// A model quote as it may be matched: without the answer separator.
+fn quote_only(q: &str) -> String {
+    q.replace(ANSWER_SEPARATOR, "")
 }
 
 // ---------- card fields that may be cited ----------
@@ -127,8 +137,9 @@ pub fn field_text<'a>(card: &'a Card, path: &str) -> Option<&'a str> {
 /// mean something.
 #[must_use]
 pub fn cites(quote: &str, text: &str) -> bool {
-    grader::normalize(quote).chars().count() >= MIN_QUOTE_CHARS
-        && grader::evidence_in_answer(quote, text)
+    let quote = quote_only(quote);
+    grader::normalize(&quote).chars().count() >= MIN_QUOTE_CHARS
+        && grader::evidence_in_answer(&quote, text)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,9 +161,9 @@ fn field_allowed(use_: Use, field: &str) -> bool {
     let rubric = field.starts_with("rubric.");
     let follow_up = field.starts_with("followUps.");
     match use_ {
-        Use::Coverage | Use::Accuracy => {
-            rubric || field.starts_with("pitfalls.") || field == "coreAnswerKo"
-        }
+        // Coverage of one criterion is further limited to that criterion (`verify_turn`).
+        Use::Coverage => rubric || field == "coreAnswerKo",
+        Use::Accuracy => rubric || field.starts_with("pitfalls.") || field == "coreAnswerKo",
         Use::Depth => follow_up || field == "explanation" || field == "coreAnswerKo",
         Use::Tradeoff => {
             field == "explanation"
@@ -434,6 +445,15 @@ pub struct Coverage {
     pub candidates: HashMap<Target, String>,
 }
 
+/// A coverage claim for criterion `id` may cite that criterion, not another one, and no
+/// deduction (a deduction says what is wrong, not what is covered).
+fn coverage_field_fits(id: &str, field: &str) -> bool {
+    match field.strip_prefix("rubric.criteria.") {
+        Some(other) => other == id,
+        None => !field.starts_with("rubric.deductions."),
+    }
+}
+
 /// §5.3 rule 1: keep only claims whose quotes check out.
 #[must_use]
 pub fn verify_turn(card: &Card, answers: &str, j: &TurnJudgment) -> Coverage {
@@ -447,9 +467,10 @@ pub fn verify_turn(card: &Card, answers: &str, j: &TurnJudgment) -> Coverage {
                     |k| match k.status {
                         Status::Missing => Status::Missing,
                         s if cites(&k.answer_quote, answers)
-                            && k.basis
-                                .as_ref()
-                                .is_some_and(|b| basis_holds(card, Use::Coverage, b)) =>
+                            && k.basis.as_ref().is_some_and(|b| {
+                                coverage_field_fits(&c.id, &b.field)
+                                    && basis_holds(card, Use::Coverage, b)
+                            }) =>
                         {
                             s
                         }
@@ -562,6 +583,20 @@ pub fn select_next(card: &Card, cov: &Coverage, asked: &[Target]) -> Option<Next
         // No model question for this target: the card's own follow-up (rule 3).
         if let Some(n) = next_fixed() {
             return Some(n);
+        }
+    }
+    // Below the minimum with nothing left open (everything covered, no card follow-ups):
+    // probe a covered criterion deeper if the model offered a question, in rubric order.
+    if asked.len() < MIN_FOLLOW_UPS {
+        for (id, _) in &cov.criteria {
+            let target = Target::Criterion(id.clone());
+            if let (false, Some(q)) = (asked.contains(&target), cov.candidates.get(&target)) {
+                return Some(Next {
+                    target,
+                    question: q.clone(),
+                    from_model: true,
+                });
+            }
         }
     }
     None
@@ -677,9 +712,16 @@ pub fn score(card: &Card, answers: &str, j: &GradeJudgment) -> Result<Score, gra
         .rubric
         .as_ref()
         .ok_or(grader::GradeError::UnsupportedScale(0))?;
-    let g = grader::grade(rubric, answers, &j.judgment)?;
-    let uncited = j
-        .judgment
+    // Evidence is held to the same rule as every other quote: one answer, 4+ characters.
+    let mut judgment = j.judgment.clone();
+    for c in &mut judgment.criteria {
+        c.evidence = quote_only(&c.evidence);
+        if grader::normalize(&c.evidence).chars().count() < MIN_QUOTE_CHARS {
+            c.evidence.clear();
+        }
+    }
+    let g = grader::grade(rubric, answers, &judgment)?;
+    let uncited = judgment
         .criteria
         .iter()
         .filter(|c| c.awarded > 0 && !grader::evidence_in_answer(&c.evidence, answers))
@@ -746,7 +788,8 @@ mod tests {
         use Use::{Accuracy, Coverage, Depth, Tradeoff};
         for (u, field, ok) in [
             (Coverage, "rubric.criteria.c1", true),
-            (Coverage, "pitfalls.0", true),
+            (Coverage, "pitfalls.0", false),
+            (Accuracy, "pitfalls.0", true),
             (Coverage, "followUps.f1.modelAnswerKo", false),
             (Coverage, "explanation", false),
             (Accuracy, "coreAnswerKo", true),
@@ -757,6 +800,26 @@ mod tests {
         ] {
             assert_eq!(field_allowed(u, field), ok, "{u:?} {field}");
         }
+    }
+
+    #[test]
+    fn coverage_cites_its_own_criterion() {
+        assert!(coverage_field_fits("c2", "rubric.criteria.c2"));
+        assert!(!coverage_field_fits("c2", "rubric.criteria.c1"));
+        assert!(!coverage_field_fits("c2", "rubric.deductions.0"));
+        assert!(coverage_field_fits("c2", "rubric.modelAnswerKo"));
+    }
+
+    #[test]
+    fn no_quote_spans_two_answers() {
+        let lines = [
+            Line::Answer("캐시 적중률이 낮으면".into()),
+            Line::Answer("미스가 늘어납니다".into()),
+        ];
+        let all = answers_text(&lines);
+        assert!(cites("적중률이 낮으면", &all));
+        assert!(!cites("낮으면 미스가", &all));
+        assert!(!cites("낮으면\0미스가", &all));
     }
 
     #[test]

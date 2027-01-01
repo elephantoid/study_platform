@@ -268,9 +268,12 @@ impl Db {
     }
 
     /// Stores the score of a session; refuses a second one (the first stays).
+    /// Stores the score of the transcript that had `expected_lines` lines when it was read.
+    #[allow(clippy::too_many_arguments)]
     pub fn store_ai_score(
         &mut self,
         id: i64,
+        expected_lines: usize,
         cache_key: &str,
         model_digest: &str,
         readiness_score: u8,
@@ -280,14 +283,16 @@ impl Db {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let exists: Option<i64> = tx
-            .query_row("SELECT 1 FROM ai_session WHERE id = ?1", params![id], |r| {
-                r.get(0)
-            })
+        let count: Option<i64> = tx
+            .query_row(
+                "SELECT (SELECT count(*) FROM ai_turn WHERE session_id = ?1) FROM ai_session WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
             .optional()?;
-        if exists.is_none() {
+        let Some(count) = count else {
             return Ok(Err(AiRefusal::NoSession));
-        }
+        };
         let graded: Option<i64> = tx
             .query_row(
                 "SELECT 1 FROM ai_score WHERE session_id = ?1",
@@ -297,6 +302,10 @@ impl Db {
             .optional()?;
         if graded.is_some() {
             return Ok(Err(AiRefusal::Graded));
+        }
+        // An answer landed while this score was computed: it did not see that answer.
+        if usize::try_from(count).ok() != Some(expected_lines) {
+            return Ok(Err(AiRefusal::Stale));
         }
         tx.execute(
             "INSERT INTO ai_score (session_id, cache_key, model_digest, readiness_score, result, graded_at)
@@ -358,11 +367,16 @@ mod tests {
         assert!(row.lines[2].1, "model question flag");
         assert!(!row.awaiting_answer());
 
-        db.store_ai_score(id, "k", "d", 3, "{}", now())
+        // Graded from a 2-line read while the transcript has 4: refused.
+        assert_eq!(
+            db.store_ai_score(id, 2, "k", "d", 3, "{}", now()).unwrap(),
+            Err(AiRefusal::Stale)
+        );
+        db.store_ai_score(id, 4, "k", "d", 3, "{}", now())
             .unwrap()
             .unwrap();
         assert_eq!(
-            db.store_ai_score(id, "k", "d", 4, "{}", now()).unwrap(),
+            db.store_ai_score(id, 4, "k", "d", 4, "{}", now()).unwrap(),
             Err(AiRefusal::Graded)
         );
         assert_eq!(db.cached_ai_score("k").unwrap().as_deref(), Some("{}"));
@@ -402,7 +416,7 @@ mod tests {
             .unwrap_err(),
             crate::review::MockRefusal::AiSessionMismatch
         );
-        db.store_ai_score(ai, "k", "d", 4, "{}", now())
+        db.store_ai_score(ai, 1, "k", "d", 4, "{}", now())
             .unwrap()
             .unwrap();
         db.record_mock_answer_with_ai(m, "c1", true, r, 5, Some(ai), now(), |p| {

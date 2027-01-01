@@ -536,11 +536,18 @@ impl Db {
         read_mock_answers(&self.conn, "ORDER BY answered_at, rowid", [])
     }
 
-    /// `(domain, finished_at)` of every finished session.
-    pub fn finished_mock_sessions(&self) -> Result<Vec<(String, DateTime<Utc>)>, DbError> {
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT domain, finished_at FROM mock_session WHERE finished_at IS NOT NULL",
-        )?;
+    /// `(domain, finished_at)` of every finished session. `ai_scored`: only sessions with at
+    /// least one AI-scored answer (the AI readiness basis: a self-only mock does not refresh it).
+    pub fn finished_mock_sessions(
+        &self,
+        ai_scored: bool,
+    ) -> Result<Vec<(String, DateTime<Utc>)>, DbError> {
+        let mut stmt = self.conn.prepare_cached(if ai_scored {
+            "SELECT domain, finished_at FROM mock_session s WHERE finished_at IS NOT NULL
+             AND EXISTS (SELECT 1 FROM mock_answer a WHERE a.session_id = s.id AND a.ai_score IS NOT NULL)"
+        } else {
+            "SELECT domain, finished_at FROM mock_session WHERE finished_at IS NOT NULL"
+        })?;
         let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
         rows.map(|r| {
             let (d, at) = r?;

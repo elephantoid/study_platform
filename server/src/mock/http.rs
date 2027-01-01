@@ -8,6 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
+use super::ScoreBasis;
 use crate::api::{AppState, is_valid_id};
 use crate::content::model::CardType;
 use crate::error::ApiError;
@@ -142,12 +143,13 @@ pub async fn create_session(
         ));
     }
     let review = app.review.clone();
-    let basis = app.score_basis;
     let view = blocking(move || {
         let now = review.now();
         let seed = super::seed_from(now);
         let answers = review.db().mock_answers()?;
-        let last = super::latest_by(&answers, basis);
+        // Question order follows the self-score on either basis: every answer has one, so a
+        // card answered without the AI interviewer is not treated as unseen.
+        let last = super::latest_by(&answers, ScoreBasis::SelfScore);
         let pool_size = super::pool(store.cards(), &domain).count();
         let picked = super::plan(super::pool(store.cards(), &domain), &last, seed, count);
         if picked.is_empty() {
@@ -321,7 +323,10 @@ pub async fn readiness(State(app): State<AppState>) -> Result<Response, ApiError
         let now = review.now();
         let (answers, finished) = {
             let db = review.db();
-            (db.mock_answers()?, db.finished_mock_sessions()?)
+            (
+                db.mock_answers()?,
+                db.finished_mock_sessions(basis == ScoreBasis::Ai)?,
+            )
         };
         Ok(super::readiness_by(
             store.interview(),

@@ -481,6 +481,24 @@ async fn full_interview_then_grade_then_cache() {
     assert!(prompt.contains("[rubric.criteria.c1]") && prompt.contains("[pitfalls.0]"));
 }
 
+/// Everything covered by the main answer: the card's own follow-ups still make the minimum
+/// of two, then the interview ends.
+#[tokio::test]
+async fn at_least_two_follow_ups() {
+    let (addr, _) = fake(Judge::Honest).await;
+    let app = App::new(addr);
+    let id = app.start().await;
+    let all = "TTL 만료, 쓰기 시 무효화, 핫 키 분산 을 씁니다.";
+    let (_, v) = app.answer(id, all).await;
+    assert_eq!(v["next"]["target"], "followUp:sd1-f1", "{v}");
+    assert_eq!(v["next"]["fromModel"], false);
+    let (_, v) = app.answer(id, all).await;
+    assert_eq!(v["next"]["target"], "followUp:sd1-f2", "{v}");
+    let (_, v) = app.answer(id, all).await;
+    assert_eq!(v["next"], Value::Null, "{v}");
+    assert_eq!(v["followUpsAsked"], 2);
+}
+
 /// Evidence that is not in the answers scores 0 and is listed as uncited (GRADER D3).
 #[tokio::test]
 async fn invented_evidence_scores_nothing() {
@@ -488,6 +506,16 @@ async fn invented_evidence_scores_nothing() {
     let app = App::new(addr);
     let id = app.start().await;
     app.answer(id, "TTL 만료 를 씁니다.").await;
+    // A follow-up is open and none was answered yet: too early to grade.
+    let (s, v) = app
+        .post_empty(&format!("/api/ai/sessions/{id}/grade"))
+        .await;
+    assert_eq!(
+        (s, v["error"]["code"].as_str()),
+        (StatusCode::CONFLICT, Some("AI_SESSION_OPEN"))
+    );
+    app.answer(id, "모르겠습니다.").await;
+    app.answer(id, "역시 모르겠습니다.").await;
     let (_, g) = app
         .post_empty(&format!("/api/ai/sessions/{id}/grade"))
         .await;
@@ -556,6 +584,8 @@ async fn input_and_state_errors() {
     );
     let (s, _) = app.answer(id, "   ").await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = app.answer(id, "\u{0}TTL 만료").await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "control characters are refused");
     let (s, _) = app
         .post("/api/ai/sessions", &json!({"cardId": "nope"}))
         .await;
@@ -614,6 +644,8 @@ async fn mock_answers_carry_the_ai_score() {
     assert_eq!(s, StatusCode::CREATED, "{v}");
     let ai = v["sessionId"].as_i64().unwrap();
     app.answer(ai, "TTL 만료 를 씁니다.").await;
+    app.answer(ai, "모르겠습니다.").await;
+    app.answer(ai, "역시 모르겠습니다.").await;
 
     // Not graded yet: refused.
     let body = json!({"cardId": "sd1", "selfScore": 3, "elapsedSec": 90, "aiSessionId": ai});

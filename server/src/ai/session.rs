@@ -35,7 +35,8 @@ pub const ANSWER_BODY_BYTES: usize = 16 * 1024;
 
 const CREATE_HELP: &str =
     "body must be JSON {\"cardId\": <id>, \"mockSessionId\"?: <id>} with no other fields";
-const ANSWER_HELP: &str = "body must be JSON {\"text\": <1–8192 bytes>} with no other fields";
+const ANSWER_HELP: &str = "body must be JSON {\"text\": <1–8192 bytes, no control characters \
+     other than newline and tab>} with no other fields";
 
 fn body_error(rejection: &JsonRejection, help: &str) -> ApiError {
     match rejection {
@@ -67,7 +68,7 @@ fn refused(r: AiRefusal) -> ApiError {
         }
         AiRefusal::Stale => ApiError::AiConflict(
             "AI_SESSION_CHANGED",
-            "the session changed while this answer was processed; reload it",
+            "the session changed while this request was processed; reload it",
         ),
         AiRefusal::NotAwaitingAnswer => ApiError::AiConflict(
             "AI_SESSION_DONE",
@@ -227,7 +228,12 @@ pub async fn answer(
     let id = session_id(&raw)?;
     let Json(body) = body.map_err(|r| body_error(&r, ANSWER_HELP))?;
     let text = body.text.trim().to_owned();
-    if text.is_empty() || text.len() > MAX_ANSWER_BYTES {
+    // Control characters (NUL included) would break the answer separator and SQLite's
+    // length check; newline, tab and CR are ordinary typing.
+    let control = text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\n' | '\t' | '\r'));
+    if text.is_empty() || text.len() > MAX_ANSWER_BYTES || control {
         return Err(ApiError::InvalidBody(ANSWER_HELP.into()));
     }
     let row = load(&app, id).await?;
@@ -302,24 +308,25 @@ struct GradedView {
     score: Score,
 }
 
-/// GRADER D6 key, with the model digest (a re-pulled model may grade differently).
+/// GRADER D6 key, with the model digest (a re-pulled model may grade differently). The
+/// input is JSON of typed values, so no answer text can pose as a turn boundary.
 fn cache_key(card: &Card, lines: &[Line], digest: &str) -> String {
-    let mut h = Sha256::new();
-    h.update(card.id.as_bytes());
-    h.update([0]);
-    h.update(interviewer::card_block(card).as_bytes());
-    h.update([0]);
-    for l in lines {
-        match l {
-            Line::Question { target, text } => {
-                h.update(format!("Q{target}\u{1f}{text}\u{1e}").as_bytes());
-            }
-            Line::Answer(a) => h.update(format!("A{a}\u{1e}").as_bytes()),
-        }
-    }
-    h.update([0]);
-    h.update(digest.as_bytes());
-    h.finalize().iter().fold(String::new(), |mut out, b| {
+    let turns: Vec<(&str, String, &str)> = lines
+        .iter()
+        .map(|l| match l {
+            Line::Question { target, text } => ("q", target.to_string(), text.as_str()),
+            Line::Answer(a) => ("a", String::new(), a.as_str()),
+        })
+        .collect();
+    let input = serde_json::json!({
+        "v": 1,
+        "card": card.id,
+        "cardBlock": interviewer::card_block(card),
+        "turns": turns,
+        "digest": digest,
+    });
+    let h = Sha256::digest(input.to_string().as_bytes());
+    h.iter().fold(String::new(), |mut out, b| {
         let _ = write!(out, "{b:02x}");
         out
     })
@@ -354,6 +361,14 @@ pub async fn grade(
             "answer the question before grading",
         ));
     }
+    // A question is open: grading now may only skip the rest after the minimum follow-ups.
+    let answered_follow_ups = row.asked().len() - usize::from(row.awaiting_answer());
+    if row.awaiting_answer() && answered_follow_ups < MIN_FOLLOW_UPS {
+        return Err(ApiError::AiConflict(
+            "AI_SESSION_OPEN",
+            "answer at least the minimum follow-up questions before grading",
+        ));
+    }
     let card = card(&app, &row.card_id)?;
     let digest = llm.model().await?.digest;
     let key = cache_key(&card, &lines, &digest);
@@ -371,8 +386,9 @@ pub async fn grade(
             &interviewer::grade_schema(&card),
         )
         .await?;
-        if out.model.digest != digest {
-            // The model changed mid-call; do not file this under the old digest.
+        // The model changed around the call; do not file this under the old digest. (Checked
+        // before and after: a re-tag between the two lookups and inference is not caught.)
+        if out.model.digest != digest || llm.model().await?.digest != digest {
             return Err(AiError::Unavailable("model digest changed during grading".into()).into());
         }
         let score = interviewer::score(&card, &answers, &j).map_err(|e| ApiError::storage(&e))?;
@@ -381,14 +397,31 @@ pub async fn grade(
     };
     let review = app.review.clone();
     let readiness = score.readiness_score;
-    blocking(move || {
+    let expected = row.lines.len();
+    let stored = blocking(move || {
         let now = review.now();
-        review
+        Ok(review
             .db()
-            .store_ai_score(id, &key, &digest, readiness, &json, now)?
-            .map_err(refused)
+            .store_ai_score(id, expected, &key, &digest, readiness, &json, now)?)
     })
     .await?;
+    match stored {
+        Ok(()) => {}
+        // A concurrent grade of the same session won: serve its result.
+        Err(AiRefusal::Graded) => {
+            let row = load(&app, id).await?;
+            if let Some(s) = &row.score {
+                return Ok(Json(GradedView {
+                    session_id: id,
+                    cached: true,
+                    score: parse_score(s)?,
+                })
+                .into_response());
+            }
+            return Err(refused(AiRefusal::Graded));
+        }
+        Err(r) => return Err(refused(r)),
+    }
     tracing::info!(
         session = id,
         total = score.total,

@@ -33,7 +33,7 @@
 | 404 | `NOT_FOUND` | 없는 경로 |
 | 405 | `METHOD_NOT_ALLOWED` | 그 경로가 받지 않는 메서드 |
 | 409 | `MOCK_POOL_EMPTY` · `MOCK_SESSION_FINISHED` · `MOCK_ALREADY_ANSWERED` · `MOCK_NOTHING_ANSWERED` | 모의면접 세션 상태와 맞지 않는 쓰기 (§6) |
-| 409 | `AI_SESSION_GRADED` · `AI_SESSION_DONE` · `AI_SESSION_CHANGED` · `AI_NOTHING_ANSWERED` | AI 면접 세션 상태와 맞지 않는 쓰기 (§8.3) |
+| 409 | `AI_SESSION_GRADED` · `AI_SESSION_DONE` · `AI_SESSION_OPEN` · `AI_SESSION_CHANGED` · `AI_NOTHING_ANSWERED` | AI 면접 세션 상태와 맞지 않는 쓰기 (§8.3) |
 | 413 | `PAYLOAD_TOO_LARGE` | 요청 본문이 1 KiB 초과 (AI 답 라우트만 16 KiB, §8.3) |
 | 429 | `AI_BUSY` | 로컬 모델 호출이 하나 돌고 하나 기다리는 중 (§8) |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 본문이 있는 요청의 `Content-Type` 이 `application/json` 이 아님 |
@@ -359,7 +359,7 @@ TODO (GRADER.md §6 순서상 아직 아님):
                  "score": 3.25, "lastAnsweredAt": "…", "lastFinishedAt": "…", "ready": true } ] }
 ```
 
-- `basis` = 어떤 점수를 세는지. `self`(기본) 또는 `ai`(`STUDY_AI_READINESS=1`). `ai` 면 AI 점수가 붙은 답만 센다. 자가 점수만 있는 과거 답은 세지 않는다 (오너 결정 1).
+- `basis` = 어떤 점수를 세는지. `self`(기본) 또는 `ai`(`STUDY_AI_READINESS=1`). `ai` 면 AI 점수가 붙은 답만 세고, `lastFinishedAt` 도 AI 점수가 붙은 답이 있는 세션만 본다. 자가 점수만 있는 과거 답은 세지 않는다 (오너 결정 1). 출제 순서(§6)는 어느 쪽이든 자가 점수로 정한다.
 - `score` = 그 영역에서 점수를 받은 카드마다 **가장 최근** 모의 점수를 하나씩 모은 평균. 아직 없으면 `null`. 지금 store 에 없는 카드(숨김·삭제)의 기록은 세지 않는다.
 - 최근 점수는 기록 순서(같은 밀리초면 먼저 쓴 행 다음에 쓴 행)로 정한다.
 - 영역 `ready` = `answeredCards ≥ 10` 이고 `score ≥ 3.0`(포함, 정수 비교) 이고 `lastFinishedAt ≥ 지금 − 14×24시간` 이다.
@@ -410,21 +410,22 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 
 한 카드를 두고 메인 질문 → 답 → 꼬리질문(최소 2, 최대 4) → 채점. 순수 함수는 `server/src/ai/interviewer.rs`, 라우트는 `server/src/ai/session.rs`, 저장은 `server/src/review/ai_db.rs`(마이그레이션 3: `ai_session`·`ai_turn`·`ai_score`, `mock_answer.ai_score`), 테스트는 `server/tests/ai_session.rs`.
 
-- **모델은 판정만, 고르기는 코드**: 답마다 턴 호출 1번(`think` 끔)이 기준별 covered/partial/missing·밟은 함정·꼬리질문 후보를 낸다. 인용(`answerQuote` 는 답에, `basis.quote` 는 허용된 카드 필드에 그대로, 정규화 4자 이상)이 맞지 않는 주장은 missing 으로 센다. 다음 질문은 코드가 고른다: 밟은 함정 → 빠진 기준(배점 큰 순) → 부분 기준 → 카드의 꼬리질문. 그 대상에 쓸 모델 질문이 없으면 카드의 꼬리질문을 쓴다 (`fromModel: false`). 꼬리질문 2개 뒤 모든 기준이 covered 이고 함정이 없으면 끝난다.
-- **채점**은 호출 1번(`think` 켬). 점수 합산은 `grader.rs` 가 한다 (GRADER D3: 답에 없는 근거의 기준은 0점, `uncited` 에 남는다). 피드백 축 accuracy·depth·tradeoff·delivery(1–4)는 인용이 확인된 것만 남고 아니면 `null`. 카드에 트레이드오프 내용이 없으면 tradeoff 는 `null`. `outsideCardNote` 는 점수에 반영하지 않는다.
+- **모델은 판정만, 고르기는 코드**: 답마다 턴 호출 1번(`think` 끔, 형식이 틀리면 1번 재시도. 4번째 꼬리질문의 답은 호출 없이 끝난다)이 기준별 covered/partial/missing·밟은 함정·꼬리질문 후보를 낸다. 인용(`answerQuote` 는 답 하나 안에, `basis.quote` 는 허용된 카드 필드에 그대로, 정규화 4자 이상)이 맞지 않는 주장은 missing 으로 센다. 기준 c2 의 근거로는 `rubric.criteria.c2`·`rubric.modelAnswerKo`·`rubric.mustHave.*`·`coreAnswerKo` 만 받는다 (다른 기준·감점·함정 필드는 안 된다). 다음 질문은 코드가 고른다: 밟은 함정 → 빠진 기준(배점 큰 순) → 부분 기준 → 카드의 꼬리질문. 그 대상에 쓸 모델 질문이 없으면 카드의 꼬리질문을 쓴다 (`fromModel: false`). 꼬리질문 2개 뒤 모든 기준이 covered 이고 함정이 없으면 끝난다. 2개가 되기 전에 물을 대상이 없으면 covered 기준을 더 파는 모델 질문을 쓰고, 그것도 없으면 그대로 끝난다.
+- **채점**은 호출 1번(`think` 켬, 형식이 틀리면 1번 재시도). 점수 합산은 `grader.rs` 가 한다 (GRADER D3: 답에 없거나 4자 미만인 근거의 기준은 0점, `uncited` 에 남는다). 피드백 축 accuracy·depth·tradeoff·delivery(1–4)는 인용이 확인된 것만 남고 아니면 `null`. 카드에 트레이드오프 내용이 없으면 tradeoff 는 `null`. `outsideCardNote` 는 점수에 반영하지 않는다.
 - **준비도 점수**: fail 1, partial 2, pass 7–8 → 3, 9–10 → 4 (`readinessScore`).
-- **캐시**(GRADER D6): 카드·루브릭·대화·모델 digest 의 sha256. 같은 키면 모델을 부르지 않는다 (`cached: true`). 채점 중 digest 가 바뀌면 `503`.
+- **캐시**(GRADER D6): 카드·루브릭·대화·모델 digest 의 sha256. 같은 키면 모델을 부르지 않는다 (`cached: true`). 호출 앞뒤로 digest 를 보고 바뀌었으면 `503` (두 조회 사이·추론 직전의 바꿔치기는 못 잡는다).
 - 모델 호출이 실패하면 아무것도 저장하지 않는다. 같은 답을 다시 보내면 된다.
+- **한계 (인용 검증이 못 막는 것)**: 인용은 *있는지*만 본다. 모델이 답 속 지시에 넘어가 관련 없는 실제 구간을 근거로 들면 통과한다. 그래서 평가 세트의 주입 유형 pass 0 % 를 결정 11 게이트로 두고, 게이트 전에는 준비도에 AI 점수를 쓰지 않는다.
 - 모든 라우트는 Bearer 토큰 필수 (§8).
 
 | 메서드·경로 | 본문 | 응답 |
 |---|---|---|
 | `POST /api/ai/sessions` | `{ cardId, mockSessionId? }` | `201 { sessionId, cardId, mockSessionId?, question: { target: "main", text, fromModel }, maxFollowUps, minFollowUps }`. 카드는 10점 루브릭이 있는 open 이어야 한다 (아니면 `400`). `mockSessionId` 는 그 카드가 든 열린 모의 세션 |
-| `POST /api/ai/sessions/{id}/answers` | `{ text }` (1–8192 바이트, 본문 16 KiB) | `{ sessionId, next: { target, text, fromModel } \| null, followUpsAsked }`. `next: null` 이면 채점 차례 |
-| `POST /api/ai/sessions/{id}/grade` | 없음 | `{ sessionId, cached, total, verdict, readinessScore, criteria, deductions, mustHaveMissing, uncited, axes, feedbackKo, outsideCardNote }`. 두 번째 호출은 저장된 결과 |
+| `POST /api/ai/sessions/{id}/answers` | `{ text }` (1–8192 바이트, 줄바꿈·탭 외 제어 문자 금지, 본문 16 KiB) | `{ sessionId, next: { target, text, fromModel } \| null, followUpsAsked }`. `next: null` 이면 채점 차례 |
+| `POST /api/ai/sessions/{id}/grade` | 없음 | `{ sessionId, cached, total, verdict, readinessScore, criteria, deductions, mustHaveMissing, uncited, axes, feedbackKo, outsideCardNote }`. 두 번째 호출(동시 호출 포함)은 저장된 결과. 질문이 열려 있고 답한 꼬리질문이 2개 미만이면 `409 AI_SESSION_OPEN` |
 | `GET /api/ai/sessions/{id}` | | `{ sessionId, cardId, mockSessionId?, model, createdAt, turns: [{ kind, target?, text, fromModel? }], awaitingAnswer, score? }` |
 | `DELETE /api/ai/sessions/{id}` | | `204`. 대화와 점수를 지운다. 모의 답에 복사된 `ai_score` 는 남는다 |
 
-`target` 은 `main`·`criterion:<id>`·`pitfall:<n>`·`followUp:<id>`. 상태 오류: 채점된 세션에 답 `409 AI_SESSION_GRADED`, 열린 질문이 없는데 답 `409 AI_SESSION_DONE`, 처리 중 다른 요청이 세션을 바꿈 `409 AI_SESSION_CHANGED`, 답 없이 채점 `409 AI_NOTHING_ANSWERED`.
+`target` 은 `main`·`criterion:<id>`·`pitfall:<n>`·`followUp:<id>`. 상태 오류: 채점된 세션에 답 `409 AI_SESSION_GRADED`, 열린 질문이 없는데 답 `409 AI_SESSION_DONE`, 처리 중 다른 요청이 세션을 바꿈(답·채점 모두) `409 AI_SESSION_CHANGED`, 답 없이 채점 `409 AI_NOTHING_ANSWERED`.
 
 **결정 11 게이트 (`make ai-eval`)**: `lib/grader/eval/cases` 를 채점 호출로 돌려 유형별 기대(정답·영어 → pass, 부분 → 빠진 기준 0점, 오개념 → 해당 감점, 동문서답 → fail, 주입 → pass 아님)를 센다. 사례에 사람 라벨이 아직 없어서(`label: null`) 공식 지표(판정 일치 ≥ 90 %, MAE ≤ 1.0)는 계산할 수 없다. 결과는 `docs/ai-eval/` 에 있고, 라벨이 붙기 전까지 `STUDY_AI_READINESS` 는 끈다.
