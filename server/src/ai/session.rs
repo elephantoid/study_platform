@@ -610,13 +610,25 @@ fn image_kind(bytes: &[u8]) -> Option<(&'static str, u32, u32)> {
         let marker = *bytes.get(i + 1)?;
         match marker {
             0xFF => i += 1, // fill byte
-            0xD8 | 0x01 | 0xD0..=0xD7 => i += 2,
-            // SOF0..SOF15 except DHT (C4), JPG (C8), DAC (CC)
+            // SOF0..SOF15 except DHT (C4), JPG (C8), DAC (CC): the first frame header wins.
             0xC0..=0xCF if !matches!(marker, 0xC4 | 0xC8 | 0xCC) => {
+                if be16(i + 2)? < 8 {
+                    return None;
+                }
                 return Some(("jpeg", be16(i + 7)?, be16(i + 5)?));
             }
-            0xD9 | 0xDA => return None, // end or scan before any frame header
-            _ => i += 2 + usize::try_from(be16(i + 2)?).ok()?,
+            // Only segments that carry a length may be skipped before the frame header (DHT,
+            // DAC, DQT, DRI, APPn, COM). Anything else (stuffed `FF 00`, RSTn, a second SOI,
+            // reserved markers, SOS, EOI) is refused, so no decoder can disagree about which
+            // SOF is the real one.
+            0xC4 | 0xCC | 0xDB | 0xDD | 0xE0..=0xEF | 0xFE => {
+                let len = be16(i + 2)?;
+                if len < 2 {
+                    return None;
+                }
+                i += 2 + usize::try_from(len).ok()?;
+            }
+            _ => return None,
         }
     }
 }
