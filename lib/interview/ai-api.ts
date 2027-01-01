@@ -86,6 +86,8 @@ function token(): string | undefined {
 
 async function call<T>(base: string, path: string, timeoutMs: number, init?: RequestInit, contentType = "application/json"): Promise<T> {
   const url = `${base.replace(/\/+$/, "")}${path}`;
+  // 오류 메시지(서버 로그로 간다)에는 질의를 싣지 않는다: 발표 자유 주제가 들어 있다.
+  const where = path.split("?")[0];
   const headers: Record<string, string> = {};
   if (init?.body !== undefined) headers["content-type"] = contentType;
   const t = token();
@@ -96,7 +98,7 @@ async function call<T>(base: string, path: string, timeoutMs: number, init?: Req
     res = await fetch(url, { ...init, headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
   } catch (cause) {
     const timedOut = cause instanceof Error && cause.name === "TimeoutError";
-    throw new ReviewApiError(`AI API unreachable: ${init?.method ?? "GET"} ${path}`, timedOut ? 504 : undefined, timedOut ? "AI_TIMEOUT" : undefined, {
+    throw new ReviewApiError(`AI API unreachable: ${init?.method ?? "GET"} ${where}`, timedOut ? 504 : undefined, timedOut ? "AI_TIMEOUT" : undefined, {
       cause,
     });
   }
@@ -105,7 +107,7 @@ async function call<T>(base: string, path: string, timeoutMs: number, init?: Req
       .json()
       .then((b: { error?: { code?: string } }) => b?.error?.code)
       .catch(() => undefined);
-    throw new ReviewApiError(`AI API ${init?.method ?? "GET"} ${path} → HTTP ${res.status}`, res.status, code);
+    throw new ReviewApiError(`AI API ${init?.method ?? "GET"} ${where} → HTTP ${res.status}`, res.status, code);
   }
   return (await res.json()) as T;
 }
