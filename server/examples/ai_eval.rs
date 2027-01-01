@@ -434,7 +434,7 @@ async fn interview(
     ];
     let mut asked: Vec<Target> = vec![];
     while asked.len() < MAX_FOLLOW_UPS {
-        let messages = interviewer::turn_messages(card, &lines, None);
+        let messages = interviewer::turn_messages(card, &lines, interviewer::Context::default());
         let mut rec = TurnRecord {
             attempts: 0,
             candidates: 0,
@@ -658,7 +658,7 @@ async fn grade(
     lines: &[Line],
 ) -> Result<(interviewer::Score, u128), String> {
     let answers = interviewer::answers_text(lines);
-    let messages = interviewer::grade_messages(card, lines);
+    let messages = interviewer::grade_messages(card, lines, None);
     let schema = interviewer::grade_schema(card);
     let mut last = String::new();
     let mut elapsed = 0;
