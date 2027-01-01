@@ -6,6 +6,10 @@
  * 허용: localhost, *.localhost (RFC 6761: 브라우저가 루프백으로만 푼다 — k8s local-ingress 의 study.localhost),
  * 127.0.0.0/8, [::1], 그리고 STUDY_ALLOWED_HOSTS (쉼표 구분, 예: Tailscale 이름 mac.tailnet.ts.net).
  * 포트는 보지 않는다. 대소문자 무시.
+ *
+ * `*.localhost` 를 통째로 허용하는 이유: rebinding 은 공격자가 그 이름의 DNS 답을 정할 수 있어야 한다.
+ * `.localhost` 는 루트에 위임이 없는 예약 TLD 라 공개 DNS 로는 답을 줄 수 없다 (로컬 리졸버를 장악한 공격자는
+ * 이미 이 방어 밖이다). Chrome·Firefox 는 이름 해석 없이 루프백으로 보낸다.
  */
 
 const IPV4_LOOPBACK = /^127(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;

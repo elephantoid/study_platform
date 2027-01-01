@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { answerAi, gradeAi, startAi, type AiFail } from "@/app/interview/ai/actions";
-import type { AiAxis, AiBasis, AiScore } from "@/lib/interview/ai-api";
+import { answerAi, gradeAi, reloadAi, startAi, type AiFail } from "@/app/interview/ai/actions";
+import type { AiAxis, AiBasis, AiScore, AiTurn } from "@/lib/interview/ai-api";
 import { Markdown } from "@/components/common/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,13 @@ function subscribeNotice(f: () => void) {
 
 type Turn = { kind: "question"; target: string; text: string; fromModel: boolean } | { kind: "answer"; text: string };
 type Session = { id: number; min: number; max: number };
+
+/** Server Action 자체가 실패(연결 끊김·web 재시작)하면 응답이 없다: 저장됐는지 모른다. */
+const LOST: AiFail = { ok: false, code: "LOST", message: "응답을 받지 못했습니다. 서버 기록을 확인합니다." };
+
+function fromServer(t: AiTurn): Turn {
+  return t.kind === "question" ? { kind: "question", target: t.target ?? "main", text: t.text, fromModel: t.fromModel ?? false } : { kind: "answer", text: t.text };
+}
 
 /** 질문 대상 → 화면 이름 (docs/API.md §8.3 `target`). */
 export function targetLabel(target: string): string {
@@ -83,6 +90,18 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
   const [score, setScore] = React.useState<AiScore | null>(null);
 
   const [noticeDismissed, setNoticeDismissed] = React.useState(false);
+  const startRef = React.useRef<HTMLButtonElement>(null);
+  const scoreRef = React.useRef<HTMLHeadingElement>(null);
+  const draftRef = React.useRef<HTMLTextAreaElement>(null);
+  const [status, setStatus] = React.useState("");
+
+  // 단계가 바뀌면 포커스를 다음 할 일로 옮긴다 (키보드·스크린리더).
+  React.useEffect(() => {
+    if (noticeDismissed) startRef.current?.focus();
+  }, [noticeDismissed]);
+  React.useEffect(() => {
+    if (score) scoreRef.current?.focus();
+  }, [score]);
 
   function acknowledge() {
     try {
@@ -98,38 +117,74 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
   const answeredFollowUps = Math.max(0, turns.filter((t) => t.kind === "answer").length - 1);
   const canGrade = session !== null && score === null && turns.some((t) => t.kind === "answer") && (!awaiting || answeredFollowUps >= session.min);
   const bytes = new TextEncoder().encode(draft.trim()).length;
+  const answering = session !== null && awaiting && score === null;
+  // 답을 보낸 뒤(성공·실패 모두) 입력란으로 돌아온다. 보내는 동안은 disabled 라 포커스를 잃는다.
+  React.useEffect(() => {
+    if (busy === null && answering) draftRef.current?.focus();
+  }, [busy, answering]);
 
-  async function start() {
+  async function start(mock: number | null = mockSessionId) {
     setBusy("start");
     setError(null);
-    const r = await startAi(cardId, mockSessionId);
-    setBusy(null);
-    if (!r.ok) return setError(r);
-    setSession({ id: r.session.sessionId, min: r.session.minFollowUps, max: r.session.maxFollowUps });
-    setTurns([{ kind: "question", ...r.session.question }]);
+    try {
+      const r = await startAi(cardId, mock).catch(() => LOST);
+      if (!r.ok) return setError(r.code === "LOST" ? { ...r, message: "면접을 시작하지 못했습니다. 다시 시도하세요." } : r);
+      setSession({ id: r.session.sessionId, min: r.session.minFollowUps, max: r.session.maxFollowUps });
+      setTurns([{ kind: "question", ...r.session.question }]);
+      setStatus("메인 질문이 나왔습니다.");
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function send() {
     if (!session || !draft.trim() || bytes > MAX_ANSWER_BYTES) return;
     setBusy("answer");
     setError(null);
+    setStatus("면접관이 답을 읽는 중입니다.");
     const text = draft.trim();
-    const r = await answerAi(session.id, text);
-    setBusy(null);
-    // 실패하면 서버는 아무것도 저장하지 않았다: 답을 입력란에 남겨 다시 보낼 수 있게 한다.
-    if (!r.ok) return setError(r);
-    setDraft("");
-    setTurns((ts) => [...ts, { kind: "answer", text }, ...(r.answered.next ? [{ kind: "question" as const, ...r.answered.next }] : [])]);
+    try {
+      const r = await answerAi(session.id, text, turns.length).catch(() => LOST);
+      if (r.ok) {
+        setDraft("");
+        setTurns((ts) => [...ts, { kind: "answer", text }, ...(r.answered.next ? [{ kind: "question" as const, ...r.answered.next }] : [])]);
+        setStatus(r.answered.next ? "다음 질문이 나왔습니다." : "면접이 끝났습니다. 채점할 수 있습니다.");
+        return;
+      }
+      setError(r);
+      setStatus("");
+      // 모델 실패면 서버는 아무것도 저장하지 않았다: 답을 입력란에 남긴다. 응답을 잃었거나 기록이 다르면
+      // 서버 기록으로 다시 맞춘다 (이미 저장된 답은 입력란에서 지운다).
+      if (r.code === "LOST" || r.code === "AI_SESSION_CHANGED") {
+        const again = await reloadAi(session.id).catch(() => null);
+        if (again?.ok) {
+          const server = again.turns.map(fromServer);
+          setTurns(server);
+          const answers = server.filter((t) => t.kind === "answer");
+          if (answers.at(-1)?.text === text) setDraft("");
+        }
+      }
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function grade() {
     if (!session) return;
     setBusy("grade");
     setError(null);
-    const r = await gradeAi(session.id);
-    setBusy(null);
-    if (!r.ok) return setError(r);
-    setScore(r.score);
+    setStatus("채점하는 중입니다. 몇 분 걸릴 수 있습니다.");
+    try {
+      const r = await gradeAi(session.id).catch(() => LOST);
+      if (!r.ok) {
+        setStatus("");
+        return setError(r.code === "LOST" ? { ...r, message: "채점 응답을 받지 못했습니다. 다시 채점하면 저장된 결과가 있으면 그것을 보여 줍니다." } : r);
+      }
+      setScore(r.score);
+      setStatus(`채점이 끝났습니다. ${r.score.total}점.`);
+    } finally {
+      setBusy(null);
+    }
   }
 
   if (noticeSeen === null) return null;
@@ -158,6 +213,9 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
 
   return (
     <div className="space-y-4" data-testid="ai-interviewer">
+      <p className="sr-only" role="status" aria-live="polite" data-testid="ai-status">
+        {status}
+      </p>
       {error && (
         <div role="alert" data-testid="ai-error" className="space-y-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
           <p>{error.message}</p>
@@ -166,6 +224,11 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
               자가평가로 진행
             </Link>
           )}
+          {error.code === "AI_MOCK_MISMATCH" && (
+            <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void start(null)} data-testid="ai-start-standalone">
+              세션 없이 시작
+            </Button>
+          )}
         </div>
       )}
 
@@ -173,7 +236,7 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
         <Card>
           <CardContent className="space-y-3 pt-6">
             <Markdown className="text-sm">{promptMd}</Markdown>
-            <Button type="button" variant="primary" disabled={busy !== null} onClick={() => void start()} data-testid="ai-start">
+            <Button ref={startRef} type="button" variant="primary" disabled={busy !== null} onClick={() => void start()} data-testid="ai-start">
               {busy === "start" ? "시작하는 중…" : "면접 시작"}
             </Button>
           </CardContent>
@@ -181,7 +244,7 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
       ) : (
         <Card>
           <CardContent className="space-y-3 pt-6">
-            <ol className="space-y-3" data-testid="ai-transcript" aria-live="polite">
+            <ol className="space-y-3" data-testid="ai-transcript">
               {turns.map((t, i) =>
                 t.kind === "question" ? (
                   <li key={i} className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3" data-testid="ai-question" data-target={t.target}>
@@ -189,10 +252,10 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
                       면접관 · {targetLabel(t.target)}
                       {!t.fromModel && t.target !== "main" ? " (카드 질문)" : ""}
                     </p>
-                    <div className="mt-1 break-words text-sm text-slate-900">{t.target === "main" ? <Markdown>{t.text}</Markdown> : t.text}</div>
+                    <div className="mt-1 text-sm text-slate-900 [overflow-wrap:anywhere]">{t.target === "main" ? <Markdown>{t.text}</Markdown> : t.text}</div>
                   </li>
                 ) : (
-                  <li key={i} className="ml-6 whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-800" data-testid="ai-answer">
+                  <li key={i} className="ml-6 whitespace-pre-wrap rounded-lg [overflow-wrap:anywhere] border border-slate-200 bg-white p-3 text-sm text-slate-800" data-testid="ai-answer">
                     {t.text}
                   </li>
                 )
@@ -205,6 +268,7 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
                   내 답 ({bytes}/{MAX_ANSWER_BYTES} 바이트)
                 </label>
                 <Textarea
+                  ref={draftRef}
                   id="ai-draft"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
@@ -246,7 +310,7 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
         </Card>
       )}
 
-      {score && <ScoreView score={score} />}
+      {score && <ScoreView score={score} headingRef={scoreRef} />}
     </div>
   );
 }
@@ -287,11 +351,14 @@ function AxisRow({ label, axis, testId }: { label: string; axis: AiAxis | null; 
   );
 }
 
-function ScoreView({ score }: { score: AiScore }) {
+function ScoreView({ score, headingRef }: { score: AiScore; headingRef: React.Ref<HTMLHeadingElement> }) {
   const v = VERDICT[score.verdict];
   return (
-    <Card data-testid="ai-score">
+    <Card data-testid="ai-score" className="[overflow-wrap:anywhere]">
       <CardHeader>
+        <h2 ref={headingRef} tabIndex={-1} className="sr-only">
+          채점 결과
+        </h2>
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           <span>
             <strong data-testid="ai-total" className="tabular-nums">

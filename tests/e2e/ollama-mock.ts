@@ -20,6 +20,8 @@ export const KEYWORDS: Record<string, [string, string][]> = {
 };
 
 const PORT = Number(process.env.OLLAMA_MOCK_PORT ?? 11555);
+/** 마지막 답에 이 말이 있으면 스키마에 맞지 않는 답을 준다 (서버 502 AI_BAD_OUTPUT → 화면 복구 확인). */
+export const FAIL_WORD = "모델오류";
 const MODEL = "gemma4:12b";
 
 type Msg = { role: string; content: string };
@@ -69,7 +71,8 @@ function grade(messages: Msg[]) {
       tradeoff: { score: null },
       delivery: hit ? { score: 3, answerQuote: quote } : { score: null },
     },
-    outsideCardNote: "카드 밖 의견: 실제 서비스에서는 PR 곡선도 함께 봅니다.",
+    // 띄어쓰기 없는 긴 문자열: 모바일에서 줄바꿈되는지 본다.
+    outsideCardNote: `카드 밖 의견: 실제 서비스에서는 PR 곡선도 함께 봅니다. ${"https://example.invalid/" + "x".repeat(300)}`,
   };
 }
 
@@ -86,7 +89,8 @@ const server = createServer((req, res) => {
     req.on("data", (c: Buffer) => (raw += c.toString("utf8")));
     req.on("end", () => {
       const body = JSON.parse(raw) as { messages: Msg[]; think?: boolean };
-      const content = body.think ? grade(body.messages) : turn(body.messages);
+      const lastAnswer = answers(body.messages).split("\n").at(-1) ?? "";
+      const content = lastAnswer.includes(FAIL_WORD) ? { nonsense: true } : body.think ? grade(body.messages) : turn(body.messages);
       send(200, { model: MODEL, message: { role: "assistant", content: JSON.stringify(content) }, done: true, done_reason: "stop" });
     });
     return;

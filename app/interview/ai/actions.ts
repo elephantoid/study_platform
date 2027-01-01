@@ -3,11 +3,13 @@
 import {
   MAX_ANSWER_BYTES,
   createAiSession,
+  getAiSession,
   gradeAiSession,
   postAiAnswer,
   type AiAnswered,
   type AiCreated,
   type AiScore,
+  type AiTurn,
 } from "@/lib/interview/ai-api";
 import { mockApiUrl } from "@/lib/interview/api";
 import { ReviewApiError, isValidCardId } from "@/lib/review/api";
@@ -38,7 +40,7 @@ function failure(e: unknown, fallback: string): AiFail {
     case "AI_SESSION_OPEN":
       return { ok: false, code, message: "꼬리질문에 최소 개수만큼 답한 뒤 채점할 수 있습니다." };
     case "AI_SESSION_CHANGED":
-      return { ok: false, code, message: "다른 창에서 이 세션이 바뀌었습니다. 새로 시작하세요." };
+      return { ok: false, code, message: "화면과 서버 기록이 달라 다시 맞췄습니다. 마지막 질문을 확인하세요." };
     case "AI_SESSION_DONE":
     case "AI_SESSION_GRADED":
       return { ok: false, code, message: "이 면접은 이미 끝났습니다. 채점 결과를 보세요." };
@@ -63,22 +65,43 @@ export async function startAi(cardId: unknown, mockSessionId: unknown): Promise<
   try {
     return { ok: true, session: await createAiSession(base, cardId, mockSessionId ?? undefined) };
   } catch (e) {
+    // 카드·id 는 위에서 검증했으므로 이 400 은 모의 세션 연결 문제다 (끝났거나 이 카드가 없다).
+    if (mockSessionId !== null && e instanceof ReviewApiError && e.code === "INVALID_BODY") {
+      console.error(e);
+      return { ok: false, code: "AI_MOCK_MISMATCH", message: "모의면접 세션이 끝났거나 이 문항이 그 세션에 없습니다. 세션 없이 시작할 수 있습니다." };
+    }
     return failure(e, "면접을 시작하지 못했습니다. 잠시 후 다시 시도하세요.");
   }
 }
 
 export type AnswerAiResult = { ok: true; answered: AiAnswered } | AiFail;
 
-export async function answerAi(sessionId: unknown, text: unknown): Promise<AnswerAiResult> {
+export async function answerAi(sessionId: unknown, text: unknown, expectedTurns: unknown): Promise<AnswerAiResult> {
   const base = mockApiUrl();
   if (!base) return NO_API;
-  if (!sessionOk(sessionId) || typeof text !== "string") return BAD;
+  if (!sessionOk(sessionId) || typeof text !== "string" || typeof expectedTurns !== "number" || !Number.isSafeInteger(expectedTurns) || expectedTurns < 1) {
+    return BAD;
+  }
   const t = text.trim();
   if (!t || new TextEncoder().encode(t).length > MAX_ANSWER_BYTES) return { ok: false, message: "답은 1–8192 바이트여야 합니다." };
   try {
-    return { ok: true, answered: await postAiAnswer(base, sessionId, t) };
+    return { ok: true, answered: await postAiAnswer(base, sessionId, t, expectedTurns) };
   } catch (e) {
     return failure(e, "답을 보내지 못했습니다. 같은 답을 다시 보내세요.");
+  }
+}
+
+export type ReloadAiResult = { ok: true; turns: AiTurn[] } | AiFail;
+
+/** 응답을 잃었을 때(전송 오류·AI_SESSION_CHANGED) 서버 기록으로 화면을 다시 맞춘다. */
+export async function reloadAi(sessionId: unknown): Promise<ReloadAiResult> {
+  const base = mockApiUrl();
+  if (!base) return NO_API;
+  if (!sessionOk(sessionId)) return BAD;
+  try {
+    return { ok: true, turns: (await getAiSession(base, sessionId)).turns };
+  } catch (e) {
+    return failure(e, "면접 기록을 다시 읽지 못했습니다. 새로고침하세요.");
   }
 }
 

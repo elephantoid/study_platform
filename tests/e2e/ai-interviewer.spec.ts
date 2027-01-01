@@ -17,9 +17,24 @@ const URL = `/interview/ai/${CARD}`;
 
 test.describe.configure({ mode: "serial" });
 
+/** 문서 폭뿐 아니라 요소 경계도 잰다: 바깥 레이아웃이 overflow-x: clip 이라 문서 폭만으로는 잘림을 못 본다. */
 async function expectNoOverflow(page: Page) {
-  const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: window.innerWidth }));
-  expect(o.sw, JSON.stringify(o)).toBeLessThanOrEqual(o.vw);
+  const o = await page.evaluate(() => {
+    const widest = [...document.querySelectorAll<HTMLElement>("[data-testid^=ai-] *, [data-testid^=ai-]")]
+      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)
+      .slice(0, 3)
+      .map((el) => `${el.tagName}.${el.className}`.slice(0, 120));
+    return { sw: document.documentElement.scrollWidth, vw: window.innerWidth, widest };
+  });
+  expect(o.widest, JSON.stringify(o)).toEqual([]);
+  expect(o.sw).toBeLessThanOrEqual(o.vw);
+}
+
+/** 카드 frontmatter 의 채점 기준 desc (인용이 *그 필드* 에 있는지 본다). */
+function criterionDesc(card: string, id: string): string {
+  const m = new RegExp(`\\{ id: ${id}, desc: "([^"]+)"`).exec(card);
+  if (!m) throw new Error(`criterion ${id} not in card`);
+  return m[1];
 }
 
 test("허용 목록 밖 Host 는 400 (DNS rebinding)", async ({ request }) => {
@@ -92,6 +107,20 @@ test.describe("AI 모드", () => {
     }
   });
 
+  test("모델 답이 틀리면 오류를 보이고 답을 입력란에 남긴다. 다시 보내면 이어진다", async ({ page }) => {
+    await open(page);
+    const text = "accuracy 와 recall 을 봅니다. 모델오류";
+    await page.getByTestId("ai-draft").fill(text);
+    await page.getByTestId("ai-send").click();
+    await expect(page.getByTestId("ai-error")).toBeVisible();
+    await expect(page.getByTestId("ai-answer")).toHaveCount(0);
+    await expect(page.getByTestId("ai-draft")).toHaveValue(text);
+    await expect(page.getByTestId("ai-draft")).toBeFocused();
+    await answer(page, "accuracy 와 recall 을 봅니다.");
+    await expect(page.getByTestId("ai-error")).toHaveCount(0);
+    await expect(page.getByTestId("ai-question").last()).toHaveAttribute("data-target", "criterion:c3");
+  });
+
   test("끝까지 답하고 채점하면 근거 인용이 카드 필드에 실제로 있다 (모바일 포함 가로 스크롤 없음)", async ({ page }) => {
     await open(page);
     // mustHave(accuracy·precision·recall·클래스 불균형)가 다 있어야 합격선이다 (GRADER: 빠지면 partial 로 묶인다).
@@ -111,12 +140,24 @@ test.describe("AI 모드", () => {
     await expect(page.getByTestId("ai-outside-note")).toContainText("점수에 반영하지 않음");
     await expect(page.getByTestId("ai-axis-depth")).toContainText("근거 없음");
 
+    await expect(page.getByTestId("ai-score").getByRole("heading", { name: "채점 결과" })).toBeFocused();
+
+    // 카드 인용은 칩이 가리키는 바로 그 필드 안에 있어야 한다.
     const card = readFileSync(join(process.cwd(), "content/questions/machine-learning", `${CARD}.md`), "utf8");
-    const basis = page.getByTestId("ai-basis-quote");
-    await expect(basis.first()).toBeVisible();
-    for (const q of await basis.allTextContents()) expect(card, `인용 "${q}" 이 카드에 있어야 한다`).toContain(q);
+    const chips = page.locator("[data-field]");
+    expect(await chips.count()).toBeGreaterThan(0);
+    for (const chip of await chips.all()) {
+      const field = (await chip.getAttribute("data-field")) ?? "";
+      const quote = (await chip.getByTestId("ai-basis-quote").textContent()) ?? "";
+      const id = /^rubric\.criteria\.(.+)$/.exec(field)?.[1];
+      expect(id, `가짜 Ollama 는 기준 필드만 인용한다: ${field}`).toBeTruthy();
+      expect(criterionDesc(card, id!), `${field} 에 "${quote}"`).toContain(quote);
+    }
+    // 기준마다 답 인용이 있고, 그 인용은 실제 답 안에 있다.
     const answers = (await page.getByTestId("ai-answer").allTextContents()).join("\n");
-    for (const q of await page.getByTestId("ai-evidence-quote").allTextContents()) expect(answers).toContain(q);
+    const evidence = await page.getByTestId("ai-evidence-quote").allTextContents();
+    expect(evidence).toHaveLength(3);
+    for (const q of evidence) expect(answers).toContain(q);
     await expectNoOverflow(page);
   });
 });

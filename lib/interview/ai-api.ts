@@ -27,6 +27,10 @@ export type AiCreated = {
 
 export type AiAnswered = { sessionId: number; next: AiQuestion | null; followUpsAsked: number };
 
+/** GET /api/ai/sessions/{id} 의 턴. 응답을 잃었을 때 화면을 서버 기록에 다시 맞춘다. */
+export type AiTurn = { kind: "question" | "answer"; target?: string; text: string; fromModel?: boolean };
+export type AiSessionView = { sessionId: number; cardId: string; turns: AiTurn[]; awaitingAnswer: boolean };
+
 export type AiBasis = { field: string; quote: string };
 export type AiAxis = { score: number; answerQuote: string; basis?: AiBasis };
 
@@ -92,9 +96,18 @@ export function createAiSession(base: string, cardId: string, mockSessionId?: nu
   return call(base, "/api/ai/sessions", TIMEOUT_MS.status, { method: "POST", body: JSON.stringify(body) });
 }
 
-export function postAiAnswer(base: string, sessionId: number, text: string): Promise<AiAnswered> {
+/** expectedTurns: 화면에 있는 턴 수. 서버 기록과 다르면 409 AI_SESSION_CHANGED (못 본 질문에 답이 붙지 않는다). */
+export function postAiAnswer(base: string, sessionId: number, text: string, expectedTurns: number): Promise<AiAnswered> {
   if (!validSession(sessionId)) throw new ReviewApiError("invalid session", 404, "AI_SESSION_NOT_FOUND");
-  return call(base, `/api/ai/sessions/${sessionId}/answers`, TIMEOUT_MS.turn, { method: "POST", body: JSON.stringify({ text }) });
+  return call(base, `/api/ai/sessions/${sessionId}/answers`, TIMEOUT_MS.turn, {
+    method: "POST",
+    body: JSON.stringify({ text, expectedTurns }),
+  });
+}
+
+export function getAiSession(base: string, sessionId: number): Promise<AiSessionView> {
+  if (!validSession(sessionId)) throw new ReviewApiError("invalid session", 404, "AI_SESSION_NOT_FOUND");
+  return call(base, `/api/ai/sessions/${sessionId}`, TIMEOUT_MS.status);
 }
 
 export function gradeAiSession(base: string, sessionId: number): Promise<AiScore> {
