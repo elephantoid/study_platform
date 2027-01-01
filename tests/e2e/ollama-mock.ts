@@ -17,6 +17,12 @@ export const KEYWORDS: Record<string, [string, string][]> = {
     ["c2", "recall"],
     ["c3", "조화평균"],
   ],
+  // 손코딩 카드 (tests/e2e/fixtures/coding-overlay). 코드 주석의 "투 포인터" 로 c1, 설명의 "시간 O(n)" 으로 c2 (인용은 정규화 뒤 4자 이상이어야 한다).
+  "e2e-code-01": [
+    ["c1", "투 포인터"],
+    ["c2", "시간 O(n)"],
+    ["c3", "정렬"],
+  ],
 };
 
 const PORT = Number(process.env.OLLAMA_MOCK_PORT ?? 11555);
@@ -37,13 +43,19 @@ function answers(messages: Msg[]): string {
   return [...last.matchAll(/<answer>\n([\s\S]*?)\n<\/answer>/g)].map((m) => m[1]).join("\n");
 }
 
+/** 후보자 코드 (서버가 <code> 로 감싸 넣는다). 서버 규칙대로 답처럼 인용할 수 있다. */
+function code(messages: Msg[]): string {
+  const last = messages.at(-1)?.content ?? "";
+  return /<code>\n([\s\S]*?)\n<\/code>/.exec(last)?.[1] ?? "";
+}
+
 function mustHave(messages: Msg[]): string[] {
   return [...(messages[1]?.content ?? "").matchAll(/^\[rubric\.mustHave\.\d+\] (.+)$/gm)].map((m) => m[1]);
 }
 
 function turn(messages: Msg[]) {
   const kw = KEYWORDS[cardId(messages)] ?? [];
-  const a = answers(messages);
+  const a = `${answers(messages)}\n${code(messages)}`;
   return {
     coverage: kw.map(([id, k]) =>
       a.includes(k)
@@ -59,7 +71,7 @@ function grade(messages: Msg[]) {
   // 서버는 채점 호출에 판독 글을 넣지 않는다 (docs/API.md §8.3). 들어오면 형식이 틀린 답을 줘 e2e 가 채점 오류로 깨진다.
   if (messages.some((m) => m.content.includes("<drawing>"))) return { drawingReachedGrader: true };
   const kw = KEYWORDS[cardId(messages)] ?? [];
-  const a = answers(messages);
+  const a = `${answers(messages)}\n${code(messages)}`;
   const points: Record<string, number> = {};
   for (const m of (messages[1]?.content ?? "").matchAll(/^\[rubric\.criteria\.([a-z0-9-]+)\] \((\d+)점\)/gm)) points[m[1]] = Number(m[2]);
   const hit = kw.find(([, k]) => a.includes(k));

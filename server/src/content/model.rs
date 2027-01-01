@@ -183,6 +183,10 @@ pub struct CodingProblem {
     pub self_made: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// Self-made problems only: names the hidden test `content/judge/<cardId>/<slug>_test.py`
+    /// (B2 hand-coding). The test itself is never sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
     pub key_idea: String,
     pub time: String,
     pub space: String,

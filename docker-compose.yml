@@ -65,6 +65,12 @@ services:
       STUDY_STT_URL: ${STUDY_STT_URL:-http://host.docker.internal:8178}
       STUDY_STT_PATH_SECRET: ${STUDY_STT_PATH_SECRET:-}
       STUDY_AI_READINESS: ${STUDY_AI_READINESS:-0}
+      # 손코딩 숨은 테스트 (docs/AI_INTERVIEWER.md §7 B2). judge 서비스의 Unix 소켓. 빈 값이면 손코딩이 꺼진다.
+      STUDY_JUDGE_SOCKET: ${STUDY_JUDGE_SOCKET-/run/judge/judge.sock}
+    # judge 가 먼저 떠야 소켓 볼륨의 소유자(65532)·권한(700)이 judge 이미지 것으로 잡힌다.
+    depends_on:
+      judge:
+        condition: service_healthy
     # 이미지에 구운 콘텐츠 대신 레포의 것을 읽기 전용으로 쓴다. 콘텐츠를 고친 뒤엔
     # `docker compose restart server` 로 다시 읽는다 (기동 때 검증, 틀리면 뜨지 않는다).
     volumes:
@@ -74,6 +80,8 @@ services:
       # 복습 기록 DB. 기본은 이름 있는 볼륨이라 `down`·재빌드에도 호스트(Docker 데이터 영역)에 남는다.
       # `down -v` 만 지운다. 호스트 디렉터리로 두려면 .env 에 STUDY_DATA=./data (백업: SELF_HOSTING.md).
       - ${STUDY_DATA:-study-data}:/data
+      # judge 소켓만 든 볼륨. 둘 다 uid 65532 라 server 만 접속한다 (소켓 0600, 디렉터리 0700).
+      - judge-sock:/run/judge:ro
     # 이미지의 HEALTHCHECK(`study-server --healthcheck`)를 그대로 쓴다.
     restart: unless-stopped
     init: true
@@ -82,6 +90,27 @@ services:
     security_opt: ["no-new-privileges:true"]
     # 발표 오디오(최대 12 MiB)·이미지를 잠시 들고 있으므로 128m → 256m (docs/AI_INTERVIEWER.md §10).
     mem_limit: 256m
+
+  # 손코딩 숨은 테스트 실행기 (judge/, docs/AI_INTERVIEWER.md §7 B2). 후보자 코드를 돌리므로 가장 좁게 가둔다:
+  # 네트워크 없음(Unix 소켓만), 읽기 전용, 권한 전부 버림, 프로세스·메모리·CPU 상한. 실행마다 자식 프로세스에 rlimit 을 건다.
+  # 후보자 코드가 judge 부모를 죽여도 restart 가 다시 띄운다 (그동안 server 는 503 JUDGE_UNAVAILABLE).
+  judge:
+    image: ghcr.io/elephantoid/study_platform-judge:${IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: judge/Dockerfile
+    network_mode: none
+    volumes:
+      - judge-sock:/run/judge
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 0.5
 
   # 일회성 CLI: docker compose run --rm pipeline check
   pipeline:
@@ -107,3 +136,5 @@ services:
 volumes:
   # 복습 기록 (SQLite). `docker compose down -v` 를 하면 사라진다.
   study-data:
+  # judge 소켓. 데이터는 없다.
+  judge-sock:

@@ -137,6 +137,8 @@ pub struct Llm {
     timeouts: Timeouts,
     permit: Semaphore,
     in_flight: AtomicUsize,
+    /// Hand-coding judge socket (`STUDY_JUDGE_SOCKET`), if configured.
+    judge: Option<std::path::PathBuf>,
 }
 
 impl std::fmt::Debug for Llm {
@@ -263,7 +265,14 @@ impl Llm {
             timeouts,
             permit: Semaphore::new(1),
             in_flight: AtomicUsize::new(0),
+            judge: cfg.judge_socket.clone(),
         }))
+    }
+
+    /// Where the hand-coding judge listens, if hand-coding is on.
+    #[must_use]
+    pub fn judge_socket(&self) -> Option<&std::path::Path> {
+        self.judge.as_deref()
     }
 
     #[must_use]

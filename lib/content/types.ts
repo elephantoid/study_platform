@@ -73,6 +73,8 @@ export type CodingProblem = {
   title: string;
   selfMade: boolean;
   url?: string;
+  /** 자작 문제만: 숨은 테스트 content/judge/<cardId>/<slug>_test.py 가 있다 (손코딩 B2). */
+  slug?: string;
   keyIdea: string;
   time: string;
   space: string;

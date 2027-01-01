@@ -26,6 +26,9 @@ pub struct Store {
     exams: Vec<(String, Option<ExamSpec>)>,
     /// Interview scope from `pipeline/manifests/interview/` (CONTRACT §3.6); empty if none.
     interview: InterviewScope,
+    /// Hidden tests of self-made coding problems, by (card id, problem slug)
+    /// (`content/judge/`, B2). Never served; only the judge runs them.
+    judge: HashMap<(String, String), String>,
 }
 
 impl Store {
@@ -50,7 +53,23 @@ impl Store {
             source_ids,
             exams,
             interview: InterviewScope::default(),
+            judge: HashMap::new(),
         }
+    }
+
+    /// Attaches the hidden tests (`content/judge/`).
+    #[must_use]
+    pub(crate) fn with_judge(mut self, judge: HashMap<(String, String), String>) -> Self {
+        self.judge = judge;
+        self
+    }
+
+    /// The hidden test of one self-made coding problem, if it has one.
+    #[must_use]
+    pub fn judge_test(&self, card: &str, slug: &str) -> Option<&str> {
+        self.judge
+            .get(&(card.to_owned(), slug.to_owned()))
+            .map(String::as_str)
     }
 
     /// Attaches the interview scope manifest (the mock-interview domains).

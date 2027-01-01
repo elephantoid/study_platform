@@ -102,6 +102,9 @@ const MIGRATIONS: &[&str] = &[
     // 4: whiteboard reading (B1). Text only: the image is never stored (decision 5).
     "ALTER TABLE ai_session ADD COLUMN drawing TEXT
         CHECK (drawing IS NULL OR length(drawing) BETWEEN 1 AND 4000);",
+    // 5: hand-coding (B2): `{problem, code, judge}` JSON, the judge result computed by the server.
+    "ALTER TABLE ai_session ADD COLUMN coding TEXT
+        CHECK (coding IS NULL OR length(coding) BETWEEN 2 AND 65536);",
 ];
 
 #[derive(Debug, thiserror::Error)]

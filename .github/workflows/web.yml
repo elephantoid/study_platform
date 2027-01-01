@@ -100,15 +100,24 @@ jobs:
           export STUDY_API_TOKEN="$token"
           npx tsx tests/e2e/ollama-mock.ts > ollama-mock.log 2>&1 &
           mock=$!
+          # 손코딩 (B2): e2e 전용 카드를 비공개 오버레이로 얹고, 숨은 테스트 실행기를 Unix 소켓으로 띄운다.
+          # 격리(컨테이너)는 judge.yml 이 따로 본다. 여기서는 server → judge → 화면 배선만 본다.
+          cp -R tests/e2e/fixtures/coding-overlay "$RUNNER_TEMP/overlay"
+          export STUDY_PRIVATE_CONTENT_DIR="$RUNNER_TEMP/overlay" STUDY_JUDGE_SOCKET="$RUNNER_TEMP/judge.sock"
+          python3 -I judge/judge.py --socket "$STUDY_JUDGE_SOCKET" > judge.log 2>&1 &
+          judge=$!
+          for i in $(seq 20); do test -S "$STUDY_JUDGE_SOCKET" && break; sleep 0.5; done
+          test -S "$STUDY_JUDGE_SOCKET" || { cat judge.log; exit 1; }
           STUDY_DB_PATH="$RUNNER_TEMP/ai-e2e.db" ./server/target/release/study-server > server-ai.log 2>&1 &
           srv=$!
-          trap 'kill $mock $srv 2>/dev/null || true' EXIT
+          trap 'kill $mock $srv $judge 2>/dev/null || true' EXIT
           for i in $(seq 30); do curl -fsS -o /dev/null http://127.0.0.1:11555/api/tags && break; sleep 0.5; done
           kill -0 $mock || { cat ollama-mock.log; exit 1; }
           node tests/parity/wait-for-api.mjs || { cat server-ai.log; exit 1; }
           kill -0 $srv || { cat server-ai.log; exit 1; }
           # 방금 띄운 서버가 방금 띄운 가짜 모델을 보는지 (토큰 인증 포함).
           curl -fsS -H "authorization: Bearer $token" http://127.0.0.1:8080/api/ai/status | grep -q '"available":true' || { cat server-ai.log; exit 1; }
+          curl -fsS -H "authorization: Bearer $token" http://127.0.0.1:8080/api/ai/status | grep -q '"judge":true' || { cat server-ai.log judge.log; exit 1; }
           # 한 워커: AI 동시 호출 상한(1 + 대기 1)에 걸리지 않게 데스크톱·모바일을 차례로.
           npx playwright test tests/e2e/ai-interviewer.spec.ts --no-deps --workers=1
         env:
@@ -116,6 +125,7 @@ jobs:
           STUDY_API_URL: http://127.0.0.1:8080
           STUDY_LLM_URL: http://127.0.0.1:11555
           STUDY_AI_E2E: "1"
+          STUDY_CODING_E2E: "1"
       - if: steps.srv.outputs.present == 'true'
         name: web fails closed when the API is down
         run: |
@@ -140,5 +150,6 @@ jobs:
             server.log
             server-ai.log
             ollama-mock.log
+            judge.log
             web.log
           retention-days: 7

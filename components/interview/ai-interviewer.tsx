@@ -3,12 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { answerAi, gradeAi, reloadAi, startAi, type AiFail } from "@/app/interview/ai/actions";
-import type { AiAxis, AiBasis, AiScore, AiTurn } from "@/lib/interview/ai-api";
+import type { AiAxis, AiBasis, AiScore, AiTurn, JudgeResult } from "@/lib/interview/ai-api";
 import { Markdown } from "@/components/common/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { CodeInput, JudgeResultView, type CodingProblemRef } from "@/components/interview/code-input";
 import { WhiteboardInput } from "@/components/interview/whiteboard-input";
 
 const NOTICE_KEY = "study.ai-interviewer.notice.v1";
@@ -81,7 +82,23 @@ const AXES: { key: keyof AiScore["axes"]; label: string }[] = [
  * AI 면접관 대화 (docs/AI_INTERVIEWER.md §5.3). 다음 질문은 서버 코드가 고르고, 모델은 판정만 한다.
  * 첫 실행 때 "로컬 모델 채점 — 참고용" 안내를 한 번 보인다 (이 브라우저의 localStorage).
  */
-export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { cardId: string; promptMd: string; mockSessionId: number | null; model: string }) {
+/** 첫 제출: 화이트보드(판독 글) 또는 손코딩(코드)과, 메인 질문에 바로 보낼 설명. */
+type First = { drawing?: string | null; coding?: { problem: string; code: string }; explanation: string };
+
+export function AiInterviewer({
+  cardId,
+  promptMd,
+  mockSessionId,
+  model,
+  problems = [],
+}: {
+  cardId: string;
+  promptMd: string;
+  mockSessionId: number | null;
+  model: string;
+  /** 숨은 테스트가 있는 자작 코딩 문제 (판정기가 켜져 있을 때만). 있으면 "코드로 답하기" 가 생긴다. */
+  problems?: CodingProblemRef[];
+}) {
   const noticeSeen = React.useSyncExternalStore<boolean | null>(subscribeNotice, readNotice, () => null);
   const [session, setSession] = React.useState<Session | null>(null);
   const [turns, setTurns] = React.useState<Turn[]>([]);
@@ -95,8 +112,9 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
   const scoreRef = React.useRef<HTMLHeadingElement>(null);
   const draftRef = React.useRef<HTMLTextAreaElement>(null);
   const [status, setStatus] = React.useState("");
-  const [mode, setMode] = React.useState<"talk" | "whiteboard">("talk");
+  const [mode, setMode] = React.useState<"talk" | "whiteboard" | "code">("talk");
   const [drawing, setDrawing] = React.useState<string | null>(null);
+  const [coding, setCoding] = React.useState<{ code: string; judge: JudgeResult } | null>(null);
 
   // 단계가 바뀌면 포커스를 다음 할 일로 옮긴다 (키보드·스크린리더).
   React.useEffect(() => {
@@ -126,24 +144,26 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
     if (busy === null && answering) draftRef.current?.focus();
   }, [busy, answering]);
 
-  /** first: 화이트보드 모드의 판독 글과 설명. 설명은 메인 질문의 첫 답으로 바로 보낸다. */
-  /** 마지막 화이트보드 제출. 모의 세션이 닫혀 "세션 없이 시작" 으로 다시 열 때 그대로 쓴다. */
-  const lastFirst = React.useRef<{ drawing: string | null; explanation: string } | undefined>(undefined);
+  /** 마지막 화이트보드·코드 제출. 모의 세션이 닫혀 "세션 없이 시작" 으로 다시 열 때 그대로 쓴다. */
+  const lastFirst = React.useRef<First | undefined>(undefined);
 
-  async function start(mock: number | null = mockSessionId, first?: { drawing: string | null; explanation: string }) {
+  /** first: 화이트보드·손코딩의 첫 제출. 설명은 메인 질문의 첫 답으로 바로 보낸다. */
+  async function start(mock: number | null = mockSessionId, first?: First) {
     lastFirst.current = first;
     setBusy("start");
     setError(null);
     let opened: Session | null = null;
     let question: Turn | null = null;
     try {
-      const r = await startAi(cardId, mock, first?.drawing ?? null).catch(() => LOST);
+      const extra = first?.coding ? { coding: first.coding } : first?.drawing ? { drawing: first.drawing } : null;
+      const r = await startAi(cardId, mock, extra).catch(() => LOST);
       if (!r.ok) return setError(r.code === "LOST" ? { ...r, message: "면접을 시작하지 못했습니다. 다시 시도하세요." } : r);
       opened = { id: r.session.sessionId, min: r.session.minFollowUps, max: r.session.maxFollowUps };
       question = { kind: "question", ...r.session.question };
       setSession(opened);
       setTurns([question]);
       setDrawing(first?.drawing ?? null);
+      setCoding(first?.coding && r.session.judge ? { code: first.coding.code, judge: r.session.judge } : null);
       setStatus("메인 질문이 나왔습니다.");
     } finally {
       setBusy(null);
@@ -257,6 +277,18 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
           <CardContent className="space-y-3 pt-6">
             <Markdown className="text-sm">{promptMd}</Markdown>
             <div className="flex flex-wrap gap-2" role="group" aria-label="답하는 방법">
+              {problems.length > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={mode === "code" ? "secondary" : "ghost"}
+                  aria-pressed={mode === "code"}
+                  onClick={() => setMode("code")}
+                  data-testid="ai-mode-code"
+                >
+                  코드로 답하기
+                </Button>
+              )}
               <Button type="button" size="sm" variant={mode === "talk" ? "secondary" : "ghost"} aria-pressed={mode === "talk"} onClick={() => setMode("talk")} data-testid="ai-mode-talk">
                 말로 답하기
               </Button>
@@ -275,14 +307,25 @@ export function AiInterviewer({ cardId, promptMd, mockSessionId, model }: { card
               <Button ref={startRef} type="button" variant="primary" disabled={busy !== null} onClick={() => void start()} data-testid="ai-start">
                 {busy === "start" ? "시작하는 중…" : "면접 시작"}
               </Button>
-            ) : (
+            ) : mode === "whiteboard" ? (
               <WhiteboardInput cardId={cardId} busy={busy !== null} onStart={(drawing, explanation) => void start(mockSessionId, { drawing, explanation })} />
+            ) : (
+              <CodeInput cardId={cardId} problems={problems} busy={busy !== null} onStart={(c, explanation) => void start(mockSessionId, { coding: c, explanation })} />
             )}
           </CardContent>
         </Card>
       ) : (
         <Card>
           <CardContent className="space-y-3 pt-6">
+            {coding && (
+              <details className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm" data-testid="ai-code" open>
+                <summary className="cursor-pointer text-xs font-medium text-slate-700">제출한 코드와 숨은 테스트 결과 (서버가 실행)</summary>
+                <pre className="mt-2 overflow-x-auto rounded bg-white p-2 font-mono text-xs leading-5 text-slate-900">{coding.code}</pre>
+                <div className="mt-2">
+                  <JudgeResultView result={coding.judge} testId="ai-judge" />
+                </div>
+              </details>
+            )}
             {drawing && (
               <details className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm" data-testid="ai-drawing">
                 <summary className="cursor-pointer text-xs font-medium text-slate-700">그림 판독 (면접관이 질문 근거로만 봅니다)</summary>

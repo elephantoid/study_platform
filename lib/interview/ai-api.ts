@@ -19,7 +19,22 @@ export const MAX_DRAWING_CHARS = 4000;
  */
 export const MAX_IMAGE_BASE64 = 900_000;
 
-export type AiStatus = { available: boolean; model: string; digest?: string };
+/** judge: 손코딩 판정기(STUDY_JUDGE_SOCKET)가 켜져 있다 (B2). */
+export type AiStatus = { available: boolean; model: string; digest?: string; judge?: boolean };
+
+/** 숨은 테스트 결과 (judge/judge.py). 정답 판정은 이것만 한다 — 모델이 아니다. */
+export type JudgeResult = {
+  passed: number;
+  total: number;
+  timedOut: boolean;
+  elapsedMs?: number;
+  compileError?: string;
+  firstFailure?: { index: number; input: string; expected: string; actual?: string; error?: string };
+};
+/** 코드 상한 (서버 judge::MAX_CODE_BYTES). */
+export const MAX_CODE_BYTES = 8192;
+/** 판정 호출: 판정기 벽시계 10 s + 기동. 서버 상한 20 s 보다 조금 길게. */
+const JUDGE_TIMEOUT_MS = 25_000;
 
 export type AiQuestion = { target: string; text: string; fromModel: boolean };
 
@@ -30,13 +45,22 @@ export type AiCreated = {
   question: AiQuestion;
   maxFollowUps: number;
   minFollowUps: number;
+  /** 손코딩: 서버가 제출 코드로 돌린 숨은 테스트 결과. */
+  judge?: JudgeResult;
 };
 
 export type AiAnswered = { sessionId: number; next: AiQuestion | null; followUpsAsked: number };
 
 /** GET /api/ai/sessions/{id} 의 턴. 응답을 잃었을 때 화면을 서버 기록에 다시 맞춘다. */
 export type AiTurn = { kind: "question" | "answer"; target?: string; text: string; fromModel?: boolean };
-export type AiSessionView = { sessionId: number; cardId: string; turns: AiTurn[]; awaitingAnswer: boolean };
+export type AiSessionView = {
+  sessionId: number;
+  cardId: string;
+  turns: AiTurn[];
+  awaitingAnswer: boolean;
+  drawing?: string;
+  coding?: { problem: string; code: string; judge: JudgeResult };
+};
 
 export type AiBasis = { field: string; quote: string };
 export type AiAxis = { score: number; answerQuote: string; basis?: AiBasis };
@@ -96,12 +120,23 @@ export async function getAiStatus(base: string): Promise<AiStatus> {
   return call(base, "/api/ai/status", TIMEOUT_MS.status);
 }
 
-export function createAiSession(base: string, cardId: string, mockSessionId?: number, drawing?: string): Promise<AiCreated> {
+/** 세션 곁에 두는 것: 그림 판독(B1) 또는 코드(B2) 중 하나. 코드면 서버가 숨은 테스트를 직접 돌린다. */
+export type AiSessionExtra = { drawing: string } | { coding: { problem: string; code: string } };
+
+export function createAiSession(base: string, cardId: string, mockSessionId?: number, extra?: AiSessionExtra): Promise<AiCreated> {
   if (!isValidCardId(cardId) || (mockSessionId !== undefined && !validSession(mockSessionId))) {
     throw new ReviewApiError("invalid AI session request", 400, "INVALID_BODY");
   }
-  const body = { cardId, ...(mockSessionId === undefined ? {} : { mockSessionId }), ...(drawing === undefined ? {} : { drawing }) };
-  return call(base, "/api/ai/sessions", TIMEOUT_MS.status, { method: "POST", body: JSON.stringify(body) });
+  const body = { cardId, ...(mockSessionId === undefined ? {} : { mockSessionId }), ...extra };
+  // 코드가 있으면 판정까지 기다린다.
+  const timeout = extra && "coding" in extra ? JUDGE_TIMEOUT_MS : TIMEOUT_MS.status;
+  return call(base, "/api/ai/sessions", timeout, { method: "POST", body: JSON.stringify(body) });
+}
+
+/** 세션 없이 숨은 테스트만 돌린다 (B2). 코드는 서버가 로그에 남기지 않는다. */
+export function runJudge(base: string, cardId: string, problem: string, code: string): Promise<JudgeResult> {
+  if (!isValidCardId(cardId)) throw new ReviewApiError("invalid card", 400, "INVALID_ID");
+  return call(base, "/api/ai/judge", JUDGE_TIMEOUT_MS, { method: "POST", body: JSON.stringify({ cardId, problem, code }) });
 }
 
 /** expectedTurns: 화면에 있는 턴 수. 서버 기록과 다르면 409 AI_SESSION_CHANGED (못 본 질문에 답이 붙지 않는다). */

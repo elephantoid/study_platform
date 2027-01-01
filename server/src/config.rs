@@ -3,7 +3,7 @@
 //! `STUDY_STT_PATH_SECRET`; their `Debug` output is redacted.
 
 use std::net::IpAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use chrono::FixedOffset;
 use reqwest::Url;
@@ -60,6 +60,10 @@ pub struct AiConfig {
     /// only. Turn it on after the local model passed the grader eval (decision 11,
     /// `make -f mk/rust.mk ai-eval`).
     pub readiness: bool,
+    /// `STUDY_JUDGE_SOCKET`: Unix socket of the hand-coding judge (`judge/judge.py`, B2). An
+    /// absolute path; unset means hand-coding is off. A socket, not a URL: the judge has no
+    /// network at all.
+    pub judge_socket: Option<PathBuf>,
 }
 
 /// URL path segment that `whisper-server --request-path` requires. Never printed.
@@ -220,8 +224,20 @@ fn ai_from_lookup(get: &impl Fn(&str) -> Option<String>) -> Result<AiConfig, Con
             });
         }
     };
+    let judge_socket = match get("STUDY_JUDGE_SOCKET").filter(|v| !v.is_empty()) {
+        None => None,
+        Some(v) if Path::new(&v).is_absolute() && !v.contains('\0') => Some(PathBuf::from(v)),
+        Some(v) => {
+            return Err(ConfigError {
+                var: "STUDY_JUDGE_SOCKET",
+                value: v,
+                reason: "must be an absolute path to the judge's Unix socket".into(),
+            });
+        }
+    };
     Ok(AiConfig {
         readiness,
+        judge_socket,
         llm_url: local_url(
             "STUDY_LLM_URL",
             get("STUDY_LLM_URL"),
@@ -375,6 +391,23 @@ mod tests {
         }
         let c = ai_url("STUDY_LLM_MODEL", "qwen3:8b").unwrap();
         assert_eq!(c.ai.llm_model, "qwen3:8b");
+    }
+
+    #[test]
+    fn judge_socket_is_an_absolute_path() {
+        assert!(
+            Config::from_lookup(|_| None)
+                .unwrap()
+                .ai
+                .judge_socket
+                .is_none()
+        );
+        assert!(ai_url("STUDY_JUDGE_SOCKET", "run/judge.sock").is_err());
+        let c = ai_url("STUDY_JUDGE_SOCKET", "/run/judge/judge.sock").unwrap();
+        assert_eq!(
+            c.ai.judge_socket.as_deref(),
+            Some(Path::new("/run/judge/judge.sock"))
+        );
     }
 
     #[test]

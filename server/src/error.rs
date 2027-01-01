@@ -49,6 +49,11 @@ pub enum ApiError {
     AiBadOutput,
     #[error("AI session not found")]
     AiSessionNotFound,
+    /// Hand-coding is off (no `STUDY_JUDGE_SOCKET`) or the judge does not answer (B2).
+    #[error("the code judge is unavailable")]
+    JudgeUnavailable,
+    #[error("the code judge is running another submission; try again in a few seconds")]
+    JudgeBusy,
     /// An AI session write that conflicts with its state (`code`, message).
     #[error("{1}")]
     AiConflict(&'static str, &'static str),
@@ -70,9 +75,11 @@ impl ApiError {
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::GraderUnavailable | Self::AiUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::GraderUnavailable | Self::AiUnavailable | Self::JudgeUnavailable => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             Self::MockConflict(..) | Self::AiConflict(..) => StatusCode::CONFLICT,
-            Self::AiBusy => StatusCode::TOO_MANY_REQUESTS,
+            Self::AiBusy | Self::JudgeBusy => StatusCode::TOO_MANY_REQUESTS,
             Self::AiTimeout => StatusCode::GATEWAY_TIMEOUT,
             Self::AiBadOutput => StatusCode::BAD_GATEWAY,
         }
@@ -99,6 +106,8 @@ impl ApiError {
             Self::AiTimeout => "AI_TIMEOUT",
             Self::AiBadOutput => "AI_BAD_OUTPUT",
             Self::AiSessionNotFound => "AI_SESSION_NOT_FOUND",
+            Self::JudgeUnavailable => "JUDGE_UNAVAILABLE",
+            Self::JudgeBusy => "JUDGE_BUSY",
         }
     }
 

@@ -1025,6 +1025,11 @@
                   "url": {
                     "$ref": "#/$defs/url"
                   },
+                  "slug": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                    "description": "자작 문제만. 숨은 테스트 content/judge/<cardId>/<slug>_test.py 의 이름 (손코딩 B2, docs/AI_INTERVIEWER.md §5.4)"
+                  },
                   "keyIdea": {
                     "type": "string",
                     "minLength": 1,
@@ -1051,7 +1056,12 @@
                 "then": {
                   "required": [
                     "url"
-                  ]
+                  ],
+                  "not": {
+                    "required": [
+                      "slug"
+                    ]
+                  }
                 }
               }
             }

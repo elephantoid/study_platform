@@ -9,6 +9,7 @@
 
 pub mod http;
 pub mod interviewer;
+pub mod judge;
 pub mod ollama;
 pub mod session;
 

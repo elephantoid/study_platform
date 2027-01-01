@@ -345,6 +345,45 @@ def interview_errors(f: dict, body: str) -> list[str]:
     return errors
 
 
+def judge_errors(content: Path, fronts, private: Path | None = None) -> list[str]:
+    """Hidden tests of self-made coding problems (CONTRACT §3.6, B2): `judge/<cardId>/<slug>_test.py` in
+    content/ or the private overlay, exactly one per problem with a `slug`, nothing else. Same rules as the
+    server loader."""
+    errors, wanted = [], set()
+    for f in fronts:
+        seen = set()
+        for p in (f.get("coding") or {}).get("problems") or []:
+            slug = p.get("slug")
+            if slug is None:
+                continue
+            if not p.get("selfMade"):
+                errors.append(f"{f['id']}: problem {slug}: only self-made problems have a slug (a hidden test)")
+            elif slug in seen:
+                errors.append(f"{f['id']}: duplicate problem slug {slug}")
+            else:
+                seen.add(slug)
+                wanted.add((f["id"], slug))
+    found = set()
+    for base, tag in [(content, "")] + ([(private, "private:")] if private else []):
+        root = base / "judge"
+        for d in sorted(root.iterdir()) if root.is_dir() else []:
+            if d.is_symlink() or not d.is_dir():
+                errors.append(f"{tag}judge/{d.name}: expected a card directory")
+                continue
+            for file in sorted(d.iterdir()):
+                rel, key = f"{tag}judge/{d.name}/{file.name}", (d.name, file.name.removesuffix("_test.py"))
+                if not file.name.endswith("_test.py") or file.is_symlink() or not file.is_file():
+                    errors.append(f"{rel}: only <slug>_test.py files belong here")
+                elif key not in wanted:
+                    errors.append(f"{rel}: no self-made problem with slug {key[1]} on card {d.name}")
+                elif key in found:
+                    errors.append(f"{rel}: this problem already has a hidden test")
+                else:
+                    found.add(key)
+    errors += [f"{c}: problem {s} has a slug but no judge/{c}/{s}_test.py" for c, s in sorted(wanted - found)]
+    return errors
+
+
 def interview_coverage(fronts) -> dict[str, int]:
     """Visible scopeRefs cards per scope topic, counted by the first ref only (CONTRACT §3.6)."""
     out = {tid: 0 for tid in interview_topics()}
@@ -491,6 +530,7 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
                     if sid not in segments:
                         errors.append(f"{rel}: reviewTarget.segmentId {sid} not in manifest")
     fronts = [f for _, f, _ in docs["questions"].values()]
+    errors += judge_errors(content, fronts, private if overlay else None)
     for std in sorted({s for f in fronts for s in f.get("examStandards") or []}):
         warnings += coverage_gaps(std, fronts)
     return errors, warnings

@@ -18,9 +18,10 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::interviewer::{
-    self, GradeJudgment, Line, MAX_DRAWING_CHARS, MAX_FOLLOW_UPS, MIN_FOLLOW_UPS, ReadJudgment,
-    Score, Target, TurnJudgment,
+    self, Code, Context, GradeJudgment, Line, MAX_DRAWING_CHARS, MAX_FOLLOW_UPS, MIN_FOLLOW_UPS,
+    ReadJudgment, Score, Target, TurnJudgment,
 };
+use super::judge::{self, JudgeResult};
 use super::ollama::ChatOutput;
 use super::{AiError, CallKind, ChatMessage, Llm};
 use crate::api::{AppState, is_valid_id};
@@ -32,16 +33,21 @@ use crate::review::http::{authorize, blocking, iso};
 
 /// Largest answer, in bytes (§2.3).
 pub const MAX_ANSWER_BYTES: usize = 8 * 1024;
-/// Route body limit for answers and session creation (a drawing reading): the text plus JSON
-/// quoting.
+/// Route body limit for answers: the text plus JSON quoting.
 pub const ANSWER_BODY_BYTES: usize = 16 * 1024;
+/// Route body limit for session creation and `/api/ai/judge`: a drawing reading or code
+/// (8 KiB, JSON escaping can double it) plus the ids.
+pub const CREATE_BODY_BYTES: usize = 32 * 1024;
 /// Largest whiteboard image, decoded. The browser shrinks photos well below this.
 pub const MAX_IMAGE_BYTES: usize = 1536 * 1024;
 /// Route body limit for `/api/ai/read`: base64 of the largest image plus the card id.
 pub const READ_BODY_BYTES: usize = MAX_IMAGE_BYTES * 4 / 3 + 4096;
 
 const CREATE_HELP: &str = "body must be JSON {\"cardId\": <id>, \"mockSessionId\"?: <id>, \
-     \"drawing\"?: <1–4000 characters>} with no other fields";
+     \"drawing\"?: <1–4000 characters> | \"coding\"?: {\"problem\": <slug>, \"code\": <1–8192 bytes>}} \
+     with no other fields";
+const JUDGE_HELP: &str = "body must be JSON {\"cardId\": <id>, \"problem\": <slug>, \
+     \"code\": <1–8192 bytes, no control characters other than newline and tab>} with no other fields";
 const READ_HELP: &str =
     "body must be JSON {\"cardId\": <id>, \"image\": <base64 JPEG or PNG>} with no other fields";
 
@@ -158,6 +164,68 @@ pub struct CreateBody {
     mock_session_id: Option<i64>,
     /// Whiteboard reading (from `/api/ai/read`, as the candidate confirmed or corrected it).
     drawing: Option<String>,
+    /// Hand-coding (B2): the server runs the hidden tests itself and keeps the result.
+    coding: Option<CodingBody>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodingBody {
+    problem: String,
+    code: String,
+}
+
+/// A hand-coding session's code and what the hidden tests said (stored as JSON).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Coding {
+    pub problem: String,
+    pub code: String,
+    pub judge: JudgeResult,
+}
+
+fn coding_of(row: &AiSessionRow) -> Result<Option<Coding>, ApiError> {
+    row.coding
+        .as_deref()
+        .map(|j| serde_json::from_str(j).map_err(|e| ApiError::storage(&e)))
+        .transpose()
+}
+
+/// The judge socket and the hidden test for `problem` on `card`, after checking `code`.
+fn judge_target<'a>(
+    app: &'a AppState,
+    llm: &'a Llm,
+    card: &Card,
+    problem: &str,
+    code: &str,
+    help: &str,
+) -> Result<(&'a std::path::Path, &'a str), ApiError> {
+    if code.trim().is_empty() || code.len() > judge::MAX_CODE_BYTES || has_control(code) {
+        return Err(ApiError::InvalidBody(help.into()));
+    }
+    let socket = llm.judge_socket().ok_or(ApiError::JudgeUnavailable)?;
+    let tests = app.store.judge_test(&card.id, problem).ok_or_else(|| {
+        ApiError::InvalidBody(format!(
+            "card {} has no hidden test for problem {problem:?}",
+            card.id
+        ))
+    })?;
+    Ok((socket, tests))
+}
+
+/// The prompt context of a session: its drawing and its code with the judge's summary.
+fn context<'a>(
+    row: &'a AiSessionRow,
+    coding: Option<&'a Coding>,
+    summary: Option<&'a str>,
+) -> Context<'a> {
+    Context {
+        drawing: row.drawing.as_deref(),
+        code: coding.zip(summary).map(|(c, judge)| Code {
+            source: &c.code,
+            judge,
+        }),
+    }
 }
 
 #[derive(Serialize)]
@@ -178,6 +246,9 @@ struct CreatedView {
     question: QuestionView,
     max_follow_ups: usize,
     min_follow_ups: usize,
+    /// Hand-coding: what the hidden tests said about the submitted code (run by the server).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    judge: Option<JudgeResult>,
 }
 
 pub async fn create(
@@ -204,6 +275,29 @@ pub async fn create(
         }
         Some(_) => return Err(ApiError::InvalidBody(CREATE_HELP.into())),
     };
+    let coding = match &body.coding {
+        None => None,
+        Some(_) if drawing.is_some() => {
+            return Err(ApiError::InvalidBody(
+                "a session takes a drawing or code, not both".into(),
+            ));
+        }
+        Some(c) => {
+            let (socket, tests) =
+                judge_target(&app, &llm, &card, &c.problem, &c.code, CREATE_HELP)?;
+            let judge = judge::run(socket, &c.code, tests).await?;
+            Some(Coding {
+                problem: c.problem.clone(),
+                code: c.code.clone(),
+                judge,
+            })
+        }
+    };
+    let judge_view = coding.as_ref().map(|c| c.judge.clone());
+    let coding = coding
+        .map(|c| serde_json::to_string(&c))
+        .transpose()
+        .map_err(|e| ApiError::storage(&e))?;
     let question = card.prompt_md.trim().to_owned();
     let review = app.review.clone();
     let model = llm.model_name().to_owned();
@@ -212,7 +306,15 @@ pub async fn create(
         let now = review.now();
         let id = review
             .db()
-            .create_ai_session(&card_id, mock, &model, &question, drawing.as_deref(), now)?
+            .create_ai_session(
+                &card_id,
+                mock,
+                &model,
+                &question,
+                drawing.as_deref(),
+                coding.as_deref(),
+                now,
+            )?
             .map_err(refused)?;
         tracing::info!(session = id, card = %card_id, "ai session started");
         Ok(CreatedView {
@@ -226,6 +328,7 @@ pub async fn create(
             },
             max_follow_ups: MAX_FOLLOW_UPS,
             min_follow_ups: MIN_FOLLOW_UPS,
+            judge: judge_view,
         })
     })
     .await?;
@@ -277,6 +380,8 @@ pub async fn answer(
         return Err(refused(AiRefusal::NotAwaitingAnswer));
     }
     let card = card(&app, &row.card_id)?;
+    let coding = coding_of(&row)?;
+    let summary = coding.as_ref().map(|c| c.judge.summary_ko());
     let mut lines = row.transcript();
     lines.push(Line::Answer(text.clone()));
     let asked = row.asked();
@@ -287,11 +392,16 @@ pub async fn answer(
         let (j, _) = call::<TurnJudgment>(
             &llm,
             CallKind::Turn,
-            &interviewer::turn_messages(&card, &lines, row.drawing.as_deref()),
+            &interviewer::turn_messages(
+                &card,
+                &lines,
+                context(&row, coding.as_ref(), summary.as_deref()),
+            ),
             &interviewer::turn_schema(&card),
         )
         .await?;
-        let cov = interviewer::verify_turn(&card, &interviewer::answers_text(&lines), &j);
+        let citable = interviewer::citable(&lines, coding.as_ref().map(|c| c.code.as_str()));
+        let cov = interviewer::verify_turn(&card, &citable, &j);
         interviewer::select_next(&card, &cov, &asked, topic_name(&app, &card)).map(|n| {
             NextQuestion {
                 target: n.target,
@@ -345,7 +455,7 @@ struct GradedView {
 
 /// GRADER D6 key, with the model digest (a re-pulled model may grade differently). The
 /// input is JSON of typed values, so no answer text can pose as a turn boundary.
-fn cache_key(card: &Card, lines: &[Line], drawing: Option<&str>, digest: &str) -> String {
+fn cache_key(card: &Card, lines: &[Line], row: &AiSessionRow, digest: &str) -> String {
     let turns: Vec<(&str, String, &str)> = lines
         .iter()
         .map(|l| match l {
@@ -354,10 +464,11 @@ fn cache_key(card: &Card, lines: &[Line], drawing: Option<&str>, digest: &str) -
         })
         .collect();
     let input = serde_json::json!({
-        "v": 2,
+        "v": 3,
         "card": card.id,
         "cardBlock": interviewer::card_block(card),
-        "drawing": drawing,
+        "drawing": row.drawing,
+        "coding": row.coding,
         "turns": turns,
         "digest": digest,
     });
@@ -406,8 +517,11 @@ pub async fn grade(
         ));
     }
     let card = card(&app, &row.card_id)?;
+    let coding = coding_of(&row)?;
+    let summary = coding.as_ref().map(|c| c.judge.summary_ko());
+    let citable = interviewer::citable(&lines, coding.as_ref().map(|c| c.code.as_str()));
     let digest = llm.model().await?.digest;
-    let key = cache_key(&card, &lines, row.drawing.as_deref(), &digest);
+    let key = cache_key(&card, &lines, &row, &digest);
     let cached = {
         let (review, key) = (app.review.clone(), key.clone());
         blocking(move || Ok(review.db().cached_ai_score(&key)?)).await?
@@ -418,7 +532,11 @@ pub async fn grade(
         let (j, out) = call::<GradeJudgment>(
             &llm,
             CallKind::Grade,
-            &interviewer::grade_messages(&card, &lines),
+            &interviewer::grade_messages(
+                &card,
+                &lines,
+                context(&row, coding.as_ref(), summary.as_deref()).code,
+            ),
             &interviewer::grade_schema(&card),
         )
         .await?;
@@ -427,7 +545,7 @@ pub async fn grade(
         if out.model.digest != digest || llm.model().await?.digest != digest {
             return Err(AiError::Unavailable("model digest changed during grading".into()).into());
         }
-        let score = interviewer::score(&card, &answers, &j).map_err(|e| ApiError::storage(&e))?;
+        let score = interviewer::score(&card, &citable, &j).map_err(|e| ApiError::storage(&e))?;
         let json = serde_json::to_string(&score).map_err(|e| ApiError::storage(&e))?;
         (score, json, false)
     };
@@ -497,6 +615,8 @@ struct SessionView {
     created_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     drawing: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    coding: Option<Coding>,
     turns: Vec<TurnView>,
     awaiting_answer: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -513,7 +633,9 @@ pub async fn get_session(
     let id = session_id(&raw)?;
     let row = load(&app, id).await?;
     let score = row.score.as_deref().map(parse_score).transpose()?;
+    let coding = coding_of(&row)?;
     Ok(Json(SessionView {
+        coding,
         session_id: row.id,
         awaiting_answer: row.awaiting_answer() && score.is_none(),
         card_id: row.card_id,
@@ -577,6 +699,42 @@ struct ReadView {
     card_id: String,
     /// What the model read. Shown to the candidate to confirm or correct before the interview.
     drawing_summary: String,
+}
+
+// ---------- POST /api/ai/judge (B2) ----------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct JudgeBody {
+    card_id: String,
+    problem: String,
+    code: String,
+}
+
+/// Runs code against a problem's hidden tests, without a session (the candidate may run as
+/// often as they like before starting the interview). The code is never logged.
+pub async fn run_judge(
+    State(app): State<AppState>,
+    headers: HeaderMap,
+    body: Result<Json<JudgeBody>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    authorize(&app.review, &headers)?;
+    let llm = llm(&app)?;
+    let Json(body) = body.map_err(|r| body_error(&r, JUDGE_HELP))?;
+    if !is_valid_id(&body.card_id) {
+        return Err(ApiError::InvalidId);
+    }
+    let card = card(&app, &body.card_id)?;
+    let (socket, tests) = judge_target(&app, &llm, &card, &body.problem, &body.code, JUDGE_HELP)?;
+    let result = judge::run(socket, &body.code, tests).await?;
+    tracing::info!(
+        card = %card.id,
+        problem = %body.problem,
+        passed = result.passed,
+        total = result.total,
+        "judge run"
+    );
+    Ok(Json(result).into_response())
 }
 
 /// Longest side accepted (pixels). The web re-encodes to 1600; this bounds what the model

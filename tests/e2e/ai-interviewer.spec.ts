@@ -262,4 +262,83 @@ test.describe("AI 모드", () => {
       await expect(page.getByTestId("ai-question").last()).toHaveAttribute("data-target", "criterion:c3");
     });
   });
+
+  test.describe("손코딩 (B2)", () => {
+    // 카드 e2e-code-01 은 비공개 오버레이(tests/e2e/fixtures/coding-overlay)에만 있다. 서버가 STUDY_JUDGE_SOCKET 으로 채점기를 본다.
+    test.skip(process.env.STUDY_CODING_E2E !== "1", "STUDY_CODING_E2E=1 + 오버레이 + 채점기 소켓이 있어야 한다");
+    const CODE_URL = "/interview/ai/e2e-code-01";
+    const WRONG = "def pair_sum(a, t):\n    return [0, 1]";
+    const RIGHT = [
+      "# 투 포인터: 양 끝에서 좁힌다",
+      "def pair_sum(a, t):",
+      "    lo, hi = 0, len(a) - 1",
+      "    while lo < hi:",
+      "        s = a[lo] + a[hi]",
+      "        if s == t:",
+      "            return [lo, hi]",
+      "        if s < t:",
+      "            lo += 1",
+      "        else:",
+      "            hi -= 1",
+      "    return None",
+    ].join("\n");
+
+    async function openCode(page: Page) {
+      await page.goto(CODE_URL);
+      const ok = page.getByTestId("ai-notice-ok");
+      if (await ok.isVisible().catch(() => false)) await ok.click();
+      await page.getByTestId("ai-mode-code").click();
+      await expect(page.getByTestId("code-problem-title")).toHaveText("정렬 배열 두 수의 합");
+    }
+
+    test("숨은 테스트를 돌려 틀린 곳을 보고, 고친 코드와 설명으로 면접한다. 코드도 인용 근거다", async ({ page }) => {
+      await openCode(page);
+      const editor = page.getByTestId("code-editor");
+      // Tab 은 공백 4칸을 넣고 포커스를 지킨다.
+      await editor.click();
+      await page.keyboard.press("Tab");
+      await expect(editor).toHaveValue("    ");
+      await expect(editor).toBeFocused();
+
+      await editor.fill(WRONG);
+      await page.getByTestId("code-run").click();
+      await expect(page.getByTestId("code-failure")).toBeVisible();
+      await expect(page.getByTestId("code-passed")).not.toHaveText("4");
+
+      await editor.fill(RIGHT);
+      await expect(page.getByTestId("code-result")).toHaveCount(0);
+      await page.getByTestId("code-run").click();
+      await expect(page.getByTestId("code-passed")).toHaveText("4");
+      await expect(page.getByTestId("code-failure")).toHaveCount(0);
+
+      await expect(page.getByTestId("code-start")).toBeDisabled();
+      await page.getByTestId("code-explanation").fill("한 번만 훑으므로 시간 O(n) 입니다.");
+      await page.getByTestId("code-start").click();
+
+      // 서버가 시작할 때 코드를 다시 돌린 결과가 세션에 남는다.
+      await expect(page.getByTestId("ai-judge")).toContainText("4/4");
+      await expect(page.getByTestId("ai-code")).toContainText("return [lo, hi]");
+      await expect(page.getByTestId("ai-answer")).toHaveCount(1);
+      // c1 은 코드 주석, c2 는 설명에서 나왔다: 남은 c3 를 묻는다.
+      await expect(page.getByTestId("ai-question").last()).toHaveAttribute("data-target", "criterion:c3");
+      for (const text of ["잘 모르겠습니다.", "역시 모르겠습니다."]) {
+        const before = await page.getByTestId("ai-answer").count();
+        await page.getByTestId("ai-draft").fill(text);
+        await page.getByTestId("ai-send").click();
+        await expect(page.getByTestId("ai-answer")).toHaveCount(before + 1);
+      }
+      await page.getByTestId("ai-grade-early").or(page.getByTestId("ai-grade")).first().click();
+      // c1(4) + c2(3). 숨은 테스트 통과는 점수에 섞이지 않는다.
+      await expect(page.getByTestId("ai-total")).toContainText(/^7\b/);
+      await expectNoOverflow(page);
+    });
+
+    test("채점 기준 카드에 손코딩 문제가 없으면 코드 모드를 보이지 않는다", async ({ page }) => {
+      await page.goto(URL);
+      const ok = page.getByTestId("ai-notice-ok");
+      if (await ok.isVisible().catch(() => false)) await ok.click();
+      await expect(page.getByTestId("ai-mode-whiteboard")).toBeVisible();
+      await expect(page.getByTestId("ai-mode-code")).toHaveCount(0);
+    });
+  });
 });

@@ -35,6 +35,8 @@ export default async function AiInterviewPage({
   const gradable = card.type === "open" && rubric !== null && rubric.criteria.reduce((s, c) => s + Math.max(0, c.points), 0) === 10;
   const base = mockApiUrl();
   const status = base && gradable ? await getAiStatus(base).catch((e: unknown) => (console.error(e), null)) : null;
+  // 숨은 테스트가 있는 자작 코딩 문제 (손코딩 B2). 외부 문제는 지문을 옮기지 않으므로 없다.
+  const problems = (card.interview?.coding?.problems ?? []).flatMap((p) => (p.selfMade && p.slug ? [{ slug: p.slug, title: p.title }] : []));
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -67,7 +69,7 @@ export default async function AiInterviewPage({
           </Link>
         </Notice>
       ) : (
-        <AiInterviewer cardId={cardId} promptMd={card.promptMd} mockSessionId={mock} model={status.model} />
+        <AiInterviewer cardId={cardId} promptMd={card.promptMd} mockSessionId={mock} model={status.model} problems={status.judge ? problems : []} />
       )}
     </div>
   );

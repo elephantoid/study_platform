@@ -1,0 +1,41 @@
+name: judge
+# 손코딩 숨은 테스트 실행기 (judge/, docs/AI_INTERVIEWER.md §7 B2).
+# 판정 로직은 어느 OS 에서나, 격리(rlimit·네트워크 없음·읽기 전용·fork/메모리 폭탄)는 compose 와 같은 옵션의 컨테이너에서 본다.
+on:
+  pull_request:
+    paths:
+      - "judge/**"
+      - "docker-compose.yml"
+      - ".github/workflows/judge.yml"
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: judge logic (host python3, stdlib only)
+        run: python3 -m unittest discover -s judge/tests -p 'test_judge.py' -v
+      - name: build image
+        run: docker build -f judge/Dockerfile -t study-judge:ci .
+      - name: isolation under the compose limits
+        run: |
+          set -euo pipefail
+          # docker-compose.yml 의 judge 서비스와 같은 제한.
+          docker run -d --name judge --network none --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 64 --memory 256m --cpus 0.5 --init \
+            -v judge-sock:/run/judge study-judge:ci
+          for i in $(seq 30); do
+            test "$(docker inspect -f '{{.State.Health.Status}}' judge)" = healthy && break
+            sleep 2
+          done
+          docker inspect -f '{{.State.Health.Status}}' judge | grep -qx healthy || { docker logs judge; exit 1; }
+          # server 와 같은 uid(65532, distroless nonroot)로, 소켓 볼륨을 읽기 전용으로 붙여 접속한다.
+          docker run --rm --network none --user 65532:65532 -v judge-sock:/run/judge:ro \
+            --entrypoint python3 study-judge:ci /app/tests/test_isolation.py -v
+          # 다른 uid 는 소켓에 접속하지 못한다.
+          ! docker run --rm --network none --user 1000:1000 -v judge-sock:/run/judge:ro --entrypoint python3 study-judge:ci \
+            -c "import socket; socket.socket(socket.AF_UNIX).connect('/run/judge/judge.sock')"
+      - if: failure()
+        run: docker logs judge || true

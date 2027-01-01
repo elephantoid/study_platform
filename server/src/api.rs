@@ -79,7 +79,11 @@ pub fn router_full(
             .route("/api/ai/status", get(crate::ai::http::status))
             .route(
                 "/api/ai/sessions",
-                post(session::create).layer(DefaultBodyLimit::max(session::ANSWER_BODY_BYTES)),
+                post(session::create).layer(DefaultBodyLimit::max(session::CREATE_BODY_BYTES)),
+            )
+            .route(
+                "/api/ai/judge",
+                post(session::run_judge).layer(DefaultBodyLimit::max(session::CREATE_BODY_BYTES)),
             )
             .route(
                 "/api/ai/read",

@@ -191,7 +191,7 @@ async fn grade_once(
         Line::Answer(case.answer.trim().to_owned()),
     ];
     let answers = interviewer::answers_text(&lines);
-    let messages = interviewer::grade_messages(card, &lines);
+    let messages = interviewer::grade_messages(card, &lines, None);
     let schema = interviewer::grade_schema(card);
     let mut last: Option<String> = None;
     // Same policy as the server: one retry on unusable output.

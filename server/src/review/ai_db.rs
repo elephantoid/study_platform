@@ -18,6 +18,9 @@ pub struct AiSessionRow {
     /// The whiteboard reading the candidate confirmed or corrected (B1). Context for questions
     /// only: never a source of scoring quotes.
     pub drawing: Option<String>,
+    /// Hand-coding (B2): `{problem, code, judge}` JSON (`ai::session::Coding`). The code is the
+    /// candidate's answer (citable); the judge result is what the server ran.
+    pub coding: Option<String>,
     /// `(line, from_model)`: whether a question came from the model or the card.
     pub lines: Vec<(Line, bool)>,
     /// The stored score JSON (`interviewer::Score`), once graded.
@@ -101,6 +104,7 @@ fn insert_line(
 
 impl Db {
     /// Starts a session with the card's main question.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_ai_session(
         &mut self,
         card_id: &str,
@@ -108,6 +112,7 @@ impl Db {
         model: &str,
         question: &str,
         drawing: Option<&str>,
+        coding: Option<&str>,
         now: DateTime<Utc>,
     ) -> AiWrite<i64> {
         let tx = self
@@ -127,9 +132,9 @@ impl Db {
             }
         }
         tx.execute(
-            "INSERT INTO ai_session (card_id, mock_session_id, model, created_at, drawing)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![card_id, mock_session_id, model, ms(now), drawing],
+            "INSERT INTO ai_session (card_id, mock_session_id, model, created_at, drawing, coding)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![card_id, mock_session_id, model, ms(now), drawing, coding],
         )?;
         let id = tx.last_insert_rowid();
         let main = Line::Question {
@@ -142,16 +147,33 @@ impl Db {
     }
 
     pub fn ai_session(&self, id: i64) -> Result<Option<AiSessionRow>, DbError> {
-        type Head = (String, Option<i64>, String, i64, Option<String>);
+        type Head = (
+            String,
+            Option<i64>,
+            String,
+            i64,
+            Option<String>,
+            Option<String>,
+        );
         let head: Option<Head> = self
             .conn
             .query_row(
-                "SELECT card_id, mock_session_id, model, created_at, drawing FROM ai_session WHERE id = ?1",
+                "SELECT card_id, mock_session_id, model, created_at, drawing, coding
+                 FROM ai_session WHERE id = ?1",
                 params![id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                },
             )
             .optional()?;
-        let Some((card_id, mock_session_id, model, created, drawing)) = head else {
+        let Some((card_id, mock_session_id, model, created, drawing, coding)) = head else {
             return Ok(None);
         };
         let mut stmt = self.conn.prepare_cached(
@@ -201,6 +223,7 @@ impl Db {
             model,
             created_at: from_ms("ai_session", created)?,
             drawing,
+            coding,
             lines,
             score,
         }))
@@ -344,7 +367,7 @@ mod tests {
     fn session_round_trip_and_stale_writes() {
         let mut db = Db::open_in_memory().unwrap();
         let id = db
-            .create_ai_session("c1", None, "gemma4:12b", "설명하세요", None, now())
+            .create_ai_session("c1", None, "gemma4:12b", "설명하세요", None, None, now())
             .unwrap()
             .unwrap();
         let next = NextQuestion {
@@ -401,12 +424,12 @@ mod tests {
             .create_mock_session("sd", 1, None, now(), &["c1"])
             .unwrap();
         assert_eq!(
-            db.create_ai_session("c2", Some(m), "x", "q", None, now())
+            db.create_ai_session("c2", Some(m), "x", "q", None, None, now())
                 .unwrap(),
             Err(AiRefusal::MockMismatch)
         );
         let ai = db
-            .create_ai_session("c1", Some(m), "x", "q", Some("캐시 → DB"), now())
+            .create_ai_session("c1", Some(m), "x", "q", Some("캐시 → DB"), None, now())
             .unwrap()
             .unwrap();
         let r = crate::review::Rating::Good;

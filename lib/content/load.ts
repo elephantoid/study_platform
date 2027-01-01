@@ -74,6 +74,7 @@ function interviewOf(
               title: p.title,
               selfMade: p.selfMade,
               ...(p.url ? { url: p.url } : {}),
+              ...(p.slug ? { slug: p.slug } : {}),
               keyIdea: p.keyIdea,
               time: p.time,
               space: p.space,

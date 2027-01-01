@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "server/**"
+      # server 통합 테스트가 judge/judge.py 를 띄운다 (손코딩 숨은 테스트).
+      - "judge/**"
       - "content/**"
       - "pipeline/manifests/**"
       - ".github/workflows/server.yml"

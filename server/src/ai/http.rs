@@ -33,6 +33,8 @@ pub struct Status {
     model: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     digest: Option<String>,
+    /// Hand-coding is on: `STUDY_JUDGE_SOCKET` is set and the socket exists (B2).
+    judge: bool,
 }
 
 /// The AI client of a router that has AI routes. Those routes exist only with one.
@@ -56,5 +58,6 @@ pub async fn status(
         available: checked.is_ok(),
         model: llm.model_name().to_owned(),
         digest: checked.ok().map(|m| m.digest),
+        judge: llm.judge_socket().is_some_and(std::path::Path::exists),
     }))
 }

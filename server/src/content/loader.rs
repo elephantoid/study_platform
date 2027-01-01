@@ -180,6 +180,7 @@ pub fn load_with_private(
         }
     }
     check_card_targets(&validated, &mut errs);
+    let judge = load_judge(content_dir, private_dir, &validated, &mut errs)?;
 
     if !errs.is_empty() {
         return Err(LoadError::Invalid(errs));
@@ -197,7 +198,110 @@ pub fn load_with_private(
         sources.into_keys().collect(),
         exams.into_iter().map(|(s, e)| (s, e.spec)).collect(),
     )
-    .with_interview(scope))
+    .with_interview(scope)
+    .with_judge(judge))
+}
+
+/// Hidden tests of self-made coding problems (CONTRACT §3.6, B2):
+/// `judge/<cardId>/<slug>_test.py` in the content dir or the private overlay (a private card's
+/// test stays private), one per problem that has a `slug`. Same rules as
+/// `ingest check`: every file belongs to a self-made problem of that card with that slug, every
+/// such problem has its file, nothing else lives there. Hidden cards' tests load (and are checked)
+/// but are unreachable, like the cards.
+fn load_judge(
+    content_dir: &Path,
+    private_dir: Option<&Path>,
+    cards: &[(Card, Flags)],
+    errs: &mut Vec<String>,
+) -> Result<HashMap<(String, String), String>, LoadError> {
+    let mut wanted: HashSet<(String, String)> = HashSet::new();
+    for (card, _) in cards {
+        let problems = card
+            .interview
+            .as_ref()
+            .and_then(|i| i.coding.as_ref())
+            .map_or(&[][..], |c| &c.problems[..]);
+        let mut seen = HashSet::new();
+        for p in problems {
+            let Some(slug) = &p.slug else { continue };
+            if !p.self_made {
+                errs.push(format!(
+                    "{}: problem {slug}: only self-made problems have a slug (a hidden test)",
+                    card.id
+                ));
+            } else if !seen.insert(slug.clone()) {
+                errs.push(format!("{}: duplicate problem slug {slug}", card.id));
+            } else {
+                wanted.insert((card.id.clone(), slug.clone()));
+            }
+        }
+    }
+    let mut out = HashMap::new();
+    let roots = std::iter::once((content_dir, ""))
+        .chain(private_dir.map(|d| (d, "private:")))
+        .map(|(d, tag)| (d.join("judge"), tag));
+    for (root, tag) in roots {
+        if !root.is_dir() {
+            continue;
+        }
+        for dir in sorted_entries(&root)? {
+            let card = file_name(&dir);
+            if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+                errs.push(format!("{tag}judge/{card}: expected a card directory"));
+                continue;
+            }
+            for file in sorted_entries(&dir)? {
+                let name = file_name(&file);
+                let rel = format!("{tag}judge/{card}/{name}");
+                let Some(slug) = name.strip_suffix("_test.py") else {
+                    errs.push(format!("{rel}: only <slug>_test.py files belong here"));
+                    continue;
+                };
+                let key = (card.clone(), slug.to_owned());
+                if !wanted.contains(&key) {
+                    errs.push(format!(
+                        "{rel}: no self-made problem with slug {slug} on card {card}"
+                    ));
+                    continue;
+                }
+                if out.contains_key(&key) {
+                    errs.push(format!("{rel}: this problem already has a hidden test"));
+                    continue;
+                }
+                // `read` refuses symlinks and files over the content size limit.
+                out.insert(key, read(&file)?);
+            }
+        }
+    }
+    let mut missing: Vec<_> = wanted.iter().filter(|k| !out.contains_key(*k)).collect();
+    missing.sort();
+    for (card, slug) in missing {
+        errs.push(format!(
+            "{card}: problem {slug} has a slug but no judge/{card}/{slug}_test.py"
+        ));
+    }
+    Ok(out)
+}
+
+fn file_name(p: &Path) -> String {
+    p.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn sorted_entries(dir: &Path) -> Result<Vec<PathBuf>, LoadError> {
+    let io_err = |source| LoadError::Io {
+        path: dir.to_path_buf(),
+        source,
+    };
+    let mut v: Vec<PathBuf> = fs::read_dir(dir)
+        .map_err(io_err)?
+        .map(|e| e.map(|e| e.path()))
+        .collect::<Result<_, _>>()
+        .map_err(io_err)?;
+    v.sort();
+    Ok(v)
 }
 
 /// The interview scope manifest (CONTRACT §3.6): `interview/bigtech-2027.json` next to the lecture

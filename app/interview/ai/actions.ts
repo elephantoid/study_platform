@@ -2,6 +2,7 @@
 
 import {
   MAX_ANSWER_BYTES,
+  MAX_CODE_BYTES,
   MAX_DRAWING_CHARS,
   MAX_IMAGE_BASE64,
   readDrawing,
@@ -9,10 +10,13 @@ import {
   getAiSession,
   gradeAiSession,
   postAiAnswer,
+  runJudge,
   type AiAnswered,
+  type AiSessionExtra,
   type AiCreated,
   type AiScore,
   type AiTurn,
+  type JudgeResult,
 } from "@/lib/interview/ai-api";
 import { mockApiUrl } from "@/lib/interview/api";
 import { ReviewApiError, isValidCardId } from "@/lib/review/api";
@@ -49,6 +53,10 @@ function failure(e: unknown, fallback: string): AiFail {
       return { ok: false, code, message: "이 면접은 이미 끝났습니다. 채점 결과를 보세요." };
     case "AI_SESSION_NOT_FOUND":
       return { ok: false, code, message: "세션을 찾을 수 없습니다. 새로 시작하세요." };
+    case "JUDGE_UNAVAILABLE":
+      return { ok: false, code, message: "코드 판정기를 쓸 수 없습니다 (judge 서비스 꺼짐). 말로 답하기로 진행하세요." };
+    case "JUDGE_BUSY":
+      return { ok: false, code, message: "다른 코드를 판정하는 중입니다. 몇 초 뒤 다시 실행하세요." };
   }
   if (e.status === 401) return { ok: false, message: "API 토큰이 맞지 않습니다 (STUDY_API_TOKEN)." };
   if (e.status === 404) return { ok: false, selfGrade: true, message: "AI 면접관이 꺼져 있습니다 (STUDY_API_TOKEN 이 없으면 AI 라우트가 없다)." };
@@ -66,19 +74,43 @@ function plainText(s: string): boolean {
   return !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(s);
 }
 
-/** drawing: 화이트보드 판독(후보자가 확인·수정한 글). 질문 근거로만 쓰이고 점수 근거가 아니다. */
-export async function startAi(cardId: unknown, mockSessionId: unknown, drawing: unknown = null): Promise<StartAiResult> {
+const SLUG = /^[a-z][a-z0-9_]{0,39}$/;
+
+/** 코드가 서버 규칙(1–8192 바이트, 줄바꿈·탭 말고 제어 문자 없음)에 맞는지. */
+function codeOk(code: unknown): code is string {
+  return typeof code === "string" && code.trim().length > 0 && new TextEncoder().encode(code).length <= MAX_CODE_BYTES && plainText(code);
+}
+
+/** extra 를 검증한다: null | {drawing} | {coding: {problem, code}}. 틀리면 사용자에게 보일 문장. */
+function sessionExtra(extra: unknown): AiSessionExtra | undefined | string {
+  if (extra === null) return undefined;
+  if (typeof extra !== "object") return "잘못된 요청입니다.";
+  const e = extra as Record<string, unknown>;
+  if ("drawing" in e) {
+    const d = typeof e.drawing === "string" ? e.drawing.trim() : "";
+    if (!d || [...d].length > MAX_DRAWING_CHARS || !plainText(d)) return `그림 설명은 1–${MAX_DRAWING_CHARS}자여야 합니다.`;
+    return { drawing: d };
+  }
+  const c = e.coding as Record<string, unknown> | undefined;
+  if (c && typeof c === "object" && typeof c.problem === "string" && SLUG.test(c.problem)) {
+    if (!codeOk(c.code)) return `코드는 1–${MAX_CODE_BYTES} 바이트여야 합니다.`;
+    return { coding: { problem: c.problem, code: c.code } };
+  }
+  return "잘못된 요청입니다.";
+}
+
+/**
+ * extra: 화이트보드 판독 {drawing}(후보자가 확인·수정한 글, 질문 근거로만) 또는 손코딩 {coding: {problem, code}}
+ * (서버가 숨은 테스트를 직접 돌린다).
+ */
+export async function startAi(cardId: unknown, mockSessionId: unknown, extra: unknown = null): Promise<StartAiResult> {
   const base = mockApiUrl();
   if (!base) return NO_API;
   if (typeof cardId !== "string" || !isValidCardId(cardId) || (mockSessionId !== null && !sessionOk(mockSessionId))) return BAD;
-  let d: string | undefined;
-  if (drawing !== null) {
-    if (typeof drawing !== "string") return BAD;
-    d = drawing.trim();
-    if (!d || [...d].length > MAX_DRAWING_CHARS || !plainText(d)) return { ok: false, message: `그림 설명은 1–${MAX_DRAWING_CHARS}자여야 합니다.` };
-  }
+  const x = sessionExtra(extra);
+  if (typeof x === "string") return { ok: false, message: x };
   try {
-    return { ok: true, session: await createAiSession(base, cardId, mockSessionId ?? undefined, d) };
+    return { ok: true, session: await createAiSession(base, cardId, mockSessionId ?? undefined, x) };
   } catch (e) {
     // 카드·id 는 위에서 검증했으므로 이 400 은 모의 세션 연결 문제다 (끝났거나 이 카드가 없다).
     if (mockSessionId !== null && e instanceof ReviewApiError && e.code === "INVALID_BODY") {
@@ -121,6 +153,21 @@ export async function readDrawingAction(cardId: unknown, image: unknown): Promis
     return { ok: true, drawingSummary: (await readDrawing(base, cardId, image)).drawingSummary };
   } catch (e) {
     return failure(e, "그림을 읽지 못했습니다. 설명만 적고 시작할 수 있습니다.");
+  }
+}
+
+export type JudgeActionResult = { ok: true; result: JudgeResult } | AiFail;
+
+/** 숨은 테스트만 돌린다 (세션 없음). 몇 번이든 돌려 볼 수 있다. */
+export async function judgeAction(cardId: unknown, problem: unknown, code: unknown): Promise<JudgeActionResult> {
+  const base = mockApiUrl();
+  if (!base) return NO_API;
+  if (typeof cardId !== "string" || !isValidCardId(cardId) || typeof problem !== "string" || !SLUG.test(problem)) return BAD;
+  if (!codeOk(code)) return { ok: false, message: `코드는 1–${MAX_CODE_BYTES} 바이트여야 합니다.` };
+  try {
+    return { ok: true, result: await runJudge(base, cardId, problem, code) };
+  } catch (e) {
+    return failure(e, "코드를 판정하지 못했습니다. 다시 실행하세요.");
   }
 }
 

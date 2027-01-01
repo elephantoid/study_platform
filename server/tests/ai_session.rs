@@ -153,7 +153,24 @@ generation: { by: claude-code, model: test, at: 2026-11-26 }
 - list
 ";
 
-fn store() -> Arc<Store> {
+/// A coding-pattern card with one self-made problem and its hidden test (B2). Criteria reuse
+/// the keyword table so the fake judge works unchanged.
+fn coding_md() -> String {
+    card_md()
+        .replace("id: sd1", "id: cd1")
+        .replace("topicId: system-design", "topicId: algorithm")
+        .replace("scopeRefs: [sd-cache]", "scopeRefs: [c-two-pointer]\ncoding:\n  pattern: 투 포인터\n  problems:\n    - { title: 정렬 배열 두 수의 합, selfMade: true, slug: pair_sum, keyIdea: 양 끝에서 좁힌다, time: 'O(n)', space: 'O(1)' }")
+        .replace("sd1-f", "cd1-f")
+}
+
+/// `judge/tests/pair_sum_test.py`: the judge's own fixture, used as the card's hidden test.
+fn pair_sum_test() -> String {
+    fs::read_to_string(repo().join("judge/tests/pair_sum_test.py")).unwrap()
+}
+
+const PAIR_SUM: &str = "def pair_sum(a, t):\n    lo, hi = 0, len(a) - 1\n    while lo < hi:\n        s = a[lo] + a[hi]\n        if s == t:\n            return [lo, hi]\n        lo, hi = (lo + 1, hi) if s < t else (lo, hi - 1)\n    return None\n";
+
+fn content_dir() -> PathBuf {
     let dir = unique("ai-session");
     fs::create_dir_all(dir.join("notes/algorithm")).unwrap();
     fs::create_dir_all(dir.join("questions/interview")).unwrap();
@@ -168,7 +185,18 @@ fn store() -> Arc<Store> {
     )
     .unwrap();
     fs::write(dir.join("questions/interview/sd3.md"), card_md_with_probe()).unwrap();
-    Arc::new(content::load(&dir, &repo().join("pipeline/manifests/videos.json")).unwrap())
+    fs::write(dir.join("questions/interview/cd1.md"), coding_md()).unwrap();
+    fs::create_dir_all(dir.join("judge/cd1")).unwrap();
+    fs::write(dir.join("judge/cd1/pair_sum_test.py"), pair_sum_test()).unwrap();
+    dir
+}
+
+fn load(dir: &Path) -> Result<Store, content::LoadError> {
+    content::load(dir, &repo().join("pipeline/manifests/videos.json"))
+}
+
+fn store() -> Arc<Store> {
+    Arc::new(load(&content_dir()).unwrap())
 }
 
 // ---------- fake Ollama ----------
@@ -206,11 +234,18 @@ fn answers_in(body: &Value) -> String {
         .as_str()
         .unwrap()
         .to_owned();
-    last.split("<answer>")
+    // The candidate's code is part of the answer (B2); the drawing is not.
+    let mut parts: Vec<&str> = last
+        .split("<answer>")
         .skip(1)
         .filter_map(|s| s.split("</answer>").next())
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect();
+    parts.extend(
+        last.split("<code>")
+            .skip(1)
+            .filter_map(|s| s.split("</code>").next()),
+    );
+    parts.join("\n")
 }
 
 fn turn_reply(judge: Judge, answers: &str) -> Value {
@@ -362,6 +397,20 @@ struct App {
     llm_url: String,
     token: bool,
     basis: ScoreBasis,
+    judge: Option<PathBuf>,
+}
+
+/// Kills the judge when the test ends.
+struct JudgeProcess(std::process::Child, Option<PathBuf>);
+
+impl Drop for JudgeProcess {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+        if let Some(p) = &self.1 {
+            let _ = fs::remove_file(p);
+        }
+    }
 }
 
 impl App {
@@ -372,14 +421,44 @@ impl App {
             llm_url: format!("http://{addr}"),
             token: true,
             basis: ScoreBasis::SelfScore,
+            judge: None,
         }
+    }
+
+    /// With a real judge process (`judge/judge.py`) on a fresh socket.
+    fn with_judge(mut self) -> (Self, JudgeProcess) {
+        // A Unix socket path must fit in sun_path (104 bytes on macOS): not under target/.
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let socket = PathBuf::from(format!(
+            "/tmp/study-judge-{}-{}.sock",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let child = std::process::Command::new("python3")
+            .arg(repo().join("judge/judge.py"))
+            .arg("--socket")
+            .arg(&socket)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("python3 runs the judge");
+        for _ in 0..100 {
+            if socket.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(socket.exists(), "judge did not start");
+        self.judge = Some(socket.clone());
+        (self, JudgeProcess(child, Some(socket)))
     }
 
     async fn send(&self, req: Request<Body>) -> (StatusCode, Value) {
         let url = self.llm_url.clone();
         let token = self.token;
+        let judge = self.judge.clone();
         let cfg = Config::from_lookup(move |k| match k {
             "STUDY_LLM_URL" => Some(url.clone()),
+            "STUDY_JUDGE_SOCKET" => judge.as_ref().map(|p| p.display().to_string()),
             "STUDY_API_TOKEN" if token => Some(TOKEN.into()),
             _ => None,
         })
@@ -1104,4 +1183,177 @@ async fn whiteboard_input_checks() {
         StatusCode::CREATED,
         "4000 characters (12 KB) fit the route limit"
     );
+}
+
+// ---------- hand-coding (B2) ----------
+
+#[tokio::test]
+async fn the_judge_runs_hidden_tests_without_a_session() {
+    let (addr, fake) = fake(Judge::Honest).await;
+    let (app, _judge) = App::new(addr).with_judge();
+    let run = |code: &str| json!({"cardId": "cd1", "problem": "pair_sum", "code": code});
+    let (s, v) = app.post("/api/ai/judge", &run(PAIR_SUM)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(
+        (v["passed"].as_u64(), v["total"].as_u64()),
+        (Some(4), Some(4)),
+        "{v}"
+    );
+    let (_, v) = app
+        .post(
+            "/api/ai/judge",
+            &run(&PAIR_SUM.replace("return None", "return []")),
+        )
+        .await;
+    assert_eq!(v["passed"], 3, "{v}");
+    assert_eq!(v["firstFailure"]["expected"], "null");
+    assert_eq!(v["firstFailure"]["actual"], "[]");
+    let (_, v) = app.get("/api/ai/status").await;
+    assert_eq!(v["judge"], true, "{v}");
+    // Input checks before anything runs.
+    for (body, why) in [
+        (
+            json!({"cardId": "cd1", "problem": "nope", "code": PAIR_SUM}),
+            "unknown problem",
+        ),
+        (
+            json!({"cardId": "sd1", "problem": "pair_sum", "code": PAIR_SUM}),
+            "card without a judge",
+        ),
+        (run(""), "empty code"),
+        (run(&"x".repeat(8193)), "too long"),
+        (run("a\u{0}b"), "control character"),
+    ] {
+        let (s, v) = app.post("/api/ai/judge", &body).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{why}: {v}");
+    }
+    assert_eq!(
+        fake.seen_prompts.lock().unwrap().len(),
+        0,
+        "the judge never calls the model"
+    );
+}
+
+#[tokio::test]
+async fn without_a_judge_hand_coding_is_unavailable() {
+    let (addr, _) = fake(Judge::Honest).await;
+    let app = App::new(addr);
+    let body = json!({"cardId": "cd1", "problem": "pair_sum", "code": PAIR_SUM});
+    let (s, v) = app.post("/api/ai/judge", &body).await;
+    assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE, "{v}");
+    assert_eq!(v["error"]["code"], "JUDGE_UNAVAILABLE");
+    let (s, _) = app
+        .post(
+            "/api/ai/sessions",
+            &json!({"cardId": "cd1", "coding": {"problem": "pair_sum", "code": PAIR_SUM}}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE);
+    let (_, v) = app.get("/api/ai/status").await;
+    assert_eq!(v["judge"], false);
+}
+
+/// The server runs the hidden tests itself, keeps the result, and shows it to the model as
+/// context. The code is citable (the candidate's answer); the judge result is not.
+#[tokio::test]
+async fn a_coding_session_grades_code_and_explanation() {
+    let (addr, fake) = fake(Judge::Honest).await;
+    let (app, _judge) = App::new(addr).with_judge();
+    // A comment in the code carries the c1 keyword; the explanation carries c2.
+    let code = format!(
+        "# TTL 만료 처럼 범위를 줄인다\n{}",
+        PAIR_SUM.replace("return None", "return []")
+    );
+    let (s, v) = app
+        .post(
+            "/api/ai/sessions",
+            &json!({"cardId": "cd1", "coding": {"problem": "pair_sum", "code": code}}),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["judge"]["passed"], 3, "{v}");
+    let id = v["sessionId"].as_i64().unwrap();
+    let (_, sess) = app.get(&format!("/api/ai/sessions/{id}")).await;
+    assert_eq!(sess["coding"]["judge"]["passed"], 3, "{sess}");
+    assert_eq!(sess["coding"]["code"], code);
+
+    let (s, v) = app
+        .answer(id, "양 끝에서 쓰기 시 무효화 처럼 좁혀 갑니다.")
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    // c1 (code) and c2 (explanation) are covered: the next target is c3.
+    assert_eq!(v["next"]["target"], "criterion:c3", "{v}");
+    let prompt = fake.seen_prompts.lock().unwrap().last().unwrap().clone();
+    assert!(prompt.contains("<code>\n# TTL 만료"), "{prompt}");
+    assert!(prompt.contains("숨은 테스트 3/4 통과"), "{prompt}");
+    assert!(
+        prompt.contains("trace"),
+        "the code rules are in the system prompt"
+    );
+    assert!(
+        prompt.contains("[coding.problems.0] 정렬 배열 두 수의 합"),
+        "{prompt}"
+    );
+
+    app.answer(id, "모르겠습니다.").await;
+    app.answer(id, "역시 모르겠습니다.").await;
+    let (s, g) = app
+        .post_empty(&format!("/api/ai/sessions/{id}/grade"))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{g}");
+    // c1 (4, quoted from the code) + c2 (3, from the explanation).
+    assert_eq!(g["total"], 7, "{g}");
+    let grade_prompt = fake.seen_prompts.lock().unwrap().last().unwrap().clone();
+    assert!(grade_prompt.contains("<code>") && grade_prompt.contains("숨은 테스트 3/4"));
+
+    // A session takes a drawing or code, not both; an unknown problem is refused.
+    for body in [
+        json!({"cardId": "cd1", "drawing": "앱 → DB", "coding": {"problem": "pair_sum", "code": PAIR_SUM}}),
+        json!({"cardId": "cd1", "coding": {"problem": "nope", "code": PAIR_SUM}}),
+        json!({"cardId": "cd1", "coding": {"problem": "pair_sum"}}),
+    ] {
+        let (s, v) = app.post("/api/ai/sessions", &body).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{body}: {v}");
+    }
+}
+
+/// `content/judge/` follows the cards (CONTRACT §3.6, same rules as `ingest check`).
+#[test]
+fn judge_files_must_match_slugged_problems() {
+    type BreakIt = fn(&Path);
+    let cases: [(&str, BreakIt); 4] = [
+        ("has a slug but no judge/cd1/pair_sum_test.py", |d| {
+            fs::remove_file(d.join("judge/cd1/pair_sum_test.py")).unwrap();
+        }),
+        ("no self-made problem with slug other on card cd1", |d| {
+            fs::write(d.join("judge/cd1/other_test.py"), "").unwrap();
+        }),
+        ("only <slug>_test.py files belong here", |d| {
+            fs::write(d.join("judge/cd1/notes.md"), "").unwrap();
+        }),
+        ("no self-made problem with slug pair_sum on card sd1", |d| {
+            fs::create_dir_all(d.join("judge/sd1")).unwrap();
+            fs::write(d.join("judge/sd1/pair_sum_test.py"), "").unwrap();
+        }),
+    ];
+    for (want, break_it) in cases {
+        let dir = content_dir();
+        break_it(&dir);
+        let err = load(&dir).expect_err(want).to_string();
+        assert!(err.contains(want), "{want}: {err}");
+    }
+    // The hidden test is loaded but never served with the card.
+    let s = store();
+    assert!(s.judge_test("cd1", "pair_sum").unwrap().contains("CASES"));
+}
+
+#[tokio::test]
+async fn the_card_api_shows_the_slug_not_the_hidden_test() {
+    let (addr, _) = fake(Judge::Honest).await;
+    let app = App::new(addr);
+    let (s, card) = app.get("/api/cards/cd1").await;
+    assert_eq!(s, StatusCode::OK, "{card}");
+    let text = card.to_string();
+    assert!(text.contains("\"slug\":\"pair_sum\""), "{text}");
+    assert!(!text.contains("CASES") && !text.contains("ENTRY"), "{text}");
 }

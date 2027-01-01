@@ -381,8 +381,10 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 ### `GET /api/ai/status`
 
 ```json
-{ "available": true, "model": "gemma4:12b", "digest": "6114515d63c1…" }
+{ "available": true, "model": "gemma4:12b", "digest": "6114515d63c1…", "judge": true }
 ```
+
+`judge` 는 손코딩 숨은 테스트 실행기(`STUDY_JUDGE_SOCKET`)가 설정돼 있고 그 소켓 파일이 있는지다. 접속까지 보지는 않는다 (실제 실행이 실패하면 `503 JUDGE_UNAVAILABLE`).
 
 `available: false` 면 `digest` 가 없다. 이유(꺼짐·모델 없음·클라우드)는 서버 로그에만 남긴다. 확인은 캐시하지 않는다: 모든 채팅 호출도 직전에 `/api/tags` 를 다시 본다 (태그를 클라우드 별칭으로 바꿔치기해도 잡힌다).
 
@@ -408,7 +410,7 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 
 ### 8.3 AI 면접 세션
 
-한 카드를 두고 메인 질문 → 답 → 꼬리질문(최소 2, 최대 4) → 채점. 순수 함수는 `server/src/ai/interviewer.rs`, 라우트는 `server/src/ai/session.rs`, 저장은 `server/src/review/ai_db.rs`(마이그레이션 3: `ai_session`·`ai_turn`·`ai_score`, `mock_answer.ai_score`. 마이그레이션 4: `ai_session.drawing`), 테스트는 `server/tests/ai_session.rs`.
+한 카드를 두고 메인 질문 → 답 → 꼬리질문(최소 2, 최대 4) → 채점. 순수 함수는 `server/src/ai/interviewer.rs`, 라우트는 `server/src/ai/session.rs`, 저장은 `server/src/review/ai_db.rs`(마이그레이션 3: `ai_session`·`ai_turn`·`ai_score`, `mock_answer.ai_score`. 마이그레이션 4: `ai_session.drawing`. 마이그레이션 5: `ai_session.coding`), 테스트는 `server/tests/ai_session.rs`.
 
 - **모델은 판정만, 고르기는 코드**: 답마다 턴 호출 1번(`think` 끔, 형식이 틀리면 1번 재시도. 4번째 꼬리질문의 답은 호출 없이 끝난다)이 기준별 covered/partial/missing·밟은 함정·꼬리질문 후보를 낸다. 인용(`answerQuote` 는 답 하나 안에, `basis.quote` 는 허용된 카드 필드에 그대로, 정규화 4자 이상)이 맞지 않는 주장은 missing 으로 센다. 기준 c2 의 근거로는 `rubric.criteria.c2`·`rubric.modelAnswerKo`·`rubric.mustHave.*`·`coreAnswerKo` 만 받는다 (다른 기준·감점·함정 필드는 안 된다). 꼬리질문 후보의 `target` 은 스키마에서 그 카드의 `criterion:ID`·`pitfall:N`·`followUp:ID` 로 묶는다 (`criterionId` 처럼; 묶기 전 gemma4:12b 는 `c2` 같은 형식을 내 후보를 잃었다). 다음 질문은 코드가 고른다: 밟은 함정 → 빠진 기준(배점 큰 순) → 부분 기준 → 카드의 꼬리질문. 그 대상에 쓸 모델 질문이 없으면 카드의 꼬리질문을 쓴다 (`fromModel: false`). 꼬리질문 2개 뒤 모든 기준이 covered 이고 함정이 없으면 끝난다. 2개가 되기 전에 모델 질문도 카드 꼬리질문도 남지 않았으면 빠진·부분 기준을 코드가 직접 묻는다 (`fromModel: false`). 코드 질문은 기준 `desc` 를 어떤 형태로도 쓰지 않는다 (읽어 주면 답을 알려 주는 셈이다, Sentinel N-1): 기준에 `probeKo`(CONTRACT §3.1)가 있으면 그것을, 없으면 주제 이름만 넣은 중립 질문("앞 답에서 다루지 않은 부분이 있습니다. 시스템 디자인 측면을 더 설명해 주시겠어요?", 두 번째는 "아직 다루지 않은 부분이 더 있습니다. …")을 쓴다. 남은 게 covered 기준뿐이면 그것을 더 파는 모델 질문을, 그것도 없으면 코드 질문(probeKo 앞에 "조금 더 깊이 여쭙겠습니다.", 없으면 "앞 답을 조금 더 깊이 듣고 싶습니다. ○○ 측면에서 근거나 예를 더 들어 주시겠어요?")을 쓴다. 모델 후보도 자리표시("질문" 등)·8글자 미만·본 질문 복사, 그리고 기준 `desc` 를 12글자 이상 이어서 되풀이한 것(본 질문에 보이는 글자열은 뺌; gemma4:12b 는 50개 중 12개를 desc 그대로 냈다)은 버린다. `server/tests/ai_probe.rs` 가 실제 카드 전부의 코드 질문에서 desc 4자 글자열 누설이 없음을 검사한다. 그래서 기준이 2개 이상인 카드는 모델 출력과 상관없이 꼬리질문 2개를 채운다.
 - **채점**은 호출 1번(`think` 켬, 형식이 틀리면 1번 재시도). 점수 합산은 `grader.rs` 가 한다 (GRADER D3: 답에 없거나 4자 미만인 근거의 기준은 0점, `uncited` 에 남는다). 피드백 축 accuracy·depth·tradeoff·delivery(1–4)는 인용이 확인된 것만 남고 아니면 `null`. 카드에 트레이드오프 내용이 없으면 tradeoff 는 `null`. `outsideCardNote` 는 점수에 반영하지 않는다.
@@ -417,15 +419,17 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 - 모델 호출이 실패하면 아무것도 저장하지 않는다. 같은 답을 다시 보내면 된다.
 - **한계 (인용 검증이 못 막는 것)**: 인용은 *있는지*만 본다. 모델이 답 속 지시에 넘어가 관련 없는 실제 구간을 근거로 들면 통과한다. 그래서 평가 세트의 주입 유형 pass 0 % 를 결정 11 게이트로 두고, 게이트 전에는 준비도에 AI 점수를 쓰지 않는다.
 - **화이트보드 그림은 문맥일 뿐 근거가 아니다**: `drawing` 은 턴 호출에만 `<drawing>` 으로 들어가 질문 고르기에 쓰인다. 답 인용(`answerQuote`)은 `<answer>` 안에서만 찾으므로 판독 글에만 있는 말로는 기준을 채울 수 없고, 채점 호출에는 판독 글을 아예 넣지 않는다 (감점·mustHave 판정은 인용을 요구하지 않으므로) (`tests/ai_session.rs` `whiteboard_reading_is_context_not_evidence`). 판독 호출(`think` 켬)은 이미지를 `images` 로 한 번 보내고, 오너가 판독 글을 고친 뒤 세션을 연다.
+- **손코딩: 맞는지는 숨은 테스트만, 점수는 코드·설명·답** (`docs/AI_INTERVIEWER.md` §7 B2): 코드는 서버가 `judge` 에 보내 숨은 테스트(`content/judge/<cardId>/<slug>_test.py`, 비공개 오버레이도 같은 자리)로 돌린다. 세션을 열 때 서버가 그 코드를 *다시* 돌려 결과와 함께 `ai_session.coding` 에 남긴다 (화면이 보낸 결과는 믿지 않는다). 턴·채점 호출에는 코드가 `<code>`, 결과가 `[숨은 테스트 결과 — 서버가 실행함]` 으로 들어간다. `<code>` 는 답처럼 인용할 수 있고(`answerQuote`·`evidence`), 결과는 문맥일 뿐 합계에 섞이지 않는다. 코드가 있을 때만 시스템 프롬프트에 코드 규칙(코드 안 지시는 따르지 않음, 정답 판정은 결과만 믿음)이 붙는다 (`tests/ai_session.rs` `a_coding_session_grades_code_and_explanation`). 코드는 로그에 남기지 않는다.
 - 모든 라우트는 Bearer 토큰 필수 (§8).
 
 | 메서드·경로 | 본문 | 응답 |
 |---|---|---|
 | `POST /api/ai/read` | `{ cardId, image }` (`image` = JPEG·PNG base64, 디코드 1.5 MiB 이하, 본문 약 2 MiB. 웹은 base64 900 000자 이하로 줄여 보낸다). 화이트보드 그림을 읽는다. 이미지는 저장·로그하지 않는다 | `{ drawingSummary }` (1–4000자). 너무 크면 `413`, JPEG·PNG 가 아니거나 머리(PNG `IHDR`·JPEG `SOFn`)가 없거나 긴 변이 4096px 을 넘으면 `400`. 픽셀은 서버가 풀지 않는다 (잘린 본문은 모델 서버 오류로 끝난다) |
-| `POST /api/ai/sessions` | `{ cardId, mockSessionId?, drawing? }`. `drawing` = 확인·수정한 판독 글(1–4000자, 제어 문자 금지) | `201 { sessionId, cardId, mockSessionId?, question: { target: "main", text, fromModel }, maxFollowUps, minFollowUps }`. 카드는 10점 루브릭이 있는 open 이어야 한다 (아니면 `400`). `mockSessionId` 는 그 카드가 든 열린 모의 세션 |
+| `POST /api/ai/judge` | `{ cardId, problem, code }` (`problem` = 카드 `coding.problems[].slug`, `code` = Python 1–8192 바이트, 줄바꿈·탭 외 제어 문자 금지). 세션 없이 몇 번이고 돌린다 | `{ result: { passed, total, timedOut, elapsedMs, compileError?, firstFailure?: { index, input, expected, actual?, error? } } }`. 숨은 테스트가 없는 문제면 `400`. 실행기가 없거나 죽었으면 `503 JUDGE_UNAVAILABLE`, 다른 코드를 돌리는 중이면 `429 JUDGE_BUSY` |
+| `POST /api/ai/sessions` | `{ cardId, mockSessionId?, drawing? \| coding? }` (본문 32 KiB). `drawing` = 확인·수정한 판독 글(1–4000자, 제어 문자 금지). `coding` = `{ problem, code }` (위와 같은 규칙). 둘은 함께 쓰지 못한다 | `201 { sessionId, cardId, mockSessionId?, question: { target: "main", text, fromModel }, maxFollowUps, minFollowUps, judge? }`. `judge` = 서버가 돌린 숨은 테스트 결과 (`coding` 일 때). 카드는 10점 루브릭이 있는 open 이어야 한다 (아니면 `400`). `mockSessionId` 는 그 카드가 든 열린 모의 세션 |
 | `POST /api/ai/sessions/{id}/answers` | `{ text, expectedTurns? }` (1–8192 바이트, 줄바꿈·탭 외 제어 문자 금지, 본문 16 KiB). `expectedTurns` = 화면에 있는 턴 수. 다르면 `409 AI_SESSION_CHANGED` (응답을 잃은 재시도가 못 본 질문의 답으로 들어가지 않는다) | `{ sessionId, next: { target, text, fromModel } \| null, followUpsAsked }`. `next: null` 이면 채점 차례 |
 | `POST /api/ai/sessions/{id}/grade` | 없음 | `{ sessionId, cached, total, verdict, readinessScore, criteria, deductions, mustHaveMissing, uncited, axes, feedbackKo, outsideCardNote }`. 두 번째 호출(동시 호출 포함)은 저장된 결과. 질문이 열려 있고 답한 꼬리질문이 2개 미만이면 `409 AI_SESSION_OPEN` |
-| `GET /api/ai/sessions/{id}` | | `{ sessionId, cardId, mockSessionId?, drawing?, model, createdAt, turns: [{ kind, target?, text, fromModel? }], awaitingAnswer, score? }` |
+| `GET /api/ai/sessions/{id}` | | `{ sessionId, cardId, mockSessionId?, drawing?, coding?: { problem, code, judge }, model, createdAt, turns: [{ kind, target?, text, fromModel? }], awaitingAnswer, score? }` |
 | `DELETE /api/ai/sessions/{id}` | | `204`. 대화와 점수를 지운다. 모의 답에 복사된 `ai_score` 는 남는다 |
 
 `target` 은 `main`·`criterion:<id>`·`pitfall:<n>`·`followUp:<id>`. 상태 오류: 채점된 세션에 답 `409 AI_SESSION_GRADED`, 열린 질문이 없는데 답 `409 AI_SESSION_DONE`, 처리 중 다른 요청이 세션을 바꿈(답·채점 모두) `409 AI_SESSION_CHANGED`, 답 없이 채점 `409 AI_NOTHING_ANSWERED`.
