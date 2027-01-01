@@ -87,12 +87,22 @@ fn local_url(var: &'static str, raw: Option<String>, default: &str) -> Result<Ur
     let value = raw
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| default.into());
+    let parsed = Url::parse(&value);
+    // A rejected URL may carry a secret (the STT path, a token pasted into userinfo or the
+    // query): errors show only scheme://host:port.
+    let shown = parsed.as_ref().map_or_else(
+        |_| "<unparsable>".to_owned(),
+        |u| {
+            let port = u.port().map(|p| format!(":{p}")).unwrap_or_default();
+            format!("{}://{}{port}", u.scheme(), u.host_str().unwrap_or(""))
+        },
+    );
     let err = |reason: &str| ConfigError {
         var,
-        value: value.clone(),
+        value: shown.clone(),
         reason: reason.into(),
     };
-    let url = Url::parse(&value).map_err(|e| err(&e.to_string()))?;
+    let url = parsed.map_err(|e| err(&e.to_string()))?;
     if url.scheme() != "http" {
         return Err(err(
             "only http:// is allowed (the model servers run on this machine)",

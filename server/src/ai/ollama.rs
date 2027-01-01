@@ -1,8 +1,10 @@
 //! Ollama client over plain HTTP (reqwest without a TLS stack: an `https` endpoint cannot even
-//! be reached). No proxy from the environment, no redirects, a response size cap.
+//! be reached). No proxy from the environment, no redirects, a response size cap, and a
+//! resolver that only returns addresses on this machine.
 
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use reqwest::Url;
@@ -17,8 +19,6 @@ use crate::config::{AiConfig, is_cloud_model_name};
 const MAX_IN_FLIGHT: usize = 2;
 /// Largest `/api/chat` or `/api/tags` body we read.
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
-/// How long a successful `/api/tags` check is trusted before it is repeated.
-const MODEL_CHECK_TTL: Duration = Duration::from_mins(1);
 const TAGS_TIMEOUT: Duration = Duration::from_secs(5);
 /// Context window for every call (card + rubric + turns fit with room; §1.2).
 pub const NUM_CTX: u32 = 16_384;
@@ -137,7 +137,6 @@ pub struct Llm {
     timeouts: Timeouts,
     permit: Semaphore,
     in_flight: AtomicUsize,
-    checked: Mutex<Option<(ModelInfo, Instant)>>,
 }
 
 impl std::fmt::Debug for Llm {
@@ -174,6 +173,8 @@ struct TagRow {
 struct ChatResponse {
     message: ChatResponseMessage,
     #[serde(default)]
+    done: bool,
+    #[serde(default)]
     done_reason: Option<String>,
     #[serde(default)]
     prompt_eval_count: u64,
@@ -196,6 +197,43 @@ impl Drop for InFlight<'_> {
     }
 }
 
+/// May `addr`, returned by DNS for `name`, be connected to? `localhost` must be loopback.
+/// `host.docker.internal` is the container runtime's name for the host: loopback or a private
+/// (RFC 1918, IPv6 ULA or link-local) address, never a public one. Other names are refused;
+/// config never lets them through, this is the second lock.
+#[must_use]
+pub fn resolved_addr_is_local(name: &str, addr: IpAddr) -> bool {
+    let private = match addr {
+        IpAddr::V4(a) => a.is_private() || a.is_link_local(),
+        IpAddr::V6(a) => a.is_unique_local() || a.is_unicast_link_local(),
+    };
+    match name.to_ascii_lowercase().as_str() {
+        "localhost" => addr.is_loopback(),
+        "host.docker.internal" => addr.is_loopback() || private,
+        _ => false,
+    }
+}
+
+/// DNS for the AI client: the system resolver, filtered by [`resolved_addr_is_local`]. A name
+/// that resolves to anything else fails to connect instead of sending a prompt off-machine.
+struct LocalOnlyResolver;
+
+impl reqwest::dns::Resolve for LocalOnlyResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 0))
+                .await?
+                .filter(|a| resolved_addr_is_local(&host, a.ip()))
+                .collect();
+            if addrs.is_empty() {
+                return Err(format!("{host} does not resolve to a local address").into());
+            }
+            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 impl Llm {
     /// # Errors
     ///
@@ -215,6 +253,7 @@ impl Llm {
             .no_proxy()
             // A redirect could point anywhere; the configured URL is the only destination.
             .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(Arc::new(LocalOnlyResolver))
             .build()
             .map_err(|e| AiError::Unavailable(format!("http client: {e}")))?;
         Ok(Arc::new(Self {
@@ -224,7 +263,6 @@ impl Llm {
             timeouts,
             permit: Semaphore::new(1),
             in_flight: AtomicUsize::new(0),
-            checked: Mutex::new(None),
         }))
     }
 
@@ -238,22 +276,14 @@ impl Llm {
         self.base.join(path).unwrap_or_else(|_| self.base.clone())
     }
 
-    /// Checks that the configured model is pulled and local, at most once per
-    /// [`MODEL_CHECK_TTL`]. A failed check is not cached: the next call tries again.
+    /// Checks that the configured model is pulled and local. Not cached: every chat checks
+    /// right before it calls, so a tag swapped to a cloud alias is caught (a local `/api/tags`
+    /// costs milliseconds). The host also runs Ollama with cloud features off (`docs/SELF_HOSTING.md`).
     ///
     /// # Errors
     ///
     /// [`AiError::Unavailable`] when Ollama is down, the model is missing, or it is remote.
     pub async fn model(&self) -> Result<ModelInfo, AiError> {
-        if let Some((info, at)) = self
-            .checked
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-            && at.elapsed() < MODEL_CHECK_TTL
-        {
-            return Ok(info);
-        }
         let res = self
             .http
             .get(self.endpoint("/api/tags"))
@@ -264,10 +294,18 @@ impl Llm {
         let tags: Tags = read_json(res)
             .await
             .map_err(|e| AiError::Unavailable(format!("GET /api/tags: {e}")))?;
-        let info = pick_model(&self.model, &tags)?;
-        *self.checked.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some((info.clone(), Instant::now()));
-        Ok(info)
+        pick_model(&self.model, &tags)
+    }
+
+    /// Takes one of [`MAX_IN_FLIGHT`] slots, or `None` when all are taken. Never counts a
+    /// refused caller, so a burst of refusals cannot make a free slot look taken.
+    fn admit(&self) -> Option<InFlight<'_>> {
+        self.in_flight
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+                (n < MAX_IN_FLIGHT).then_some(n + 1)
+            })
+            .ok()
+            .map(|_| InFlight(&self.in_flight))
     }
 
     /// One `/api/chat` call whose answer must match `schema` (JSON Schema, also sent as
@@ -283,20 +321,15 @@ impl Llm {
         messages: &[ChatMessage],
         schema: &Value,
     ) -> Result<ChatOutput, AiError> {
-        if self.in_flight.fetch_add(1, Ordering::SeqCst) >= MAX_IN_FLIGHT {
-            self.in_flight.fetch_sub(1, Ordering::SeqCst);
-            return Err(AiError::Busy);
-        }
-        let _in_flight = InFlight(&self.in_flight);
+        let _slot = self.admit().ok_or(AiError::Busy)?;
         let validator = jsonschema::validator_for(schema)
             .map_err(|e| AiError::BadOutput(format!("schema does not compile: {e}")))?;
         let timeout = self.timeouts.of(kind);
         // The waiting slot waits at most one call's time for the running call to finish.
         let _permit = tokio::time::timeout(timeout, self.permit.acquire())
             .await
-            .map_err(|_| AiError::Busy)?
+            .map_err(|_| AiError::Timeout)?
             .map_err(|_| AiError::Unavailable("shutting down".into()))?;
-        let model = self.model().await?;
         let body = json!({
             "model": self.model,
             "messages": messages,
@@ -311,7 +344,9 @@ impl Llm {
             },
         });
         let started = Instant::now();
+        // One deadline for the model check and the call together.
         let call = async {
+            let model = self.model().await?;
             let res = self
                 .http
                 .post(self.endpoint("/api/chat"))
@@ -323,21 +358,26 @@ impl Llm {
                 })?;
             if res.status() == reqwest::StatusCode::NOT_FOUND {
                 // Ollama answers 404 when the model was removed after the check.
-                self.forget_model();
                 return Err(AiError::Unavailable("model not found".into()));
             }
-            read_json::<ChatResponse>(res)
+            let out = read_json::<ChatResponse>(res)
                 .await
-                .map_err(|e| AiError::Unavailable(format!("POST /api/chat: {e}")))
+                .map_err(|e| AiError::Unavailable(format!("POST /api/chat: {e}")))?;
+            Ok((model, out))
         };
-        let out = tokio::time::timeout(timeout, call)
+        let (model, out) = tokio::time::timeout(timeout, call)
             .await
             .map_err(|_| AiError::Timeout)??;
+        if !out.done {
+            return Err(AiError::BadOutput(
+                "answer not finished (done: false)".into(),
+            ));
+        }
         if out.done_reason.as_deref() == Some("length") {
             return Err(AiError::BadOutput("cut off at num_predict".into()));
         }
         let value: Value = serde_json::from_str(out.message.content.trim())
-            .map_err(|e| AiError::BadOutput(format!("not JSON: {e}")))?;
+            .map_err(|e| AiError::BadOutput(format!("not JSON: {}", json_error(&e))))?;
         if let Some(e) = validator.iter_errors(&value).next() {
             return Err(AiError::BadOutput(format!(
                 "off-schema at {}",
@@ -351,10 +391,6 @@ impl Llm {
             output_tokens: out.eval_count,
             elapsed: started.elapsed(),
         })
-    }
-
-    fn forget_model(&self) {
-        *self.checked.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 
@@ -421,7 +457,17 @@ async fn read_json<T: serde::de::DeserializeOwned>(
         }
         buf.extend_from_slice(&chunk);
     }
-    serde_json::from_slice(&buf).map_err(|e| format!("bad JSON: {e}"))
+    serde_json::from_slice(&buf).map_err(|e| format!("bad JSON: {}", json_error(&e)))
+}
+
+/// Where JSON broke, without serde's message: it can quote the (private) text it choked on.
+fn json_error(e: &serde_json::Error) -> String {
+    format!(
+        "{:?} error at line {} column {}",
+        e.classify(),
+        e.line(),
+        e.column()
+    )
 }
 
 #[cfg(test)]
@@ -458,6 +504,29 @@ mod tests {
                 matches!(pick_model(name, &t), Err(AiError::Unavailable(_))),
                 "{name}"
             );
+        }
+    }
+
+    /// Zero external calls: a name that DNS (or a tampered hosts file) points off-machine
+    /// is not connected to.
+    #[test]
+    fn resolver_keeps_only_local_addresses() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        for (name, addr, ok) in [
+            ("localhost", "127.0.0.1", true),
+            ("localhost", "::1", true),
+            ("LOCALHOST", "127.0.0.1", true),
+            ("localhost", "192.168.5.2", false),
+            ("localhost", "93.184.215.14", false),
+            ("host.docker.internal", "192.168.5.2", true),
+            ("host.docker.internal", "192.168.65.254", true),
+            ("host.docker.internal", "10.0.2.2", true),
+            ("host.docker.internal", "fd00::2", true),
+            ("host.docker.internal", "93.184.215.14", false),
+            ("host.docker.internal", "2606:2800:220:1::", false),
+            ("evil.example", "127.0.0.1", false),
+        ] {
+            assert_eq!(resolved_addr_is_local(name, ip(addr)), ok, "{name} {addr}");
         }
     }
 

@@ -377,14 +377,15 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 { "available": true, "model": "gemma4:12b", "digest": "6114515d63c1…" }
 ```
 
-`available: false` 면 `digest` 가 없다. 이유(꺼짐·모델 없음·클라우드)는 서버 로그에만 남긴다. 확인 결과는 60초 동안 재사용하고, 실패는 재사용하지 않는다.
+`available: false` 면 `digest` 가 없다. 이유(꺼짐·모델 없음·클라우드)는 서버 로그에만 남긴다. 확인은 캐시하지 않는다: 모든 채팅 호출도 직전에 `/api/tags` 를 다시 본다 (태그를 클라우드 별칭으로 바꿔치기해도 잡힌다).
 
 ### 8.1 외부 호출 0 보장
 
 | 층 | 규칙 | 테스트 |
 |---|---|---|
-| 설정 | AI URL 은 `http` + 루프백(또는 `host.docker.internal`)만. 자격 증명·경로·쿼리 거부 | `server/tests/ai.rs` `ai_urls_must_stay_on_this_machine` |
-| 모델 | `/api/tags` 에 있고 `remote_host`·`remote_model` 이 비었으며 이름에 `cloud` 가 없는 모델만 부른다 | `remote_or_missing_models_are_not_called`, `ollama.rs` 단위 |
+| 설정 | AI URL 은 `http` + 루프백(또는 `host.docker.internal`)만. 자격 증명·경로·쿼리 거부. 거부한 값은 `scheme://host:port` 만 찍는다 (비밀 경로·토큰이 섞여 있을 수 있다) | `server/tests/ai.rs` `ai_urls_must_stay_on_this_machine` |
+| DNS | 이름(`localhost`·`host.docker.internal`)은 전용 리졸버가 풀고, `localhost` 는 루프백, `host.docker.internal` 은 루프백·사설(RFC 1918·ULA·link-local) 주소만 남긴다. 공인 주소로 풀리면 연결하지 않는다 | `resolver_keeps_only_local_addresses`, `localhost_by_name_reaches_the_local_server` |
+| 모델 | `/api/tags` 에 있고 `remote_host`·`remote_model` 이 비었으며 이름에 `cloud` 가 없는 모델만 부른다. 호스트의 Ollama 는 클라우드 기능을 끈다 (`~/.ollama/server.json` `disable_ollama_cloud`, SELF_HOSTING) | `remote_or_missing_models_are_not_called`, `ollama.rs` 단위 |
 | 의존성·코드 | reqwest 만, **TLS 스택 없이** 빌드 (`https` 로는 연결 자체가 안 된다). 환경변수 프록시 무시, 리다이렉트 따르지 않음 | `tests/unit/no-paid-ai.test.ts` (잠금 파일·소스·빌드 번들), `redirects_are_not_followed` |
 | 실행 중 | 요청에서 URL 을 받지 않는다. 가짜 Ollama 가 받은 요청의 Host 가 루프백 | `chat_sends_a_local_structured_request_and_validates_the_answer` |
 
@@ -392,8 +393,8 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 
 | 상한 | 값 |
 |---|---|
-| 동시 호출 | 1개 실행 + 1개 대기. 그 이상은 `429 AI_BUSY` |
-| 시간 | 턴 60 s, 채점·판독 180 s (대기 시간은 따로 같은 만큼) → `504 AI_TIMEOUT` |
-| 출력 | `num_predict` 턴 1024, 채점·판독 4096. 잘리면 `502 AI_BAD_OUTPUT` |
-| 응답 크기 | Ollama 응답 1 MiB |
+| 동시 호출 | 1개 실행 + 1개 대기. 그 이상은 `429 AI_BUSY` (거절된 호출은 자리를 차지하지 않는다) |
+| 시간 | 턴 60 s, 채점·판독 180 s. 모델 확인과 호출을 합친 시간이고, 대기는 따로 같은 만큼. 넘으면 `504 AI_TIMEOUT` |
+| 출력 | `num_predict` 턴 1024, 채점·판독 4096. 잘리거나(`done_reason: length`) 끝나지 않으면(`done: false`) `502 AI_BAD_OUTPUT` |
+| 응답 크기 | Ollama 응답 1 MiB. 형식이 틀린 응답은 위치(줄·열)만 로그에 남긴다 (본문을 인용하지 않는다) |
 | 호출 옵션 | `temperature 0`, 고정 `seed`, `num_ctx 16384`, `format` = 응답 JSON 스키마, `think` 는 턴 끔·채점 켬 |

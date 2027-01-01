@@ -35,18 +35,29 @@ function files(dir: string, exts: string[]): string[] {
   return out;
 }
 
+/** 대소문자 무시 (`API.OPENAI.COM` 도 같은 호스트다). */
 const hits = (paths: string[], needles: string[]) =>
   paths.flatMap((p) => {
-    const text = readFileSync(p, "utf8");
-    return needles.filter((n) => text.includes(n)).map((n) => `${relative(ROOT, p)}: ${n}`);
+    const text = readFileSync(p, "utf8").toLowerCase();
+    return needles.filter((n) => text.includes(n.toLowerCase())).map((n) => `${relative(ROOT, p)}: ${n}`);
   });
 
+const isPaidNpm = (name: string) =>
+  PAID_PACKAGES.npm.some((p) => (p.endsWith("/") ? name.startsWith(p) : name === p));
+
 test("잠금 파일에 유료 AI SDK 가 없다", () => {
-  const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as { packages: Record<string, unknown> };
-  const npm = Object.keys(lock.packages)
-    .map((k) => k.split("node_modules/").pop() ?? "")
-    .filter((name) => PAID_PACKAGES.npm.some((p) => (p.endsWith("/") ? name.startsWith(p) : name === p)));
+  const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as {
+    packages: Record<string, { name?: string; resolved?: string }>;
+  };
+  // 설치 경로 이름과, 별칭(`"x": "npm:openai@…"`)이면 남는 실제 이름·tarball 주소를 모두 본다.
+  const npm = Object.entries(lock.packages).flatMap(([path, entry]) => {
+    const names = [path.split("node_modules/").pop() ?? "", entry.name ?? ""];
+    const tarball = entry.resolved?.match(/registry\.npmjs\.org\/(@[^/]+\/[^/]+|[^/@]+)\/-\//)?.[1] ?? "";
+    return [...names, tarball].filter((n) => n && isPaidNpm(n)).map((n) => `${path}: ${n}`);
+  });
   assert.deepEqual(npm, [], "package-lock.json");
+  const pkg = readFileSync(join(ROOT, "package.json"), "utf8");
+  assert.doesNotMatch(pkg, /"npm:(openai|ai|@anthropic-ai\/sdk|@google\/genai|@ai-sdk\/[^@"]+)@/, "package.json 별칭");
 
   const names = (file: string) =>
     [...readFileSync(join(ROOT, file), "utf8").matchAll(/^name = "([^"]+)"$/gm)].map((m) => m[1]);

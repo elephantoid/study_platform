@@ -3,6 +3,7 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -52,6 +53,10 @@ fn ai_urls_must_stay_on_this_machine() {
         ] {
             let e = cfg_with(var, bad).expect_err(bad).to_string();
             assert!(e.starts_with(var), "{e}");
+            // Rejected values may carry secrets; only scheme://host:port is shown.
+            for hidden in [":pw@", "x=1", "/v1", "/etc/passwd"] {
+                assert!(!e.contains(hidden), "{e}");
+            }
         }
         for good in [
             "http://127.0.0.1:11434",
@@ -78,6 +83,9 @@ struct Fake {
     tags: Value,
     reply: Reply,
     seen: Arc<Mutex<Vec<(String, Value)>>>,
+    /// Chats running now, and the most that ever ran at once.
+    running: Arc<AtomicUsize>,
+    max_running: Arc<AtomicUsize>,
 }
 
 async fn fake_tags(State(f): State<Fake>, headers: HeaderMap) -> Json<Value> {
@@ -87,7 +95,15 @@ async fn fake_tags(State(f): State<Fake>, headers: HeaderMap) -> Json<Value> {
 
 async fn fake_chat(State(f): State<Fake>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
     record(&f, &headers, body);
-    let content = match f.reply {
+    let now = f.running.fetch_add(1, Ordering::SeqCst) + 1;
+    f.max_running.fetch_max(now, Ordering::SeqCst);
+    let res = chat_reply(f.reply).await;
+    f.running.fetch_sub(1, Ordering::SeqCst);
+    res
+}
+
+async fn chat_reply(reply: Reply) -> Response {
+    let content = match reply {
         Reply::Ok | Reply::CutOff => r#"{"question":"왜 그렇게 나눴나요?"}"#,
         Reply::Slow(ms) => {
             tokio::time::sleep(Duration::from_millis(ms)).await;
@@ -96,7 +112,7 @@ async fn fake_chat(State(f): State<Fake>, headers: HeaderMap, Json(body): Json<V
         Reply::OffSchema => r#"{"q":1}"#,
         Reply::NotJson => "질문: 왜요?",
     };
-    let done_reason = if matches!(f.reply, Reply::CutOff) {
+    let done_reason = if matches!(reply, Reply::CutOff) {
         "length"
     } else {
         "stop"
@@ -140,6 +156,8 @@ async fn fake_ollama(tags: Value, reply: Reply) -> (SocketAddr, Fake) {
         tags,
         reply,
         seen: Arc::default(),
+        running: Arc::default(),
+        max_running: Arc::default(),
     };
     let app = Router::new()
         .route("/api/tags", get(fake_tags))
@@ -260,22 +278,92 @@ async fn down_server_is_unavailable() {
     assert!(matches!(r, Err(AiError::Unavailable(_))), "{r:?}");
 }
 
-/// A redirect could send the call anywhere; it is treated as a failure, not followed.
+/// A redirect could send the call anywhere; it is treated as a failure, not followed. The
+/// target is a second local listener, so a regression shows up as a request there (and the
+/// test itself never leaves the machine).
 #[tokio::test]
 async fn redirects_are_not_followed() {
+    let (target, target_fake) = fake_ollama(local_tags(), Reply::Ok).await;
+    let location = format!("http://{target}/api/tags");
     let app = Router::new().route(
         "/api/tags",
-        get(|| async {
-            (
-                StatusCode::FOUND,
-                [(header::LOCATION, "http://example.com/api/tags")],
-            )
+        get(move || {
+            let location = location.clone();
+            async move { (StatusCode::FOUND, [(header::LOCATION, location)]) }
         }),
     );
     let addr = serve(app).await;
     let r = llm(addr, Timeouts::default()).model().await;
     match r {
         Err(AiError::Unavailable(m)) => assert!(m.contains("302"), "{m}"),
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        target_fake.seen.lock().unwrap().is_empty(),
+        "redirect was followed"
+    );
+}
+
+/// `localhost` goes through DNS; the client's resolver keeps only loopback answers, and the
+/// request still reaches the local server.
+#[tokio::test]
+async fn localhost_by_name_reaches_the_local_server() {
+    let (addr, fake) = fake_ollama(local_tags(), Reply::Ok).await;
+    let cfg = config(&format!("http://localhost:{}", addr.port()), false);
+    let out = Llm::new(&cfg.ai)
+        .unwrap()
+        .chat(CallKind::Turn, &messages(), &schema())
+        .await
+        .unwrap();
+    assert_eq!(out.model.digest, "6114515d63c1");
+    let seen = fake.seen.lock().unwrap().clone();
+    assert!(
+        seen.iter()
+            .all(|(h, _)| h == &format!("localhost:{}", addr.port()))
+    );
+}
+
+#[tokio::test]
+async fn unfinished_answers_score_nothing() {
+    let app = Router::new()
+        .route("/api/tags", get(|| async { Json(local_tags()) }))
+        .route(
+            "/api/chat",
+            post(|| async {
+                Json(json!({
+                    "message": {"role": "assistant", "content": r#"{"question":"왜?"}"#},
+                    "done": false,
+                }))
+            }),
+        );
+    let addr = serve(app).await;
+    let r = llm(addr, Timeouts::default())
+        .chat(CallKind::Turn, &messages(), &schema())
+        .await;
+    assert!(matches!(r, Err(AiError::BadOutput(_))), "{r:?}");
+}
+
+/// Ollama output that breaks our types is logged by position only, never by content.
+#[tokio::test]
+async fn malformed_responses_do_not_echo_their_text() {
+    let app = Router::new()
+        .route("/api/tags", get(|| async { Json(local_tags()) }))
+        .route(
+            "/api/chat",
+            post(|| async {
+                Json(json!({
+                    "message": {"role": "assistant", "content": "{}"},
+                    "done": true,
+                    "eval_count": "사용자의 비공개 답안 문장",
+                }))
+            }),
+        );
+    let addr = serve(app).await;
+    let r = llm(addr, Timeouts::default())
+        .chat(CallKind::Turn, &messages(), &schema())
+        .await;
+    match r {
+        Err(AiError::Unavailable(m)) => assert!(!m.contains("비공개"), "{m}"),
         other => panic!("{other:?}"),
     }
 }
@@ -293,22 +381,50 @@ async fn slow_calls_time_out() {
     assert!(matches!(r, Err(AiError::Timeout)), "{r:?}");
 }
 
-/// One call runs, one waits, the third is refused at once (§2.3).
+/// One call runs, one waits, the third is refused at once (§2.3). The fake counts how many
+/// chats overlap: the semaphore must keep it at one.
 #[tokio::test]
 async fn one_running_one_waiting_then_busy() {
-    let (addr, _) = fake_ollama(local_tags(), Reply::Slow(400)).await;
+    let (addr, fake) = fake_ollama(local_tags(), Reply::Slow(400)).await;
     let llm = llm(addr, Timeouts::default());
-    llm.model().await.unwrap();
     let call = |l: Arc<Llm>| async move { l.chat(CallKind::Turn, &messages(), &schema()).await };
     let a = tokio::spawn(call(llm.clone()));
     let b = tokio::spawn(call(llm.clone()));
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let c = call(llm.clone()).await;
-    assert!(matches!(c, Err(AiError::Busy)), "{c:?}");
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    for _ in 0..5 {
+        let c = call(llm.clone()).await;
+        assert!(matches!(c, Err(AiError::Busy)), "{c:?}");
+    }
     assert!(a.await.unwrap().is_ok());
     assert!(b.await.unwrap().is_ok());
-    // Slots are released: the next call goes through.
-    assert!(call(llm).await.is_ok());
+    assert_eq!(
+        fake.max_running.load(Ordering::SeqCst),
+        1,
+        "chats overlapped"
+    );
+    // Refused callers did not hold a slot: two calls fit again.
+    let (c, d) = tokio::join!(call(llm.clone()), call(llm));
+    assert!(c.is_ok() && d.is_ok());
+}
+
+/// Waiting behind a long call ends in a timeout, not a silent hang.
+#[tokio::test]
+async fn waiting_too_long_is_a_timeout() {
+    let (addr, _) = fake_ollama(local_tags(), Reply::Slow(1_000)).await;
+    let t = Timeouts {
+        turn: Duration::from_millis(300),
+        long: Duration::from_secs(5),
+        ..Timeouts::default()
+    };
+    let llm = llm(addr, t);
+    let long = tokio::spawn({
+        let l = llm.clone();
+        async move { l.chat(CallKind::Grade, &messages(), &schema()).await }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let r = llm.chat(CallKind::Turn, &messages(), &schema()).await;
+    assert!(matches!(r, Err(AiError::Timeout)), "{r:?}");
+    assert!(long.await.unwrap().is_ok());
 }
 
 fn repo() -> PathBuf {

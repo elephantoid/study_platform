@@ -116,11 +116,13 @@ AI 라우트는 `STUDY_API_TOKEN` 이 있어야 생긴다. `.env` 에 토큰부�
 
 ```sh
 brew install ollama
-brew services start ollama            # ~/Library/LaunchAgents/homebrew.mxcl.ollama.plist, 127.0.0.1:11434
+printf '{\n  "disable_ollama_cloud": true\n}\n' > ~/.ollama/server.json   # 클라우드 모델·웹 검색 끔 (로컬 전용)
+brew services start ollama            # ~/Library/LaunchAgents/sh.brew.ollama.plist (옛 brew 는 homebrew.mxcl.ollama), 127.0.0.1:11434
 ollama pull gemma4:12b
+grep "cloud disabled" /opt/homebrew/var/log/ollama.log | tail -1   # Ollama cloud disabled: true
 ```
 
-`OLLAMA_HOST=0.0.0.0` 이나 `OLLAMA_ORIGINS` 는 설정하지 않는다 (LAN 노출, 브라우저의 직접 호출 허용). 끄기: `brew services stop ollama`.
+`OLLAMA_HOST=0.0.0.0` 이나 `OLLAMA_ORIGINS` 는 설정하지 않는다 (LAN 노출, 브라우저의 직접 호출 허용). 끄기: `brew services stop ollama`. 클라우드 차단은 server 도 따로 한다 (모델 목록의 `remote_host`, API.md §8.1): 둘 중 하나가 빠져도 나머지가 막는다.
 
 **2. whisper-server** (모델 약 0.6 GB). whisper-server 는 모든 Origin 에 CORS 를 열어 주므로 아무 웹 페이지나 전사를 시킬 수 있다. 그래서 **비밀 경로**(`--request-path`)를 건다.
 
@@ -131,10 +133,11 @@ mkdir -p ~/.local/share/study-platform/models ~/.config/study-platform ~/Library
 curl -fL -o ~/.local/share/study-platform/models/ggml-large-v3-turbo-q5_0.bin \
   https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
 (umask 077; openssl rand -hex 16 > ~/.config/study-platform/stt-path-secret)
+(umask 077; touch .env); chmod 600 .env
 echo "STUDY_STT_PATH_SECRET=$(cat ~/.config/study-platform/stt-path-secret)" >> .env
 ```
 
-`~/Library/LaunchAgents/local.study-platform.whisper-server.plist` (권한 600). 비밀값은 plist 에 적지 않고 기동 때 파일에서 읽는다. `WorkingDirectory` 가 없으면 `--convert` 의 임시 WAV 를 `/` 에 쓰려다 실패한다.
+`~/Library/LaunchAgents/local.study-platform.whisper-server.plist` (권한 600). 비밀값은 plist 에 적지 않고 기동 때 파일에서 읽는다. `WorkingDirectory` 가 없으면 `--convert` 의 임시 WAV 를 `/` 에 쓰려다 실패한다. whisper-server 는 비밀 경로를 인자로만 받으므로 **같은 Mac 의 다른 로컬 사용자는 `ps` 로 볼 수 있다**: 이 비밀은 브라우저(다른 Origin)를 막는 용도이고, 로컬 사용자를 막지는 않는다.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -171,7 +174,8 @@ launchctl bootout   gui/$(id -u)/local.study-platform.whisper-server            
 lsof -nP -iTCP:11434 -iTCP:8178 -sTCP:LISTEN        # 둘 다 127.0.0.1 만
 curl -s -o /dev/null -w '%{http_code}\n' -F file=@a.wav http://127.0.0.1:8178/inference   # 404 (비밀 경로 없이)
 docker compose up -d server && docker compose logs server | grep -i "AI"                 # "local AI model ready"
-curl -s -H "Authorization: Bearer $STUDY_API_TOKEN" http://localhost:8091/api/ai/status   # {"available":true,…}
+# 토큰을 명령행 인자에 두지 않는다 (ps 에 보인다): 헤더를 표준 입력으로 준다
+printf 'Authorization: Bearer %s\n' "$STUDY_API_TOKEN" | curl -s -H @- http://localhost:8091/api/ai/status   # {"available":true,…}
 ```
 
 - `host.docker.internal` 은 Docker Desktop·Rancher Desktop 이 호스트 루프백으로 이어 준다 (Rancher Desktop 실측: `192.168.5.2` → 호스트 `127.0.0.1:11434`). compose 에 `extra_hosts: host.docker.internal:host-gateway` 를 **넣지 않는다**: 그러면 VM 의 브리지(`172.17.0.1`)로 바뀌어 루프백에 바인딩한 Ollama 에 닿지 않는다 (실측 `Connection refused`).
