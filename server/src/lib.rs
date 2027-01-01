@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ai;
 pub mod api;
 pub mod attempts;
 pub mod config;

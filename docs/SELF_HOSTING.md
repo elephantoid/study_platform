@@ -11,6 +11,8 @@
 | `web` | `ghcr.io/elephantoid/study_platform-web` | Next.js 앱 (standalone, UID 1000, 읽기 전용 루트) | ○ |
 | `server` | `ghcr.io/elephantoid/study_platform-server` | Rust 콘텐츠 API + 복습(FSRS) API (`docs/API.md`, distroless, UID 65532, 읽기 전용 루트, 쓰는 곳은 `/data` 볼륨 하나) | ○ |
 | `pipeline` | `ghcr.io/elephantoid/study_platform-pipeline` | 수집 CLI `ingest` | ✕ (필요할 때 한 번씩) |
+| (호스트) Ollama | brew `ollama` | 로컬 LLM (`gemma4:12b`). AI 면접관 채점·꼬리질문 | ○ launchd (아래 **로컬 AI**) |
+| (호스트) whisper-server | brew `whisper-cpp` | 로컬 음성 전사 (발표 연습) | ○ launchd (아래 **로컬 AI**) |
 
 저장되는 앱 데이터는 **복습 기록 하나**다: server 가 SQLite 파일 `/data/study.db` 에 카드별 FSRS 상태와 평가 로그를 쓴다 (API.md §4). 카드 본문은 DB 에 복제하지 않는다. compose 는 `/data` 에 이름 있는 볼륨 `study-data` 를 붙인다 (아래 **백업**).
 
@@ -104,6 +106,78 @@ docker compose logs -f web server
 | web | `wget` 으로 `/` (alpine 이라 셸이 있다). web 에는 `/api/health` 가 없다 |
 | server | `CMD ["/app/study-server", "--healthcheck"]` (exec 형식). distroless 라 셸·curl 이 없어서 바이너리가 자기 `GET /api/health` 를 불러 2xx 면 0, 아니면 1 로 끝난다 (`server/src/healthcheck.rs`). 손으로: `docker compose exec server /app/study-server --healthcheck; echo $?` |
 
+## 로컬 AI (선택, 비용 $0)
+
+AI 면접관·화이트보드·발표 연습은 **이 Mac 에서 도는 모델만** 쓴다 (`docs/AI_INTERVIEWER.md`). 유료 API 키는 없다. 모델 서버 두 개는 GPU(Metal)를 써야 해서 컨테이너가 아니라 **호스트의 launchd 사용자 에이전트**로 띄우고, **127.0.0.1 에만** 바인딩한다. 컨테이너 server 는 `host.docker.internal` 로 닿는다. 꺼져 있으면 AI 화면은 자가평가로 진행한다 (`503 AI_UNAVAILABLE`).
+
+AI 라우트는 `STUDY_API_TOKEN` 이 있어야 생긴다. `.env` 에 토큰부터 넣는다.
+
+**1. Ollama** (모델 약 8 GB)
+
+```sh
+brew install ollama
+brew services start ollama            # ~/Library/LaunchAgents/homebrew.mxcl.ollama.plist, 127.0.0.1:11434
+ollama pull gemma4:12b
+```
+
+`OLLAMA_HOST=0.0.0.0` 이나 `OLLAMA_ORIGINS` 는 설정하지 않는다 (LAN 노출, 브라우저의 직접 호출 허용). 끄기: `brew services stop ollama`.
+
+**2. whisper-server** (모델 약 0.6 GB). whisper-server 는 모든 Origin 에 CORS 를 열어 주므로 아무 웹 페이지나 전사를 시킬 수 있다. 그래서 **비밀 경로**(`--request-path`)를 건다.
+
+```sh
+brew install whisper-cpp ffmpeg
+mkdir -p ~/.local/share/study-platform/models ~/.config/study-platform ~/Library/Logs/study-platform \
+  ~/Library/Caches/study-platform/whisper
+curl -fL -o ~/.local/share/study-platform/models/ggml-large-v3-turbo-q5_0.bin \
+  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+(umask 077; openssl rand -hex 16 > ~/.config/study-platform/stt-path-secret)
+echo "STUDY_STT_PATH_SECRET=$(cat ~/.config/study-platform/stt-path-secret)" >> .env
+```
+
+`~/Library/LaunchAgents/local.study-platform.whisper-server.plist` (권한 600). 비밀값은 plist 에 적지 않고 기동 때 파일에서 읽는다. `WorkingDirectory` 가 없으면 `--convert` 의 임시 WAV 를 `/` 에 쓰려다 실패한다.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.study-platform.whisper-server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string><string>-c</string>
+    <string>exec /opt/homebrew/bin/whisper-server --host 127.0.0.1 --port 8178 -l ko --convert -m "$HOME/.local/share/study-platform/models/ggml-large-v3-turbo-q5_0.bin" --request-path "/$(cat "$HOME/.config/study-platform/stt-path-secret")"</string>
+  </array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string></dict>
+  <key>WorkingDirectory</key><string>/Users/YOU/Library/Caches/study-platform/whisper</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>/Users/YOU/Library/Logs/study-platform/whisper-server.log</string>
+  <key>StandardErrorPath</key><string>/Users/YOU/Library/Logs/study-platform/whisper-server.log</string>
+</dict>
+</plist>
+```
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.study-platform.whisper-server.plist   # 켜기 (로그인 때 자동)
+launchctl bootout   gui/$(id -u)/local.study-platform.whisper-server                              # 끄기 (다음 로그인까지)
+# 영구히 끄려면 bootout 뒤 plist 를 다른 곳으로 옮긴다
+```
+
+**3. 확인**
+
+```sh
+lsof -nP -iTCP:11434 -iTCP:8178 -sTCP:LISTEN        # 둘 다 127.0.0.1 만
+curl -s -o /dev/null -w '%{http_code}\n' -F file=@a.wav http://127.0.0.1:8178/inference   # 404 (비밀 경로 없이)
+docker compose up -d server && docker compose logs server | grep -i "AI"                 # "local AI model ready"
+curl -s -H "Authorization: Bearer $STUDY_API_TOKEN" http://localhost:8091/api/ai/status   # {"available":true,…}
+```
+
+- `host.docker.internal` 은 Docker Desktop·Rancher Desktop 이 호스트 루프백으로 이어 준다 (Rancher Desktop 실측: `192.168.5.2` → 호스트 `127.0.0.1:11434`). compose 에 `extra_hosts: host.docker.internal:host-gateway` 를 **넣지 않는다**: 그러면 VM 의 브리지(`172.17.0.1`)로 바뀌어 루프백에 바인딩한 Ollama 에 닿지 않는다 (실측 `Connection refused`).
+- Linux 의 Docker Engine 에는 이 이름이 호스트 루프백으로 가지 않는다. 그때는 server 를 호스트에서 직접 띄운다: `make -f mk/rust.mk server-run` (기본 `STUDY_LLM_URL=http://127.0.0.1:11434`).
+- Mac 이 잠자면 AI 가 없다. 폰에서 쓸 때도 Mac 이 깨어 있어야 한다.
+
 ## 수집 파이프라인
 
 ```sh
@@ -183,6 +257,9 @@ docker compose down                               # 컨테이너·네트워크 �
 | 카드 페이지(`/questions`)만 500 | web 이 server 에 닿지 않는다. `docker compose ps server`, `docker compose logs web` 의 `ContentApiError` 주소 확인. `docker compose exec web wget -qO- http://server:8080/api/health` |
 | 빌드가 `mv next.config.ts` 에서 실패 | 앱 설정 파일 이름이나 형식(함수형 설정 등)이 바뀌었다. `Dockerfile` 의 standalone 래퍼를 맞춘다 |
 | pipeline `Permission denied` | `HOST_UID`·`HOST_GID` (위 Linux 안내) |
+| server 가 `STUDY_LLM_URL=… is not valid` 로 종료 | AI 주소는 `http://` + `127.0.0.1`·`localhost`·`[::1]`·`host.docker.internal` 만 받는다 (외부 호출 0 보장, API.md §8.1) |
+| `/api/ai/status` 가 `available: false` | `docker compose logs server` 의 `ai:` 줄. `cannot connect` 면 `brew services list`, `not pulled` 면 `ollama pull gemma4:12b`, `runs remotely` 면 클라우드 모델이다 (쓰지 않는다) |
+| whisper `FFmpeg conversion failed` | plist 에 `WorkingDirectory` 가 없다 (위 **로컬 AI** 2) |
 
 ## 앞으로 생길 것의 자리
 
@@ -191,5 +268,5 @@ docker compose down                               # 컨테이너·네트워크 �
 | 생길 것 (ARCHITECTURE) | compose | k8s |
 |---|---|---|
 | ~~Postgres~~ | 단일 사용자라 server 안의 SQLite 로 대신했다 (PR feat/progress-fsrs). 볼륨 `study-data` | PVC `study-platform-data` |
-| LLM 채점 키 | `.env` → `web.environment` | Secret `study-platform-web` (`k8s/secret.yaml.example`). Deployment 가 이미 선택적으로 읽는다 |
+| ~~LLM 채점 키~~ | 비용 $0 결정으로 없다. 로컬 모델 주소는 server 의 `STUDY_LLM_URL`·`STUDY_STT_URL` (위 **로컬 AI**) | k8s 는 호스트 GPU 가 없어 AI 기능을 켜지 않는다 |
 | 대시보드 API (API.md §6) | `lib/content/source.ts` 에 함수를 옮기면 compose 는 그대로 | 그대로 |

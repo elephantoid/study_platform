@@ -20,6 +20,10 @@ jobs:
       - run: npm run test:unit
       # 데모 로그인 토글을 켠 빌드(e2e 용). 그 외에는 배포 빌드와 같다.
       - run: npm run build:e2e
+      # 외부 유료 AI 호출 0 보장: 빌드한 브라우저 번들에 모델 서버 주소·유료 호스트가 없다 (docs/AI_INTERVIEWER.md §4.1).
+      - run: npx tsx --test tests/unit/no-paid-ai.test.ts
+        env:
+          REQUIRE_BUNDLE: "1"
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:

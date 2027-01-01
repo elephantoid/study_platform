@@ -33,8 +33,12 @@
 | 405 | `METHOD_NOT_ALLOWED` | 그 경로가 받지 않는 메서드 |
 | 409 | `MOCK_POOL_EMPTY` · `MOCK_SESSION_FINISHED` · `MOCK_ALREADY_ANSWERED` · `MOCK_NOTHING_ANSWERED` | 모의면접 세션 상태와 맞지 않는 쓰기 (§6) |
 | 413 | `PAYLOAD_TOO_LARGE` | 요청 본문이 1 KiB 초과 |
+| 429 | `AI_BUSY` | 로컬 모델 호출이 하나 돌고 하나 기다리는 중 (§8) |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 본문이 있는 요청의 `Content-Type` 이 `application/json` 이 아님 |
 | 500 | `STORAGE_ERROR` | DB 읽기·쓰기 실패. 원인은 서버 로그에만 남긴다 |
+| 502 | `AI_BAD_OUTPUT` | 로컬 모델 답이 잘렸거나 JSON 스키마에 맞지 않는다. 점수를 만들지 않는다 (§8) |
+| 503 | `AI_UNAVAILABLE` | Ollama 가 꺼졌거나 모델이 없거나 클라우드 모델이다. 화면은 자가평가로 진행한다 (§8) |
+| 504 | `AI_TIMEOUT` | 로컬 모델 호출 시간 초과 (턴 60 s, 채점·판독 180 s). 점수를 만들지 않는다 (§8) |
 
 `message` 는 요청의 무엇이 틀렸는지만 말한다. 파일 경로, 내부 상태, 스택은 넣지 않는다.
 
@@ -146,9 +150,13 @@
 | `STUDY_DB_PATH` | `data/study.db` | 복습 상태 SQLite 파일. 상위 디렉터리가 없으면 만든다. 컨테이너 이미지는 `/data/study.db` (볼륨) |
 | `STUDY_NEW_CARDS_PER_DAY` | `20` | 하루에 처음 보여 줄 새 카드 수 (0–1000). 큐 요청의 `newLimit` 이 이 요청만 덮어쓴다 |
 | `STUDY_UTC_OFFSET` | `+09:00` | "오늘"의 경계(자정)를 정하는 고정 UTC 오프셋 `±HH:MM`. 서머타임은 다루지 않는다 |
-| `STUDY_API_TOKEN` | (없음) | 설정하면 쓰기 요청에 Bearer 토큰 필수. 16자 이상. 비우면 꺼진다 (§4.5) |
+| `STUDY_API_TOKEN` | (없음) | 설정하면 쓰기 요청에 Bearer 토큰 필수. 16자 이상. 비우면 꺼진다 (§4.5). **AI 라우트(§8)는 이 값이 있을 때만 생긴다** |
+| `STUDY_LLM_URL` | `http://127.0.0.1:11434` | Ollama. `http` 만, 호스트는 `127.0.0.1`·`localhost`·`[::1]`·`host.docker.internal` 만. 그 밖이면 기동 실패 (§8.1) |
+| `STUDY_LLM_MODEL` | `gemma4:12b` | Ollama 모델 이름. `cloud` 가 들어간 이름은 기동 실패 |
+| `STUDY_STT_URL` | `http://127.0.0.1:8178` | whisper.cpp `whisper-server`. 규칙은 `STUDY_LLM_URL` 과 같다 |
+| `STUDY_STT_PATH_SECRET` | (없음) | `whisper-server --request-path` 의 비밀 경로 (16자 이상 `[A-Za-z0-9_-]`). 없으면 음성 입력이 꺼진다 |
 
-기본값은 레포 루트에서 실행한다고 가정한다 (`make -f mk/rust.mk server-run`). 시크릿은 `STUDY_API_TOKEN` 하나이고 로그·오류 메시지에 찍지 않는다.
+기본값은 레포 루트에서 실행한다고 가정한다 (`make -f mk/rust.mk server-run`). 시크릿은 `STUDY_API_TOKEN`·`STUDY_STT_PATH_SECRET` 이고 로그·오류 메시지·`Debug` 에 찍지 않는다.
 
 ## 4. 복습 (FSRS)
 
@@ -358,3 +366,34 @@ TODO (GRADER.md §6 순서상 아직 아님):
 | `POST /api/attempts` (open) | §5. mcq 는 구현됨 |
 
 CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards/:id` 다. 응답은 `QuestionView` 의 상위 집합이라 UI 는 경로만 바꾸면 된다. 경로를 하나로 맞추는 일은 공용 파일인 CONTRACT 변경 PR 로 한다.
+
+## 8. 로컬 AI (`docs/AI_INTERVIEWER.md`)
+
+비용 $0 결정: 모델은 이 Mac 의 Ollama(텍스트·이미지)와 whisper-server(음성)만 쓴다. 유료 제공자 SDK·키·호스트는 없다. AI 라우트는 `STUDY_API_TOKEN` 이 설정됐을 때만 등록되고, 모두 Bearer 토큰을 요구한다 (토큰이 없으면 `404 NOT_FOUND`).
+
+### `GET /api/ai/status`
+
+```json
+{ "available": true, "model": "gemma4:12b", "digest": "6114515d63c1…" }
+```
+
+`available: false` 면 `digest` 가 없다. 이유(꺼짐·모델 없음·클라우드)는 서버 로그에만 남긴다. 확인 결과는 60초 동안 재사용하고, 실패는 재사용하지 않는다.
+
+### 8.1 외부 호출 0 보장
+
+| 층 | 규칙 | 테스트 |
+|---|---|---|
+| 설정 | AI URL 은 `http` + 루프백(또는 `host.docker.internal`)만. 자격 증명·경로·쿼리 거부 | `server/tests/ai.rs` `ai_urls_must_stay_on_this_machine` |
+| 모델 | `/api/tags` 에 있고 `remote_host`·`remote_model` 이 비었으며 이름에 `cloud` 가 없는 모델만 부른다 | `remote_or_missing_models_are_not_called`, `ollama.rs` 단위 |
+| 의존성·코드 | reqwest 만, **TLS 스택 없이** 빌드 (`https` 로는 연결 자체가 안 된다). 환경변수 프록시 무시, 리다이렉트 따르지 않음 | `tests/unit/no-paid-ai.test.ts` (잠금 파일·소스·빌드 번들), `redirects_are_not_followed` |
+| 실행 중 | 요청에서 URL 을 받지 않는다. 가짜 Ollama 가 받은 요청의 Host 가 루프백 | `chat_sends_a_local_structured_request_and_validates_the_answer` |
+
+### 8.2 자원 상한
+
+| 상한 | 값 |
+|---|---|
+| 동시 호출 | 1개 실행 + 1개 대기. 그 이상은 `429 AI_BUSY` |
+| 시간 | 턴 60 s, 채점·판독 180 s (대기 시간은 따로 같은 만큼) → `504 AI_TIMEOUT` |
+| 출력 | `num_predict` 턴 1024, 채점·판독 4096. 잘리면 `502 AI_BAD_OUTPUT` |
+| 응답 크기 | Ollama 응답 1 MiB |
+| 호출 옵션 | `temperature 0`, 고정 `seed`, `num_ctx 16384`, `format` = 응답 JSON 스키마, `think` 는 턴 끔·채점 켬 |

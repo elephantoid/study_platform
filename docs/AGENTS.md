@@ -32,7 +32,7 @@
 | 2 | (스크립트) `ingest extract` | boost-devs Q/A 를 concept 카드로 추출, 토픽 가중치로 직무 태깅 | raw repo md → `content/questions/`, `content/notes/` (draft) | – | **LLM 없음**. 원본이 균일한 구조라 규칙으로 충분하다 (M2 에서 haiku subagent 계획을 대체). 다른 MIT 레포는 구조가 달라 미적용 | `pipeline/` Python CLI |
 | 4 | `question-generator` | 강의 구간에서 서술형 면접 문항·모범답안·rubric 생성 (RS·Agent 직무 보강) | `raw/yt/<lectureId>.md` → `content/questions/<topicId>/<lectureId>-qNN.md` | Read, Write, Glob | sonnet | CC subagent, 정의: `.claude/agents/question-generator.md`. manifest 구간 id 로 바로 참조한다 |
 | 5 | `content-critic` | 사실 오류·중복·라이선스 위반·난이도 판정 → pass/fail + 사유 | draft md → 판정 JSON | Read, Grep | 생성 모델과 다른 계열 (Gemini 또는 `ai review`) | 외부 위임 |
-| 6 | 런타임 `grader` | 서술형 답안을 rubric 으로 채점하고 피드백 생성. `mustHave` 는 문자열이 아니라 **의미 일치**로 판정한다 (영어 키워드 ↔ 한국어 답) | 답안 + rubric → score, feedback | 없음 (구조화 출력) | `anthropic/claude-haiku-5-5` 기본, 낮은 확신이면 `claude-sonnet-5-5` 로 승급 | 앱 서버 (AI SDK + Gateway) |
+| 6 | 런타임 `grader` | 서술형 답안을 rubric 으로 채점하고 피드백 생성. `mustHave` 는 문자열이 아니라 **의미 일치**로 판정한다 (영어 키워드 ↔ 한국어 답) | 답안 + rubric → score, feedback | 없음 (구조화 출력) | **로컬 Ollama `gemma4:12b`** (채점 thinking 켬). 유료 모델 없음 (비용 $0, `docs/AI_INTERVIEWER.md` 결정 9) | server (`server/src/ai/`, 루프백만) |
 
 - LLM 이 필요한 단계만 에이전트로 정의한다 (현재 CC 는 4 하나). 각 파일의 `description` 은 "언제 부르는가" 한 문장으로 쓴다.
 - 쓰기 경로는 `content/` 로 제한한다. 앱 코드·설정은 에이전트가 건드리지 않는다.

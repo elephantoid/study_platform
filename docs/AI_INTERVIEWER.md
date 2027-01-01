@@ -137,7 +137,7 @@ macOS 한국어 음성(`say -v Yuna`)으로 만든 43초 발표문과, 그것을
 ```
 
 - **답·전사·이미지가 이 Mac 밖으로 나가지 않는다.** 1판 §3.2(제3자 전송·보존 설정 확인)는 필요 없어졌다. 그래서 "OpenAI·Anthropic 데이터 보관 설정 확인" 미확인 항목도 **대상이 사라졌다**.
-- Ollama·whisper-server 는 기본값대로 **127.0.0.1 에만** 바인딩한다. `OLLAMA_HOST=0.0.0.0` 을 쓰지 않는다. Docker Desktop 의 `host.docker.internal` 이 호스트 루프백에 닿는지는 A1 에서 확인한다. 닿지 않으면 server 를 호스트에서 직접 띄우는 구성(`make server-run`)으로 바꾼다.
+- Ollama·whisper-server 는 기본값대로 **127.0.0.1 에만** 바인딩한다. `OLLAMA_HOST=0.0.0.0` 을 쓰지 않는다. **[A1 실측]** Rancher Desktop 의 기본 `host.docker.internal`(`192.168.5.2`)은 호스트 `127.0.0.1` 의 Ollama·whisper-server 에 닿는다. 반대로 `extra_hosts: host.docker.internal:host-gateway` 를 넣으면 VM 브리지(`172.17.0.1`)로 바뀌어 **닿지 않는다**(Connection refused). 그래서 A1 은 §7 계획과 달리 `extra_hosts` 를 넣지 않는다. Linux Docker Engine 에서는 server 를 호스트에서 직접 띄운다(`make server-run`).
 - 저장 정책은 1판 §3.1 그대로다: 답·꼬리질문·전사·점수·인용은 SQLite 에 무기한(세션 삭제 API 제공), **원본 이미지·오디오는 저장하지 않는다**, 이미지는 브라우저에서 긴 변 1568px JPEG 로 재인코딩해 EXIF 를 지운다.
 - 공개 레포다. 평가 세트·fixture 에는 합성 답안만 쓴다 (GRADER R4).
 
@@ -197,7 +197,7 @@ macOS 한국어 음성(`say -v Yuna`)으로 만든 43초 발표문과, 그것을
 
 | # | PR | 내용 | 예상 크기 |
 |---|---|---|---|
-| **A1** | `feat(server)` 로컬 AI 연결 | `Config`: `STUDY_LLM_URL`(기본 `http://127.0.0.1:11434`)·`STUDY_LLM_MODEL`(기본 `gemma4:12b`)·`STUDY_STT_URL`(기본 `http://127.0.0.1:8178`)·`STUDY_STT_PATH_SECRET`(비밀값, `Debug` 가림), 루프백 허용 목록, `reqwest` 기반 Ollama 클라이언트(`/api/chat` + `format` + `think`), 기동 때 `/api/tags` 로 모델·digest 확인, 클라우드 모델 차단, 세마포어·시간 제한, AI 라우트는 토큰 있을 때만, **외부 호출 0 보장 테스트 4종**(§4.1), SELF_HOSTING 에 호스트 서비스 안내(`brew services start ollama`, whisper-server launchd), compose 의 server 에 `extra_hosts: host.docker.internal:host-gateway` | ±450 |
+| **A1** | `feat(server)` 로컬 AI 연결 | `Config`: `STUDY_LLM_URL`(기본 `http://127.0.0.1:11434`)·`STUDY_LLM_MODEL`(기본 `gemma4:12b`)·`STUDY_STT_URL`(기본 `http://127.0.0.1:8178`)·`STUDY_STT_PATH_SECRET`(비밀값, `Debug` 가림), 루프백 허용 목록, `reqwest` 기반 Ollama 클라이언트(`/api/chat` + `format` + `think`), 기동 때 `/api/tags` 로 모델·digest 확인, 클라우드 모델 차단, 세마포어·시간 제한, AI 라우트는 토큰 있을 때만, **외부 호출 0 보장 테스트 4종**(§4.1), SELF_HOSTING 에 호스트 서비스 안내(`brew services start ollama`, whisper-server launchd), compose 의 server 에 AI env·`mem_limit` 256m (~~`extra_hosts`~~ — §3 A1 실측으로 뺌) | ±450 |
 | **A2** | `feat(server)` AI 면접관 세션 API | 1판과 같음 (세션·턴·점수 테이블, `mock_answer.ai_score`, 선택 규칙, 인용 검증, 준비도 AI 점수 기준). 추가: **GRADER 평가 세트를 로컬 모델로 실행**해 `gemma4:12b` 대 `qwen3:8b` 를 고르고 결과를 PR 에 붙인다 | ±850 |
 | **A3** | `feat(ui)` AI 면접관 화면 | 1판과 같음. 외부 전송 동의 화면은 **빼고**, 대신 "로컬 모델 채점 — 참고용 한계" 안내를 첫 실행 때 1회 | ±650 |
 | **B1** | `feat` 화이트보드 (설계) | 1판 + §5.4 의 판독 수정·텍스트 경로 | ±600 |

@@ -1,16 +1,22 @@
 //! Configuration from environment variables. Defaults assume the repository root as the
-//! working directory (`make -f mk/rust.mk run`). The only secret is `STUDY_API_TOKEN`; its
-//! `Debug` output is redacted.
+//! working directory (`make -f mk/rust.mk run`). The secrets are `STUDY_API_TOKEN` and
+//! `STUDY_STT_PATH_SECRET`; their `Debug` output is redacted.
 
 use std::net::IpAddr;
 use std::path::PathBuf;
 
 use chrono::FixedOffset;
+use reqwest::Url;
 
 /// Upper bound of `STUDY_NEW_CARDS_PER_DAY` and of the queue's `newLimit`.
 pub const MAX_NEW_CARDS_PER_DAY: u32 = 1000;
 /// Shortest accepted `STUDY_API_TOKEN`.
 pub const MIN_TOKEN_LEN: usize = 16;
+/// Shortest accepted `STUDY_STT_PATH_SECRET`.
+pub const MIN_STT_SECRET_LEN: usize = 16;
+/// The only hosts an AI URL may name (`docs/AI_INTERVIEWER.md` §4.1). `host.docker.internal`
+/// is the container's name for the host's loopback (Docker Desktop, Rancher Desktop).
+pub const LOCAL_AI_HOSTS: [&str; 4] = ["127.0.0.1", "localhost", "[::1]", "host.docker.internal"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -33,6 +39,78 @@ pub struct Config {
     pub utc_offset: FixedOffset,
     /// `STUDY_API_TOKEN`. When set, write requests need `Authorization: Bearer <token>`.
     pub api_token: Option<ApiToken>,
+    /// Local model servers. Used only when `api_token` is set (AI routes need it).
+    pub ai: AiConfig,
+}
+
+/// Where the local model servers are. Every URL is checked by [`local_url`]: `http` only,
+/// loopback (or `host.docker.internal`) only, so no setting can point a call off this machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AiConfig {
+    /// `STUDY_LLM_URL`, default `http://127.0.0.1:11434` (Ollama).
+    pub llm_url: Url,
+    /// `STUDY_LLM_MODEL`, default `gemma4:12b`. Ollama cloud models are refused.
+    pub llm_model: String,
+    /// `STUDY_STT_URL`, default `http://127.0.0.1:8178` (whisper.cpp `whisper-server`).
+    pub stt_url: Url,
+    /// `STUDY_STT_PATH_SECRET`: the `--request-path` of `whisper-server`. Without it speech
+    /// input is off (the server would otherwise answer any web page, `docs/AI_INTERVIEWER.md` T3).
+    pub stt_path_secret: Option<SttPathSecret>,
+}
+
+/// URL path segment that `whisper-server --request-path` requires. Never printed.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SttPathSecret(String);
+
+impl SttPathSecret {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for SttPathSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SttPathSecret(<redacted>)")
+    }
+}
+
+/// An Ollama model name that runs on this machine. `…:cloud` and `…-cloud` tags (and any name
+/// containing `cloud`) hand inference to Ollama's cloud, so they are refused outright.
+#[must_use]
+pub fn is_cloud_model_name(name: &str) -> bool {
+    name.to_ascii_lowercase().contains("cloud")
+}
+
+/// Parses an AI server URL and keeps it only if it stays on this machine.
+fn local_url(var: &'static str, raw: Option<String>, default: &str) -> Result<Url, ConfigError> {
+    let value = raw
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| default.into());
+    let err = |reason: &str| ConfigError {
+        var,
+        value: value.clone(),
+        reason: reason.into(),
+    };
+    let url = Url::parse(&value).map_err(|e| err(&e.to_string()))?;
+    if url.scheme() != "http" {
+        return Err(err(
+            "only http:// is allowed (the model servers run on this machine)",
+        ));
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(err("must not carry credentials"));
+    }
+    if !matches!(url.path(), "" | "/") || url.query().is_some() || url.fragment().is_some() {
+        return Err(err("must be scheme://host:port only"));
+    }
+    match url.host_str() {
+        Some(h) if LOCAL_AI_HOSTS.contains(&h) => Ok(url),
+        _ => Err(err(&format!(
+            "host must be one of {} (no external AI calls, docs/AI_INTERVIEWER.md §4.1)",
+            LOCAL_AI_HOSTS.join(", ")
+        ))),
+    }
 }
 
 /// Bearer token for write requests. Never printed.
@@ -82,6 +160,55 @@ fn parse_offset(s: &str) -> Option<FixedOffset> {
         return None;
     }
     FixedOffset::east_opt(sign * (h * 3600 + m * 60))
+}
+
+/// The `STUDY_LLM_*`/`STUDY_STT_*` part of [`Config::from_lookup`].
+fn ai_from_lookup(get: &impl Fn(&str) -> Option<String>) -> Result<AiConfig, ConfigError> {
+    let llm_model = get("STUDY_LLM_MODEL")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "gemma4:12b".into());
+    if is_cloud_model_name(&llm_model)
+        || llm_model.len() > 200
+        || !llm_model.bytes().all(|b| b.is_ascii_graphic())
+    {
+        return Err(ConfigError {
+            var: "STUDY_LLM_MODEL",
+            value: llm_model,
+            reason: "must be a local Ollama model name (cloud models are refused)".into(),
+        });
+    }
+    let stt_path_secret = match get("STUDY_STT_PATH_SECRET").filter(|v| !v.is_empty()) {
+        None => None,
+        Some(v)
+            if v.len() < MIN_STT_SECRET_LEN
+                || !v
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') =>
+        {
+            return Err(ConfigError {
+                var: "STUDY_STT_PATH_SECRET",
+                value: "<redacted>".into(),
+                reason: format!(
+                    "must be at least {MIN_STT_SECRET_LEN} characters of [A-Za-z0-9_-]"
+                ),
+            });
+        }
+        Some(v) => Some(SttPathSecret(v)),
+    };
+    Ok(AiConfig {
+        llm_url: local_url(
+            "STUDY_LLM_URL",
+            get("STUDY_LLM_URL"),
+            "http://127.0.0.1:11434",
+        )?,
+        llm_model,
+        stt_url: local_url(
+            "STUDY_STT_URL",
+            get("STUDY_STT_URL"),
+            "http://127.0.0.1:8178",
+        )?,
+        stt_path_secret,
+    })
 }
 
 impl Config {
@@ -155,6 +282,8 @@ impl Config {
             Some(v) => Some(ApiToken(v)),
         };
 
+        let ai = ai_from_lookup(&get)?;
+
         Ok(Self {
             content_dir: path("STUDY_CONTENT_DIR", "content"),
             private_content_dir: get("STUDY_PRIVATE_CONTENT_DIR")
@@ -172,6 +301,7 @@ impl Config {
             new_cards_per_day,
             utc_offset,
             api_token,
+            ai,
         })
     }
 }
@@ -195,6 +325,51 @@ mod tests {
         assert_eq!(c.new_cards_per_day, 20);
         assert_eq!(c.utc_offset.local_minus_utc(), 9 * 3600);
         assert!(c.api_token.is_none());
+        assert_eq!(c.ai.llm_url.as_str(), "http://127.0.0.1:11434/");
+        assert_eq!(c.ai.llm_model, "gemma4:12b");
+        assert_eq!(c.ai.stt_url.as_str(), "http://127.0.0.1:8178/");
+        assert!(c.ai.stt_path_secret.is_none());
+    }
+
+    fn ai_url(var: &'static str, v: &str) -> Result<Config, ConfigError> {
+        let v = v.to_owned();
+        Config::from_lookup(move |k| (k == var).then(|| v.clone()))
+    }
+
+    #[test]
+    fn cloud_and_odd_model_names_are_refused() {
+        for bad in [
+            "gpt-oss:120b-cloud",
+            "qwen3-coder:480b-cloud",
+            "gemma4:cloud",
+            "x:CLOUD",
+            "a b",
+        ] {
+            assert!(ai_url("STUDY_LLM_MODEL", bad).is_err(), "{bad}");
+        }
+        let c = ai_url("STUDY_LLM_MODEL", "qwen3:8b").unwrap();
+        assert_eq!(c.ai.llm_model, "qwen3:8b");
+    }
+
+    #[test]
+    fn stt_secret_is_checked_and_redacted() {
+        for bad in [
+            "short",
+            "has space in it 1234",
+            "slash/is/not/allowed/x",
+            "ünicode-secret-1234",
+        ] {
+            let e = ai_url("STUDY_STT_PATH_SECRET", bad)
+                .unwrap_err()
+                .to_string();
+            assert!(!e.contains(bad), "{e}");
+        }
+        let c = ai_url("STUDY_STT_PATH_SECRET", "test-stt-path-secret-fixture").unwrap();
+        assert_eq!(
+            c.ai.stt_path_secret.as_ref().unwrap().as_str(),
+            "test-stt-path-secret-fixture"
+        );
+        assert!(!format!("{c:?}").contains("fixture"));
     }
 
     #[test]

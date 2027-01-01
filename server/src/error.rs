@@ -38,6 +38,15 @@ pub enum ApiError {
     /// A mock write that conflicts with the session's state (`code`, message).
     #[error("{1}")]
     MockConflict(&'static str, &'static str),
+    /// The local model server is down, or the model is missing or remote (docs/API.md §8).
+    #[error("the local AI model is unavailable; continue with self-scoring")]
+    AiUnavailable,
+    #[error("the local AI model is busy; try again in a minute")]
+    AiBusy,
+    #[error("the local AI model took too long; nothing was scored")]
+    AiTimeout,
+    #[error("the local AI model gave an unusable answer; nothing was scored")]
+    AiBadOutput,
 }
 
 impl ApiError {
@@ -55,8 +64,11 @@ impl ApiError {
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::GraderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::GraderUnavailable | Self::AiUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::MockConflict(..) => StatusCode::CONFLICT,
+            Self::AiBusy => StatusCode::TOO_MANY_REQUESTS,
+            Self::AiTimeout => StatusCode::GATEWAY_TIMEOUT,
+            Self::AiBadOutput => StatusCode::BAD_GATEWAY,
         }
     }
 
@@ -76,6 +88,10 @@ impl ApiError {
             Self::GraderUnavailable => "GRADER_UNAVAILABLE",
             Self::MockSessionNotFound => "MOCK_SESSION_NOT_FOUND",
             Self::MockConflict(code, _) => code,
+            Self::AiUnavailable => "AI_UNAVAILABLE",
+            Self::AiBusy => "AI_BUSY",
+            Self::AiTimeout => "AI_TIMEOUT",
+            Self::AiBadOutput => "AI_BAD_OUTPUT",
         }
     }
 

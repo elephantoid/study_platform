@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
+use crate::ai::Llm;
 use crate::content::Store;
 use crate::content::model::{
     Attribution, Card, CardType, Difficulty, FollowUp, Interview, ReviewTarget, RoleId, Status,
@@ -33,6 +34,8 @@ status=draft|reviewed|published, standard=<examStandard>[,<examStandard>…], li
 pub struct AppState {
     pub store: Arc<Store>,
     pub review: Arc<Review>,
+    /// Local model client; `None` when AI routes are off (no `STUDY_API_TOKEN`).
+    pub ai: Option<Arc<Llm>>,
 }
 
 impl FromRef<AppState> for Arc<Store> {
@@ -41,9 +44,20 @@ impl FromRef<AppState> for Arc<Store> {
     }
 }
 
+/// Router without AI routes.
 pub fn router(store: Arc<Store>, review: Arc<Review>) -> Router {
-    Router::new()
-        .route("/api/health", get(health))
+    router_with_ai(store, review, None)
+}
+
+/// Router with AI routes when both `ai` and `STUDY_API_TOKEN` are present; without a token
+/// the AI routes are not registered at all (`docs/AI_INTERVIEWER.md` decision 7).
+pub fn router_with_ai(store: Arc<Store>, review: Arc<Review>, ai: Option<Arc<Llm>>) -> Router {
+    let ai = ai.filter(|_| review.api_token.is_some());
+    let mut app = Router::new();
+    if ai.is_some() {
+        app = app.route("/api/ai/status", get(crate::ai::http::status));
+    }
+    app.route("/api/health", get(health))
         .route("/api/topics", get(topics))
         .route("/api/cards", get(list_cards))
         .route("/api/cards/{id}", get(get_card))
@@ -77,7 +91,7 @@ pub fn router(store: Arc<Store>, review: Arc<Review>) -> Router {
             HeaderValue::from_static("nosniff"),
         ))
         .layer(TraceLayer::new_for_http())
-        .with_state(AppState { store, review })
+        .with_state(AppState { store, review, ai })
 }
 
 #[derive(Serialize)]
