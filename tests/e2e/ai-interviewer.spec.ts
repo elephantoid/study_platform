@@ -72,9 +72,13 @@ test.describe("AI 모드", () => {
 
   async function open(page: Page) {
     await page.goto(URL);
+    // 안내·본문은 hydration 뒤에야 그려진다 (서버 렌더는 둘 다 없음). 둘 중 하나가 보일 때까지 기다린 뒤 고른다
+    // (바로 isVisible() 로 보면 안내가 뜨기 전이라 건너뛰고, 뒤늦게 뜬 안내가 시작 버튼을 가린다).
     const ok = page.getByTestId("ai-notice-ok");
-    if (await ok.isVisible().catch(() => false)) await ok.click();
-    await page.getByTestId("ai-start").click();
+    const start = page.getByTestId("ai-start");
+    await expect(ok.or(start).first()).toBeVisible();
+    if (await ok.isVisible()) await ok.click();
+    await start.click();
     await expect(page.getByTestId("ai-question").first()).toHaveAttribute("data-target", "main");
   }
 
