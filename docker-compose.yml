@@ -107,7 +107,8 @@ services:
     restart: unless-stopped
     init: true
     read_only: true
-    tmpfs: [/tmp]
+    # 후보 코드가 쓰는 유일한 곳. 크기·inode 상한 (파일 하나는 rlimit 1 MB). 못 지우면 judge 가 재시작해 새로 받는다.
+    tmpfs: ["/tmp:size=64m,nr_inodes=8192"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 64

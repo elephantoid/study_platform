@@ -23,9 +23,9 @@ jobs:
         run: |
           set -euo pipefail
           # docker-compose.yml 의 judge 서비스와 같은 제한.
-          docker run -d --name judge --network none --read-only --tmpfs /tmp --cap-drop ALL \
+          docker run -d --name judge --network none --read-only --tmpfs /tmp:size=64m,nr_inodes=8192 --cap-drop ALL \
             --security-opt no-new-privileges --pids-limit 64 --memory 256m --cpus 0.5 --init \
-            -v judge-sock:/run/judge study-judge:ci
+            --restart unless-stopped -v judge-sock:/run/judge study-judge:ci
           # Landlock 이 없으면 judge 는 뜨지 않는다 (후보 코드가 소켓을 지우거나 judge 에 신호를 보내지 못하게).
           for i in $(seq 30); do
             test "$(docker inspect -f '{{.State.Health.Status}}' judge)" = healthy && break

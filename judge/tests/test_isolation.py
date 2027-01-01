@@ -1,7 +1,8 @@
 """The judge under its real limits (docs/AI_INTERVIEWER.md §7.2 "판정 격리"). Linux container only:
 
-    docker run -d --name judge --network none --read-only --tmpfs /tmp --cap-drop ALL \
-      --security-opt no-new-privileges --pids-limit 64 --memory 256m -v judge-sock:/run/judge study-judge
+    docker run -d --name judge --network none --read-only --tmpfs /tmp:size=64m,nr_inodes=8192 --cap-drop ALL \
+      --security-opt no-new-privileges --pids-limit 64 --memory 256m --restart unless-stopped --init \
+      -v judge-sock:/run/judge study-judge
     docker run --rm --network none -v judge-sock:/run/judge --entrypoint python3 study-judge /app/tests/test_isolation.py
 
 Talks to the running judge over its socket, like the server does.
@@ -10,15 +11,33 @@ Talks to the running judge over its socket, like the server does.
 import json
 import os
 import socket
+import sys
+import time
 import unittest
 from pathlib import Path
 
 SOCKET = os.environ.get("JUDGE_SOCKET", "/run/judge/judge.sock")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # /app in the image: child.landlock_abi
+import child  # noqa: E402
+
+LANDLOCK_ABI = child.landlock_abi()  # same kernel as the judge container
 TESTS = Path(__file__).with_name("pair_sum_test.py").read_text()
 GOOD = "def pair_sum(a, t):\n    lo, hi = 0, len(a) - 1\n    while lo < hi:\n        s = a[lo] + a[hi]\n        if s == t:\n            return [lo, hi]\n        lo, hi = (lo + 1, hi) if s < t else (lo, hi - 1)\n    return None\n"
 
 
-def ask(code: str) -> dict:
+def ask(code: str, wait: float = 0) -> dict:
+    """One run. `wait` > 0 retries while the judge restarts (after it chose to exit)."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return _ask(code)
+        except (OSError, ValueError):
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.5)
+
+
+def _ask(code: str) -> dict:
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(30)
         s.connect(SOCKET)
@@ -104,6 +123,23 @@ class Isolation(unittest.TestCase):
         self.assertNotIn("done", r["firstFailure"]["actual"], r)
         self.assert_still_judges()
 
+    def test_a_chmod_of_the_socket_or_its_directory_is_undone(self):
+        # Landlock does not cover chmod; the judge restores the modes after every run.
+        r = first_answer(
+            "import os\n"
+            "out = []\n"
+            "for p in (%r, '/run/judge'):\n"
+            "    try:\n"
+            "        os.chmod(p, 0)\n"
+            "        out.append('chmod')\n"
+            "    except OSError as e:\n"
+            "        out.append(type(e).__name__)\n"
+            "return out" % SOCKET
+        )
+        self.assertIn("passed", r)
+        self.assert_still_judges()
+
+    @unittest.skipUnless(LANDLOCK_ABI >= 6, "signal scoping needs Landlock ABI 6 (Linux 6.12+)")
     def test_the_judge_cannot_be_signalled(self):
         r = first_answer(
             "import os, signal\n"
@@ -116,15 +152,31 @@ class Isolation(unittest.TestCase):
         self.assertNotEqual(r["firstFailure"]["actual"], '"sent"', r)
         self.assert_still_judges()
 
-    def test_candidate_code_cannot_queue_runs(self):
+    def test_candidate_code_cannot_talk_to_the_judge(self):
+        # A peer inside the judge's PID namespace is dropped before a byte is read: neither a
+        # full request (would queue a run) nor a half one (would run its "tests" after this run,
+        # outside the sandbox) gets anywhere.
         r = first_answer(
             "import socket, json\n"
-            "s = socket.socket(socket.AF_UNIX)\n"
-            f"s.connect({SOCKET!r})\n"
-            "s.sendall(json.dumps({'code': 'x', 'tests': 'x'}).encode() + b'\\n')\n"
-            "return s.recv(1000).decode()"
+            "out = []\n"
+            "for tail in (b'\\n', b''):\n"
+            "    s = socket.socket(socket.AF_UNIX)\n"
+            f"    s.connect({SOCKET!r})\n"
+            "    try:\n"
+            "        s.sendall(json.dumps({'code': 'x', 'tests': 'ENTRY = 1'}).encode() + tail)\n"
+            "        out.append(s.recv(1000).decode() or 'closed')\n"
+            "    except OSError:\n"
+            "        out.append('closed')\n"
+            "return out"
         )
-        self.assertIn("busy", r["firstFailure"]["actual"], r)
+        self.assertEqual(r["firstFailure"]["actual"], '["closed", "closed"]', r)
+        self.assert_still_judges()
+
+    def test_deep_leftovers_do_not_stop_the_judge(self):
+        # If rmtree ever fails on what a run left, the judge exits and the restart policy gives
+        # it a fresh tmpfs; either way the next run works.
+        first_answer("import os\nfor _ in range(1500):\n    os.mkdir('d')\n    os.chdir('d')\nreturn 'deep'")
+        self.assertEqual(ask(GOOD, wait=30)["result"]["passed"], 4)
 
 
 if __name__ == "__main__":

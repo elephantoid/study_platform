@@ -16,11 +16,18 @@ Trust split:
   process compares them with the expected values. So the child can neither read the answers nor
   forge a pass: printing the right outputs is solving the problem.
 - One run at a time. A request that arrives during a run is answered `busy` at once (so candidate
-  code that connects to this socket cannot queue more runs). After every run, every process this
+  code that connects to this socket cannot queue more runs). In container mode a peer inside this
+  container's PID namespace (candidate code, or anything it left) is refused before a byte is
+  read: the server lives in another container, so the kernel reports its pid as 0 here.
+  Otherwise a half-sent request could wait for the run to end and then have its "tests" executed
+  here, outside the sandbox. After every run, every process this
   process did not start is killed (`--reap-all`, container mode) or at least the child's group.
 - Container mode (`--reap-all`) also needs Landlock: the child may write only inside its temp dir
   (so it cannot unlink or replace this socket, same uid or not) and, on Landlock ABI 6+, cannot
-  signal processes outside its own domain. Without Landlock the judge refuses to start.
+  signal processes outside its own domain. Without Landlock the judge refuses to start. Below
+  ABI 6 the child can still kill this process; the restart policy brings it back (a self-inflicted
+  outage, nothing leaks). Landlock does not cover chmod, so after every run this process puts the
+  socket and its directory back to 0600/0700 (it owns both) before it checks the socket inode.
 """
 
 from __future__ import annotations
@@ -29,8 +36,11 @@ import argparse
 import json
 import math
 import os
+import shutil
 import signal
+import socket
 import socketserver
+import struct
 import subprocess
 import sys
 import tempfile
@@ -52,6 +62,7 @@ SANDBOX_FAILED = 3  # child exit code: the sandbox could not be applied, nothing
 _LOCK = threading.Lock()
 _REAP_ALL = False
 _SOCKET: tuple[Path, int, int] | None = None  # (path, st_dev, st_ino) of the socket this process bound
+_DIRTY = False  # a run left files behind that could not be removed
 
 
 class JudgeError(Exception):
@@ -144,70 +155,94 @@ def _collect() -> None:
             return
 
 
+def _restore_modes(path: Path) -> None:
+    """Undo a chmod of the socket or its directory (Landlock does not stop chmod on own files)."""
+    for p, mode in ((path.parent, 0o700), (path, 0o600)):
+        try:
+            os.chmod(p, mode, follow_symlinks=False)
+        except (OSError, NotImplementedError):
+            pass
+
+
 def _socket_intact() -> bool:
     if _SOCKET is None:
         return True
     path, dev, ino = _SOCKET
+    _restore_modes(path)
     try:
         st = path.lstat()
     except OSError:
         return False
-    return (st.st_dev, st.st_ino) == (dev, ino)
+    return (st.st_dev, st.st_ino) == (dev, ino) and (st.st_mode & 0o777) == 0o600
 
 
 def run(code: str, tests: str) -> dict:
     """Run candidate `code` against a hidden test file. Result keys: passed, total, timedOut,
     and at most one of compileError / firstFailure."""
+    global _DIRTY
     if not isinstance(code, str) or not code.strip() or len(code.encode()) > MAX_CODE_BYTES:
         raise JudgeError(f"code must be 1..{MAX_CODE_BYTES} bytes")
     entry, cases, compare = load_tests(tests)
     total = len(cases)
-    with tempfile.TemporaryDirectory(prefix="judge-") as work:
-        Path(work, "input.json").write_text(json.dumps({"code": code, "entry": entry, "inputs": [a for a, _ in cases]}))
-        env = {"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0", "HOME": work, "TMPDIR": work, "LANG": "C.UTF-8"}
-        # Outside `work` (the only place the sandboxed child may write) and unlinked at once:
-        # this process reads back from its own fd, never by path (no FIFO or symlink swap).
-        with tempfile.TemporaryFile() as result, open(os.devnull, "wb") as err:
-            limits = json.dumps(
-                {"cpu": CPU_SECONDS, "memory": MEMORY_BYTES, "file": FILE_BYTES, "out": result.fileno(), "sandbox": _REAP_ALL}
-            )
-            started = time.monotonic()
-            child = subprocess.Popen(
-                [sys.executable, "-I", "-S", "-B", str(CHILD), limits],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
-                cwd=work, env=env, start_new_session=True, close_fds=True, pass_fds=(result.fileno(),),
-            )
-            timed_out = False
-            try:
-                child.wait(timeout=WALL_SECONDS)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-            finally:
-                _reap(child)
-            elapsed = time.monotonic() - started
-            if child.returncode == SANDBOX_FAILED:
-                raise JudgeError("sandbox unavailable")
-            # A CPU-limit kill (SIGXCPU/SIGKILL) is a timeout too.
-            if child.returncode in (-signal.SIGXCPU, -signal.SIGKILL):
-                timed_out = True
-            result.seek(0)
-            raw = result.read(FILE_BYTES + 1)
-        results, compile_error = [], None
-        # LF only: str.splitlines() also splits on U+2028 etc., which json.dumps(ensure_ascii=False) leaves raw.
-        lines = [ln for ln in raw.decode("utf-8", errors="replace").split("\n") if ln]
-        for line in lines:
-            try:
-                item = json.loads(line)
-            except ValueError:
-                item = {"error": "출력을 읽지 못했습니다"}
-            if not isinstance(item, dict):
-                item = {"error": "출력을 읽지 못했습니다"}
-            if "compileError" in item:
-                compile_error = str(item["compileError"])[:SHOW]
-                break
-            results.append(item)
-            if len(results) == total:
-                break
+    work = tempfile.mkdtemp(prefix="judge-")
+    try:
+        return _run_in(work, code, entry, cases, compare, total)
+    finally:
+        # Candidate code can leave what rmtree cannot remove (e.g. a directory chain deeper than
+        # the recursion limit). Leaving it would pile up run after run: stop instead, and the
+        # restart policy starts over with an empty tmpfs.
+        try:
+            shutil.rmtree(work)
+        except BaseException:  # noqa: BLE001 — RecursionError included
+            _DIRTY = True
+
+
+def _run_in(work: str, code: str, entry: str, cases: list, compare, total: int) -> dict:
+    Path(work, "input.json").write_text(json.dumps({"code": code, "entry": entry, "inputs": [a for a, _ in cases]}))
+    env = {"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0", "HOME": work, "TMPDIR": work, "LANG": "C.UTF-8"}
+    # Outside `work` (the only place the sandboxed child may write) and unlinked at once:
+    # this process reads back from its own fd, never by path (no FIFO or symlink swap).
+    with tempfile.TemporaryFile() as result, open(os.devnull, "wb") as err:
+        limits = json.dumps(
+            {"cpu": CPU_SECONDS, "memory": MEMORY_BYTES, "file": FILE_BYTES, "out": result.fileno(), "sandbox": _REAP_ALL}
+        )
+        started = time.monotonic()
+        child = subprocess.Popen(
+            [sys.executable, "-I", "-S", "-B", str(CHILD), limits],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
+            cwd=work, env=env, start_new_session=True, close_fds=True, pass_fds=(result.fileno(),),
+        )
+        timed_out = False
+        try:
+            child.wait(timeout=WALL_SECONDS)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+        finally:
+            _reap(child)
+        elapsed = time.monotonic() - started
+        if child.returncode == SANDBOX_FAILED:
+            raise JudgeError("sandbox unavailable")
+        # A CPU-limit kill (SIGXCPU/SIGKILL) is a timeout too.
+        if child.returncode in (-signal.SIGXCPU, -signal.SIGKILL):
+            timed_out = True
+        result.seek(0)
+        raw = result.read(FILE_BYTES + 1)
+    results, compile_error = [], None
+    # LF only: str.splitlines() also splits on U+2028 etc., which json.dumps(ensure_ascii=False) leaves raw.
+    lines = [ln for ln in raw.decode("utf-8", errors="replace").split("\n") if ln]
+    for line in lines:
+        try:
+            item = json.loads(line)
+        except ValueError:
+            item = {"error": "출력을 읽지 못했습니다"}
+        if not isinstance(item, dict):
+            item = {"error": "출력을 읽지 못했습니다"}
+        if "compileError" in item:
+            compile_error = str(item["compileError"])[:SHOW]
+            break
+        results.append(item)
+        if len(results) == total:
+            break
     out: dict = {"passed": 0, "total": total, "timedOut": timed_out, "elapsedMs": int(elapsed * 1000)}
     if compile_error is not None:
         out["compileError"] = compile_error
@@ -237,11 +272,21 @@ def run(code: str, tests: str) -> dict:
     return out
 
 
+def _peer_pid(sock: socket.socket) -> int:
+    """The peer's pid as this PID namespace sees it (0 = outside it), via SO_PEERCRED."""
+    creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+    return struct.unpack("3i", creds)[0]
+
+
 class _Handler(socketserver.StreamRequestHandler):
     def handle(self) -> None:
+        if _REAP_ALL and _peer_pid(self.connection) != 0:
+            return  # inside this container: candidate code (the health check only needs connect)
         line = self.rfile.readline(MAX_REQUEST_BYTES + 1)
         if not line.strip():
             return  # a bare connect (health check)
+        if not line.endswith(b"\n"):
+            return self._reply({"error": "request must end with a newline"})
         if not _LOCK.acquire(blocking=False):
             return self._reply({"error": "busy"})
         try:
@@ -257,9 +302,10 @@ class _Handler(socketserver.StreamRequestHandler):
         except JudgeError as e:
             self._reply({"error": str(e)})
         finally:
-            if not _socket_intact():
-                # Something replaced or removed our socket: stop, let the restart policy rebind it.
-                print("judge: socket path changed, exiting", file=sys.stderr, flush=True)
+            if not _socket_intact() or _DIRTY:
+                # Our socket was replaced or removed, or a run left files we cannot delete:
+                # stop and let the restart policy start clean.
+                print("judge: socket path changed or temp dir not removable, exiting", file=sys.stderr, flush=True)
                 os._exit(1)
             _LOCK.release()
 
@@ -295,6 +341,8 @@ def main() -> None:
             sys.exit("judge: Landlock is not available; refusing to run candidate code without it")
         print(f"judge: Landlock ABI {abi}", flush=True)
     path = Path(args.socket)
+    if _REAP_ALL:
+        os.chmod(path.parent, 0o700)  # a previous run may have chmod-ed it (see _restore_modes)
     path.unlink(missing_ok=True)
     old = os.umask(0o177)  # socket 0600: only this uid (the server runs as the same uid)
     server = _Server(str(path), _Handler)

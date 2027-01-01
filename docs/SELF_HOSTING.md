@@ -10,7 +10,7 @@
 |---|---|---|---|
 | `web` | `ghcr.io/elephantoid/study_platform-web` | Next.js 앱 (standalone, UID 1000, 읽기 전용 루트) | ○ |
 | `server` | `ghcr.io/elephantoid/study_platform-server` | Rust 콘텐츠 API + 복습(FSRS) API (`docs/API.md`, distroless, UID 65532, 읽기 전용 루트, 쓰는 곳은 `/data` 볼륨 하나) | ○ |
-| `judge` | `ghcr.io/elephantoid/study_platform-judge` | 손코딩 숨은 테스트 실행기 (`judge/`, Python 표준 라이브러리만). **네트워크 없음**, 읽기 전용 루트, 권한 전부 버림, pids 64·메모리 256m·CPU 0.5. server 와는 볼륨 `judge-sock` 의 Unix 소켓으로만 잇는다 (UID 65532 끼리, 소켓 0600) | ○ |
+| `judge` | `ghcr.io/elephantoid/study_platform-judge` | 손코딩 숨은 테스트 실행기 (`judge/`, Python 표준 라이브러리만). **네트워크 없음**, 읽기 전용 루트(`/tmp` 만 64 MB tmpfs), 권한 전부 버림, pids 64·메모리 256m·CPU 0.5, 후보 코드에 Landlock. server 와는 볼륨 `judge-sock` 의 Unix 소켓으로만 잇는다 (UID 65532 끼리, 소켓 0600) | ○ |
 | `pipeline` | `ghcr.io/elephantoid/study_platform-pipeline` | 수집 CLI `ingest` | ✕ (필요할 때 한 번씩) |
 | (호스트) Ollama | brew `ollama` | 로컬 LLM (`gemma4:12b`). AI 면접관 채점·꼬리질문 | ○ launchd (아래 **로컬 AI**) |
 | (호스트) whisper-server | brew `whisper-cpp` | 로컬 음성 전사 (발표 연습) | ○ launchd (아래 **로컬 AI**) |
