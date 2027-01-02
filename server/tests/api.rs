@@ -101,8 +101,9 @@ fn real_content_loads_every_card_and_splits_concept_from_quiz() {
 #[test]
 fn real_concept_and_mcq_cards_have_explanations_and_open_cards_do_not() {
     // mcq explanations stay server side until an answer is submitted (CONTRACT §3.2).
+    // Interview open cards need a '## 해설' too (CONTRACT §3.6).
     for c in real_store().cards() {
-        if c.card_type == study_server::content::model::CardType::Open {
+        if c.card_type == study_server::content::model::CardType::Open && c.interview.is_none() {
             assert!(c.explanation_md.is_none(), "{}", c.id);
         } else {
             assert!(
