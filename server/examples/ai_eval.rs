@@ -23,7 +23,8 @@
 //! ```
 //!
 //! `parrot` is Sentinel's N-1 experiment: each `partial` case (`set=lecture`) or each system
-//! design card with a weak main answer (`set=sd`), then the code follow-up for one open
+//! design card with a weak main answer (`set=sd`) or the other criteria as the main answer
+//! (`set=sd-partial`), then the code follow-up for one open
 //! criterion answered under a condition: `baseline` (no follow-up), `legacy`/`current` (the
 //! pre-N-1 or today's question said back word for word — the echo filter drops these), `shrug`
 //! and `shrug2` (two wordings of "I don't know": their difference is the noise) and
@@ -883,7 +884,8 @@ struct Item {
 
 /// `lecture`: every `partial` eval case and its first omitted criterion (`cs329z-2026au-l01-q09`,
 /// Sentinel's card, `reps` times). `sd`: every system design card (`io-sd-*`) with
-/// [`WEAK_ANSWER`] and its highest-scoring criterion (the first of equals).
+/// [`WEAK_ANSWER`] and its highest-scoring criterion (the first of equals). `sd-partial`: the
+/// same criterion, with every other criterion's desc as the main answer (off the floor).
 fn parrot_items(store: &Store, sets: &[&str], reps: usize) -> Result<Vec<Item>, String> {
     let mut out = vec![];
     if sets.contains(&"lecture") {
@@ -904,6 +906,35 @@ fn parrot_items(store: &Store, sets: &[&str], reps: usize) -> Result<Vec<Item>, 
                 answer: case.answer.trim().to_owned(),
                 case_id: case.id,
                 card_id,
+            });
+        }
+    }
+    if sets.contains(&"sd-partial") {
+        for card in store.cards().iter().filter(|c| c.id.starts_with("io-sd-")) {
+            let Some(r) = card.rubric.as_ref() else {
+                continue;
+            };
+            let Some(best) = r.criteria.iter().map(|c| c.points).max() else {
+                continue;
+            };
+            let Some(c) = r.criteria.iter().find(|c| c.points == best) else {
+                continue;
+            };
+            // Every other criterion said as the candidate's own: a partial answer that leaves
+            // exactly the target open, so a paraphrase can only score there.
+            let answer = r
+                .criteria
+                .iter()
+                .filter(|o| o.id != c.id)
+                .map(|o| o.desc.trim().trim_end_matches('.').to_owned() + ".")
+                .collect::<Vec<_>>()
+                .join(" ");
+            out.push(Item {
+                case_id: format!("{}-partial", card.id),
+                card_id: card.id.clone(),
+                criterion: c.id.clone(),
+                answer,
+                reps: 1,
             });
         }
     }
