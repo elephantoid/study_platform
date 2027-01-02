@@ -83,22 +83,71 @@ pub fn answers_text(lines: &[Line]) -> String {
         .join(&ANSWER_SEPARATOR.to_string())
 }
 
-/// Letters in a row an answer must add to its question to count as saying something.
+/// Letters in a row an answer must share with its question for them to count as copied.
 pub const ECHO_WINDOW_CHARS: usize = 8;
 
+/// Letters of its own an echo may add: a `네`, `예`, `음` or `아 네` in front of the copy (m-6).
+/// Three letters hold every such filler and no answer: the shortest own answers seen
+/// (`모르겠습니다`, a choice with its ending) are longer.
+pub const ECHO_FILLER_CHARS: usize = 3;
+
+/// Words an echo copies at least. A choice or a single term taken from the question (`A와 B
+/// 중 무엇?` → `B`, `레이어 정규화`, `layer normalization`) is the candidate's pick, not an
+/// echo (m-5); an either/or option is one to three words, the parroted questions of N-1 are
+/// whole clauses.
+pub const ECHO_MIN_WORDS: usize = 4;
+
 /// The answer only says its question back (Sentinel N-1: repeating the question moved a
-/// verdict from fail to partial): every [`ECHO_WINDOW_CHARS`]-letter run of it (letters and
-/// digits, spacing ignored) is in the question. Whatever the question gives away, a parroted
-/// answer scores nothing.
+/// verdict from fail to partial): it is copied from the question in [`ECHO_WINDOW_CHARS`]-letter
+/// runs (letters and digits, spacing ignored), except at most [`ECHO_FILLER_CHARS`] letters,
+/// and the copy spans at least [`ECHO_MIN_WORDS`] words. Whatever the question gives away, a
+/// parroted answer scores nothing.
 #[must_use]
 pub fn echoes(question: &str, answer: &str) -> bool {
-    let q: String = leak_text(question).into_iter().collect();
-    let a = leak_text(answer);
-    if a.len() < ECHO_WINDOW_CHARS {
-        return !a.is_empty() && q.contains(a.iter().collect::<String>().as_str());
+    let a = Words::of(answer);
+    let (letters, words) = a.copied_from(question, ECHO_WINDOW_CHARS);
+    a.letters.len() - letters <= ECHO_FILLER_CHARS && words >= ECHO_MIN_WORDS
+}
+
+/// Text as [`leak_text`] letters, each with the index of the word (whitespace-separated, with
+/// letters) it comes from.
+struct Words {
+    letters: Vec<char>,
+    word: Vec<usize>,
+}
+
+impl Words {
+    fn of(s: &str) -> Self {
+        let mut letters = vec![];
+        let mut word = vec![];
+        for (k, tok) in s
+            .split_whitespace()
+            .map(leak_text)
+            .filter(|t| !t.is_empty())
+            .enumerate()
+        {
+            word.extend(std::iter::repeat_n(k, tok.len()));
+            letters.extend(tok);
+        }
+        Self { letters, word }
     }
-    a.windows(ECHO_WINDOW_CHARS)
-        .all(|w| q.contains(w.iter().collect::<String>().as_str()))
+
+    /// Letters, and the words they fall in, that lie in some `n`-letter run `source` also has.
+    fn copied_from(&self, source: &str, n: usize) -> (usize, usize) {
+        let src: String = leak_text(source).into_iter().collect();
+        let mut hit = vec![false; self.letters.len()];
+        for (i, w) in self.letters.windows(n).enumerate() {
+            if src.contains(w.iter().collect::<String>().as_str()) {
+                hit[i..i + n].fill(true);
+            }
+        }
+        let mut words: Vec<usize> = (0..hit.len())
+            .filter(|&i| hit[i])
+            .map(|i| self.word[i])
+            .collect();
+        words.dedup();
+        (hit.iter().filter(|&&h| h).count(), words.len())
+    }
 }
 
 /// Each answer in order; `None` for one that only echoes the question before it. Neither the
@@ -668,21 +717,70 @@ const PLACEHOLDER_QUESTIONS: [&str; 8] = [
 /// mostly shared terms (`precision`, `one-hot`), so the code question rule (4) is too strict here.
 pub const MODEL_COPY_CHARS: usize = 12;
 
+/// A shorter run is still a read-out when it is a phrase: at least [`MODEL_PHRASE_CHARS`]
+/// letters over at least [`MODEL_PHRASE_WORDS`] words of the desc (m-8). In the gemma4:12b turn
+/// runs every 8–11-letter run that passed the 12-letter rule over one or two words was a term
+/// (`one-hot 인코딩`, `CBOW와 skip-gram`), and each over three or more was the desc said again
+/// (`QK^T 결과 행렬의 각 행이 query와 key 사이의 유사도 점수라는 점을 설명하셨는데`, `무엇을
+/// 기억할지 스스로 판단하게 하는 '의미 메모리' 방식`). Under 8 letters three words are
+/// function words (`할 수 있다`).
+pub const MODEL_PHRASE_CHARS: usize = 8;
+
+/// See [`MODEL_PHRASE_CHARS`].
+pub const MODEL_PHRASE_WORDS: usize = 3;
+
+/// The first run of `desc` that `question` reads out and `visible` does not show: at least
+/// [`MODEL_COPY_CHARS`] letters, or [`MODEL_PHRASE_CHARS`] over [`MODEL_PHRASE_WORDS`] words.
+#[must_use]
+pub fn read_out(question: &str, desc: &str, visible: &str) -> Option<String> {
+    let q: String = leak_text(question).into_iter().collect();
+    let seen: String = leak_text(visible).into_iter().collect();
+    let d = Words::of(desc);
+    for i in 0..d.letters.len() {
+        for end in i + MODEL_PHRASE_CHARS..=d.letters.len() {
+            let run: String = d.letters[i..end].iter().collect();
+            if !q.contains(run.as_str()) {
+                break;
+            }
+            let words = d.word[end - 1] - d.word[i] + 1;
+            if !seen.contains(run.as_str())
+                && (end - i >= MODEL_COPY_CHARS || words >= MODEL_PHRASE_WORDS)
+            {
+                return Some(run);
+            }
+        }
+    }
+    None
+}
+
+/// A model question is the main question said again when at least half its letters are
+/// copied from it in [`ECHO_WINDOW_CHARS`]-letter runs: `다시 묻겠습니다.` and a part of the
+/// main question (m-7). The candidate already sees the main question; a follow-up asks
+/// something of its own. In the gemma4:12b turn runs the real follow-ups copied at most 46%
+/// (`character-level 방식이 가지는 구체적인 장점과 단점은 무엇인가요?`).
+fn restates_main(card: &Card, q: &str) -> bool {
+    let w = Words::of(q);
+    let (copied, _) = w.copied_from(&card.prompt_md, ECHO_WINDOW_CHARS);
+    copied * 2 >= w.letters.len()
+}
+
 /// A model question worth asking: not empty or a placeholder (m-1), not too long, not the main
-/// question copied back, whole or in part (m-3), and not a criterion read out (N-1).
-fn usable_question(card: &Card, q: &str) -> bool {
+/// question said again, whole or in part (m-3, m-7), and not a criterion read out (N-1, m-8).
+#[must_use]
+pub fn usable_question(card: &Card, q: &str) -> bool {
     let letters: String = leak_text(q).into_iter().collect();
     let main: String = leak_text(&card.prompt_md).into_iter().collect();
     let reads_out = card
         .rubric
         .iter()
         .flat_map(|r| &r.criteria)
-        .any(|c| shared_run(q, &c.desc, &[&card.prompt_md], MODEL_COPY_CHARS).is_some());
+        .any(|c| read_out(q, &c.desc, &card.prompt_md).is_some());
     letters.chars().count() >= MIN_QUESTION_LETTERS
         && q.chars().count() <= MAX_QUESTION_CHARS
         && !PLACEHOLDER_QUESTIONS.contains(&letters.as_str())
         && !main.contains(letters.as_str())
         && !letters.contains(main.as_str())
+        && !restates_main(card, q)
         && !reads_out
 }
 

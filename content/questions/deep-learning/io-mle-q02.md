@@ -19,15 +19,19 @@ rubric:
   - id: c1
     desc: 같은 global batch 로 1GPU, DDP 1프로세스, 다중 GPU 를 먼저 비교하고, 그다음 GPU당 배치를 유지한 global batch 증가 효과를 따로 확인한다
     points: 2
+    probeKo: "원인을 좁히기 위해 처음에 어떤 비교 실험부터 하겠습니까? 무엇을 같게 두고 무엇을 바꾸나요?"
   - id: c2
     desc: global batch 8배에 맞춘 학습률 스케일·warmup과 step 기반 스케줄, loss mean/sum 및 gradient accumulation의 나눗셈을 확인한다
     points: 3
+    probeKo: "장비 수를 8배로 늘리면서 최적화 설정 쪽에서는 무엇을 점검하겠습니까?"
   - id: c3
     desc: DistributedSampler·set_epoch, rank별 불량 배치(유효 토큰 0개 등), BatchNorm 로컬 통계와 검증 지표의 rank 간 집계를 확인한다
     points: 2
+    probeKo: "데이터 공급이나 장비마다 따로 계산되는 값 쪽에서는 무엇을 의심하겠습니까?"
   - id: c4
     desc: rank별 첫 non-finite 값과 문제 배치를 기록하고, 모델·optimizer·scheduler·scaler 상태를 함께 복원해 재개하며 최소 재현과 회귀 검사를 남긴다
     points: 3
+    probeKo: "NaN이 난 뒤 학습을 안전하게 이어 가려면 무엇을 남기고 어떻게 재개하겠습니까?"
   deductions:
   - desc: 원인을 격리하지 않고 학습률·정밀도·데이터를 동시에 바꾼다
     points: -2
