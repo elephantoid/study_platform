@@ -51,8 +51,12 @@ impl CallKind {
     #[must_use]
     pub fn num_predict(self) -> u32 {
         match self {
-            // Worst case must end inside the one-minute turn timeout, or a long answer ends in
-            // 504 before the cut-off fallback: prompt processing + num_predict / slowest rate.
+            // Worst case must end inside the turn call deadline, or a long answer ends in 504
+            // before the cut-off fallback: prompt processing + num_predict / slowest rate.
+            // The deadline is `CallKind::Turn.timeout()`, 60 s, in every deployment (no env
+            // override). Production's 130 s is the web's whole-turn wait
+            // (`lib/interview/ai-api.ts`: up to 60 s queued for the permit + 60 s call + slack);
+            // it does not give the call more time.
             // Measured (gemma4:12b, schema with `maxItems`, Sentinel #115): prompts up to
             // 7,950 tokens take 6.0 s, generation runs 34.3-40 tokens/s, turn outputs reach
             // 1,410 tokens. 6.0 s + 1,700 / 34.3 ≈ 55.6 s (2048 gave ≈ 65.7 s). A longer
