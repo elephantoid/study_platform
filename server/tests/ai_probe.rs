@@ -169,3 +169,85 @@ fn echoes_are_answers_that_add_nothing() {
     ));
     assert!(!interviewer::echoes(q, "잘 모르겠습니다."));
 }
+
+/// A choice or a single term taken from the question is the candidate's pick, not an echo
+/// (m-5).
+#[test]
+fn a_pick_from_the_question_is_not_an_echo() {
+    let q = "배치 정규화와 레이어 정규화 중 무엇을 쓰시겠습니까?";
+    assert!(!interviewer::echoes(q, "레이어 정규화"));
+    assert!(!interviewer::echoes(q, "레이어 정규화."));
+    let q = "batch normalization과 layer normalization 중 무엇을 쓰시겠습니까?";
+    assert!(!interviewer::echoes(q, "layer normalization"));
+    let q = "A와 B 중 무엇을 고르겠습니까?";
+    assert!(!interviewer::echoes(q, "B"));
+    assert!(!interviewer::echoes(q, "B입니다"));
+    // The whole question said back still is one.
+    assert!(interviewer::echoes(q, q));
+}
+
+/// A word put in front of the copy does not make it an answer (m-6).
+#[test]
+fn filler_in_front_does_not_hide_an_echo() {
+    let q = "앞 답에서 다루지 않은 부분이 있습니다. 도구 호출과 MCP 측면을 더 설명해 주시겠어요?";
+    assert!(interviewer::echoes(
+        q,
+        "네, 도구 호출과 MCP 측면을 더 설명해 주시겠어요"
+    ));
+    assert!(interviewer::echoes(q, &format!("음 {q}")));
+    assert!(interviewer::echoes(q, &format!("아 네, {q}")));
+    // An answer of its own is still one.
+    assert!(!interviewer::echoes(
+        q,
+        "네, 서버가 도구 목록을 먼저 알립니다"
+    ));
+}
+
+/// `다시 묻겠습니다.` and a part of the main question is not a follow-up (m-7); a follow-up
+/// that names a term of the main question is.
+#[test]
+fn the_main_question_said_again_is_not_a_follow_up() {
+    let store = store();
+    let card = store.card("cme295-2025au-l01-q07").unwrap();
+    assert!(!interviewer::usable_question(
+        card,
+        "다시 묻겠습니다. self-attention이 RNN의 순차 처리와 어떻게 다른지 설명해 주세요."
+    ));
+    assert!(!interviewer::usable_question(
+        card,
+        "다시 묻겠습니다. query, key, value가 각각 어떤 역할을 하는지 말하세요."
+    ));
+    let card = store.card("cme295-2025au-l01-q03").unwrap();
+    // A real gemma4:12b follow-up: 16 of its 35 letters are from the main question.
+    assert!(interviewer::usable_question(
+        card,
+        "character-level 방식이 가지는 구체적인 장점과 단점은 무엇인가요?"
+    ));
+}
+
+/// A model question that says a criterion again in under 12 letters in a row is still a
+/// read-out when the run is a phrase (m-8); a shared term is not. All four are real gemma4:12b
+/// questions the 12-letter rule let through.
+#[test]
+fn a_criterion_phrase_read_out_is_not_a_question() {
+    let store = store();
+    let usable = |id: &str, q: &str| interviewer::usable_question(store.card(id).unwrap(), q);
+    assert!(!usable(
+        "cme295-2025au-l01-q10",
+        "QK^T 결과 행렬의 각 행이 query와 key 사이의 유사도 점수라는 점을 설명하셨는데, 이 점수들이 \
+         실제 Value 행렬과 결합될 때 어떤 연산을 통해 최종 결과가 도출되는지 단계별로 설명해 주세요."
+    ));
+    assert!(!usable(
+        "cs329z-2026au-l01-q08",
+        "컨텍스트 압축 시 모델이 무엇을 기억할지 스스로 판단하게 하는 '의미 메모리' 방식이 가진 \
+         구체적인 위험성은 무엇인가요?"
+    ));
+    assert!(usable(
+        "cme295-2025au-l01-q04",
+        "의미가 유사한 토큰들이 one-hot 인코딩 체계에서는 어떻게 취급되는지 말씀해 주세요."
+    ));
+    assert!(usable(
+        "cme295-2025au-l01-q05",
+        "Word2vec에서 CBOW와 skip-gram 모델의 구조적 차이는 무엇인가요?"
+    ));
+}
