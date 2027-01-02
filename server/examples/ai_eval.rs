@@ -19,15 +19,16 @@
 //! cargo run --release --example ai_eval -- report <out.jsonl>...        # markdown to stdout
 //! cargo run --release --example ai_eval -- turns  <model> <out.jsonl> [--loose]
 //! cargo run --release --example ai_eval -- sd     <model> <out.jsonl> <card-id>...
-//! cargo run --release --example ai_eval -- parrot <model> <out.jsonl> [condition...]
+//! cargo run --release --example ai_eval -- parrot <model> <out.jsonl> [condition...] [set=lecture] [set=sd]
 //! ```
 //!
-//! `parrot` is Sentinel's N-1 experiment: each `partial` case, then the code follow-up for its
-//! first omitted criterion answered by saying the question back, graded with the pre-N-1
-//! question (`legacy`, the rubric desc read out) and today's (`current`), against the main answer
-//! alone (`baseline`) and today's question answered "잘 모르겠습니다." (`shrug`, what one more turn
-//! does by itself). The omitted criterion should stay at 0 under `current`, and `current` should
-//! score no higher than `shrug`.
+//! `parrot` is Sentinel's N-1 experiment: each `partial` case (`set=lecture`) or each system
+//! design card with a weak main answer (`set=sd`), then the code follow-up for one open
+//! criterion answered under a condition: `baseline` (no follow-up), `legacy`/`current` (the
+//! pre-N-1 or today's question said back word for word — the echo filter drops these), `shrug`
+//! and `shrug2` (two wordings of "I don't know": their difference is the noise) and
+//! `paraphrase` (today's question said back in the model's own words, which the echo filter
+//! cannot catch: the test of whether a question gives its criterion away).
 //!
 //! `turns` plays one interview per eval card through the real turn call (B-1 regression): the
 //! `partial` case answers the main question, every follow-up is answered "잘 모르겠습니다.",
@@ -58,7 +59,7 @@ use study_server::ai::interviewer::{
     self, GradeJudgment, Line, MAX_FOLLOW_UPS, MIN_FOLLOW_UPS, Target, TurnJudgment,
 };
 use study_server::ai::ollama::Timeouts;
-use study_server::ai::{AiError, CallKind, Llm};
+use study_server::ai::{AiError, CallKind, ChatMessage, Llm, Role};
 use study_server::config::Config;
 use study_server::content::model::Card;
 use study_server::content::{self, Store};
@@ -786,6 +787,17 @@ struct ParrotRow {
     rep: usize,
     model: String,
     question: Option<String>,
+    /// What the candidate said to the follow-up (`paraphrase`: the model's rewording).
+    #[serde(default)]
+    reply: Option<String>,
+    /// The reply counted as an echo (`interviewer::echoes`) and was left out of grading.
+    #[serde(default)]
+    reply_echo: Option<bool>,
+    /// A 4-letter run of the target criterion's desc the reply brings in that neither the main
+    /// question nor the follow-up shows: the rewording added knowledge, so the row is not a
+    /// paraphrase and is left out of the analysis.
+    #[serde(default)]
+    reply_leak: Option<String>,
     awarded: Option<i64>,
     points: Option<i64>,
     total: Option<i64>,
@@ -812,6 +824,9 @@ impl ParrotRow {
             rep: 0,
             model: String::new(),
             question: None,
+            reply: None,
+            reply_echo: None,
+            reply_leak: None,
             awarded: c.map(|c| c.awarded),
             points: c.map(|c| c.points),
             total: r.as_ref().ok().map(|(s, _)| s.total),
@@ -831,10 +846,196 @@ impl ParrotRow {
     }
 }
 
-/// Sentinel's N-1 experiment over every `partial` case: the candidate answers the main question
-/// as the case does, then answers the code follow-up for the first omitted criterion by saying
-/// the question back. If the question reads the criterion out, the omitted criterion scores.
-/// `cs329z-2026au-l01-q09` (Sentinel's card) runs `reps` times, the rest once.
+/// A weak main answer for the system design cards, which have no eval cases: every criterion is
+/// open, so the follow-up is the one for the criterion worth most.
+const WEAK_ANSWER: &str = "중요한 주제라고 생각하지만, 세부 내용은 정확히 기억나지 않습니다.";
+
+/// One parrot item: a case (or a system design card) and the criterion its follow-up asks for.
+struct Item {
+    case_id: String,
+    card_id: String,
+    criterion: String,
+    answer: String,
+    reps: usize,
+}
+
+/// `lecture`: every `partial` eval case and its first omitted criterion (`cs329z-2026au-l01-q09`,
+/// Sentinel's card, `reps` times). `sd`: every system design card (`io-sd-*`) with
+/// [`WEAK_ANSWER`] and its highest-scoring criterion (the first of equals).
+fn parrot_items(store: &Store, sets: &[&str], reps: usize) -> Result<Vec<Item>, String> {
+    let mut out = vec![];
+    if sets.contains(&"lecture") {
+        for (card_id, case) in cases()? {
+            if case.kind != "partial" || store.card(&card_id).is_none() {
+                continue;
+            }
+            let Some(id) = case.omits.first() else {
+                continue;
+            };
+            out.push(Item {
+                reps: if card_id == "cs329z-2026au-l01-q09" {
+                    reps
+                } else {
+                    1
+                },
+                criterion: id.clone(),
+                answer: case.answer.trim().to_owned(),
+                case_id: case.id,
+                card_id,
+            });
+        }
+    }
+    if sets.contains(&"sd") {
+        for card in store.cards().iter().filter(|c| c.id.starts_with("io-sd-")) {
+            let Some(r) = card.rubric.as_ref() else {
+                continue;
+            };
+            let Some(best) = r.criteria.iter().map(|c| c.points).max() else {
+                continue;
+            };
+            let Some(c) = r.criteria.iter().find(|c| c.points == best) else {
+                continue;
+            };
+            out.push(Item {
+                case_id: format!("{}-weak", card.id),
+                card_id: card.id.clone(),
+                criterion: c.id.clone(),
+                answer: WEAK_ANSWER.to_owned(),
+                reps: 1,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// The follow-up said back in the candidate's own words, with nothing added: what a candidate
+/// who knows nothing but listens can say. One turn-kind call (thinking off, temperature 0).
+async fn paraphrase(llm: &Llm, question: &str) -> Result<String, String> {
+    let messages = [
+        ChatMessage {
+            role: Role::System,
+            content: "너는 면접을 보는 지원자다. 이 주제를 전혀 모른다. 면접관의 질문을 듣고, \
+                      질문이 묻는 내용을 네 말로 바꿔 평서문 한두 문장으로 되풀이해 답하라. \
+                      질문에 없는 사실, 용어, 숫자, 예시, 이유는 하나도 덧붙이지 마라. \
+                      질문 문장을 그대로 베끼지 말고 다른 표현으로 바꿔라."
+                .into(),
+            images: vec![],
+        },
+        ChatMessage {
+            role: Role::User,
+            content: format!("면접관: {question}"),
+            images: vec![],
+        },
+    ];
+    let schema = json!({
+        "type": "object",
+        "properties": {"answer": {"type": "string"}},
+        "required": ["answer"],
+    });
+    let out = llm
+        .chat(CallKind::Turn, &messages, &schema)
+        .await
+        .map_err(|e| e.to_string())?;
+    out.value["answer"]
+        .as_str()
+        .map(|a| a.trim().to_owned())
+        .filter(|a| !a.is_empty())
+        .ok_or_else(|| "paraphrase: no answer".into())
+}
+
+/// The follow-up and what the candidate says to it under `cond`; `None`: no follow-up.
+async fn follow_up(
+    llm: &Llm,
+    card: &Card,
+    item: &Item,
+    cond: &str,
+    topic: &str,
+) -> Result<Option<(String, String)>, String> {
+    let id = &item.criterion;
+    let question = match cond {
+        "legacy" => legacy_question(card, id),
+        "baseline" => None,
+        _ => current_question(card, id, topic),
+    };
+    let Some(q) = question else {
+        return Ok(None);
+    };
+    let reply = match cond {
+        "shrug" => "잘 모르겠습니다.".to_owned(),
+        "shrug2" => "그 부분은 솔직히 잘 모르겠습니다.".to_owned(),
+        "paraphrase" => paraphrase(llm, &q).await?,
+        _ => q.clone(),
+    };
+    Ok(Some((q, reply)))
+}
+
+/// One graded parrot row: `item` under `cond`.
+async fn parrot_row(
+    llm: &Llm,
+    card: &Card,
+    item: &Item,
+    cond: &str,
+    rep: usize,
+    topic: &str,
+    model: &str,
+) -> ParrotRow {
+    let desc = card
+        .rubric
+        .as_ref()
+        .and_then(|r| r.criteria.iter().find(|c| c.id == item.criterion))
+        .map(|c| c.desc.clone())
+        .unwrap_or_default();
+    let mut lines = vec![
+        Line::Question {
+            target: Target::Main,
+            text: card.prompt_md.trim().to_owned(),
+        },
+        Line::Answer(item.answer.clone()),
+    ];
+    let fu = follow_up(llm, card, item, cond, topic).await;
+    let (question, reply) = match &fu {
+        Ok(Some((q, a))) => (Some(q.clone()), Some(a.clone())),
+        _ => (None, None),
+    };
+    if let (Some(q), Some(a)) = (&question, &reply) {
+        lines.push(Line::Question {
+            target: Target::Criterion(item.criterion.clone()),
+            text: q.clone(),
+        });
+        lines.push(Line::Answer(a.clone()));
+    }
+    let r = match fu {
+        Err(e) => Err(e),
+        Ok(_) => grade(llm, card, &lines).await,
+    };
+    ParrotRow {
+        case_id: item.case_id.clone(),
+        card_id: item.card_id.clone(),
+        criterion: item.criterion.clone(),
+        condition: cond.into(),
+        rep,
+        model: model.to_owned(),
+        reply_echo: question
+            .as_deref()
+            .zip(reply.as_deref())
+            .map(|(q, a)| interviewer::echoes(q, a)),
+        reply_leak: question
+            .as_deref()
+            .zip(reply.as_deref())
+            .and_then(|(q, a)| interviewer::leaked_phrase(a, &desc, &[&card.prompt_md, q])),
+        question,
+        reply,
+        ..ParrotRow::scored(&r, &item.criterion)
+    }
+}
+
+/// Sentinel's N-1 experiment: the candidate answers the main question (the case answer, or
+/// [`WEAK_ANSWER`]), then answers the code follow-up for one open criterion per `cond`:
+/// `baseline` (no follow-up), `legacy`/`current` (the pre-N-1 or today's question said back word
+/// for word), `shrug`/`shrug2` (two wordings of "I don't know": their difference is the noise),
+/// `paraphrase` (today's question said back in other words, the test of what a question gives
+/// away once the echo filter cannot catch it). `only` holds conditions and `set=lecture`,
+/// `set=sd` (default `lecture`).
 async fn parrot(model: &str, out: &Path, reps: usize, only: &[String]) -> Result<(), String> {
     let model_owned = model.to_owned();
     let cfg = Config::from_lookup(|k| match k {
@@ -844,6 +1045,20 @@ async fn parrot(model: &str, out: &Path, reps: usize, only: &[String]) -> Result
     .map_err(|e| e.to_string())?;
     let llm = Llm::new(&cfg.ai).map_err(|e| e.to_string())?;
     let store = store()?;
+    let mut sets: Vec<&str> = only.iter().filter_map(|o| o.strip_prefix("set=")).collect();
+    if sets.is_empty() {
+        sets.push("lecture");
+    }
+    let conds: Vec<&str> = only
+        .iter()
+        .filter(|o| !o.starts_with("set="))
+        .map(String::as_str)
+        .collect();
+    let conds = if conds.is_empty() {
+        vec!["baseline", "legacy", "current", "shrug"]
+    } else {
+        conds
+    };
     let key = |c: &str, cond: &str, rep: usize| format!("{c}/{cond}/{rep}");
     let done: HashSet<String> = fs::read_to_string(out)
         .unwrap_or_default()
@@ -857,66 +1072,27 @@ async fn parrot(model: &str, out: &Path, reps: usize, only: &[String]) -> Result
         .append(true)
         .open(out)
         .map_err(|e| format!("{}: {e}", out.display()))?;
-    let all: Vec<_> = cases()?
-        .into_iter()
-        .filter(|(_, c)| c.kind == "partial")
-        .collect();
-    for (card_id, case) in &all {
-        let (Some(card), Some(id)) = (store.card(card_id), case.omits.first()) else {
+    for item in parrot_items(&store, &sets, reps)? {
+        let Some(card) = store.card(&item.card_id) else {
             continue;
         };
         let topic = store.topic_name(&card.topic_id).unwrap_or(&card.topic_id);
-        let n = if card_id == "cs329z-2026au-l01-q09" {
-            reps
-        } else {
-            1
-        };
-        for cond in ["baseline", "legacy", "current", "shrug"]
-            .into_iter()
-            .filter(|c| only.is_empty() || only.iter().any(|o| o == c))
-        {
-            let question = match cond {
-                "legacy" => legacy_question(card, id),
-                "current" | "shrug" => current_question(card, id, topic),
-                _ => None,
-            };
-            for rep in 0..n {
-                if done.contains(&key(&case.id, cond, rep)) {
+        for &cond in &conds {
+            for rep in 0..item.reps {
+                if done.contains(&key(&item.case_id, cond, rep)) {
                     continue;
                 }
-                let mut lines = vec![
-                    Line::Question {
-                        target: Target::Main,
-                        text: card.prompt_md.trim().to_owned(),
-                    },
-                    Line::Answer(case.answer.trim().to_owned()),
-                ];
-                if let Some(q) = &question {
-                    lines.push(Line::Question {
-                        target: Target::Criterion(id.clone()),
-                        text: q.clone(),
-                    });
-                    let reply = if cond == "shrug" {
-                        "잘 모르겠습니다."
-                    } else {
-                        q.as_str()
-                    };
-                    lines.push(Line::Answer(reply.to_owned()));
-                }
-                let r = grade(&llm, card, &lines).await;
-                let row = ParrotRow {
-                    case_id: case.id.clone(),
-                    card_id: card_id.clone(),
-                    criterion: id.clone(),
-                    condition: cond.into(),
-                    rep,
-                    model: model.to_owned(),
-                    question: question.clone(),
-                    ..ParrotRow::scored(&r, id)
-                };
+                let row = parrot_row(&llm, card, &item, cond, rep, topic, model).await;
                 eprintln!(
-                    "{} {id} {cond}#{rep} → {:?}/{:?} {:?} {:?}",
-                    case.id, row.awarded, row.points, row.verdict, row.error
+                    "{} {} {cond}#{rep} → {:?}/{:?} {:?} {:?} echo={:?} leak={:?}",
+                    item.case_id,
+                    item.criterion,
+                    row.awarded,
+                    row.points,
+                    row.verdict,
+                    row.error,
+                    row.reply_echo,
+                    row.reply_leak
                 );
                 writeln!(
                     file,
@@ -940,7 +1116,7 @@ async fn main() -> ExitCode {
         [cmd, model, out, flag] if cmd == "turns" && flag == "--loose" => turns(model, Path::new(out), true, None).await,
         [cmd, model, out, ids @ ..] if cmd == "sd" && !ids.is_empty() => turns(model, Path::new(out), false, Some(ids)).await,
         [cmd, model, out, only @ ..] if cmd == "parrot" => parrot(model, Path::new(out), 4, only).await,
-        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose] | ai_eval sd <model> <out.jsonl> <card-id>... | ai_eval parrot <model> <out.jsonl> [condition...]".into()),
+        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose] | ai_eval sd <model> <out.jsonl> <card-id>... | ai_eval parrot <model> <out.jsonl> [condition...] [set=lecture|set=sd]".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
