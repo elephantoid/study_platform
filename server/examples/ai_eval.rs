@@ -17,7 +17,7 @@
 //! ```text
 //! cargo run --release --example ai_eval -- run    <model> <out.jsonl>   # resumable
 //! cargo run --release --example ai_eval -- report <out.jsonl>...        # markdown to stdout
-//! cargo run --release --example ai_eval -- turns  <model> <out.jsonl> [--loose]
+//! cargo run --release --example ai_eval -- turns  <model> <out.jsonl> [--loose|--sd]
 //! cargo run --release --example ai_eval -- sd     <model> <out.jsonl> <card-id>...
 //! cargo run --release --example ai_eval -- parrot <model> <out.jsonl> [condition...] [set=lecture] [set=sd]
 //! ```
@@ -563,6 +563,27 @@ fn eval_interviews() -> Result<Vec<(String, String)>, String> {
 }
 
 /// `(card id, main answer)` per named card, answered by its `rubric.modelAnswerKo`.
+/// Which interviews `turns` runs.
+enum Pick<'a> {
+    /// Every eval card, answered by its `partial` case.
+    Eval,
+    /// The named cards, answered by their `rubric.modelAnswerKo`.
+    Cards(&'a [String]),
+    /// Every system design card, answered by [`WEAK_ANSWER`] so criteria stay missing and the
+    /// probeKo after the card follow-ups is reachable.
+    SdWeak,
+}
+
+/// `(card id, [`WEAK_ANSWER`])` per system design card.
+fn weak_sd_interviews(store: &Store) -> Vec<(String, String)> {
+    store
+        .cards()
+        .iter()
+        .filter(|c| c.id.starts_with("io-sd-"))
+        .map(|c| (c.id.clone(), WEAK_ANSWER.to_owned()))
+        .collect()
+}
+
 fn card_interviews(store: &Store, ids: &[String]) -> Result<Vec<(String, String)>, String> {
     ids.iter()
         .map(|id| {
@@ -583,7 +604,7 @@ async fn turns(
     model: &str,
     out: &Path,
     loose: bool,
-    only: Option<&[String]>,
+    pick: Pick<'_>,
 ) -> Result<(), String> {
     let model_owned = model.to_owned();
     let cfg = Config::from_lookup(|k| match k {
@@ -603,9 +624,10 @@ async fn turns(
     let llm = Llm::with_timeouts(&cfg.ai, timeouts).map_err(|e| e.to_string())?;
     let info = llm.model().await.map_err(|e| e.to_string())?;
     let store = store()?;
-    let (interviews, answers) = match only {
-        Some(ids) => (card_interviews(&store, ids)?, "card"),
-        None => (eval_interviews()?, "shrug"),
+    let (interviews, answers) = match pick {
+        Pick::Cards(ids) => (card_interviews(&store, ids)?, "card"),
+        Pick::Eval => (eval_interviews()?, "shrug"),
+        Pick::SdWeak => (weak_sd_interviews(&store), "weak"),
     };
     let mut file = OpenOptions::new()
         .create(true)
@@ -1112,11 +1134,12 @@ async fn main() -> ExitCode {
     let result = match args.as_slice() {
         [cmd, model, out] if cmd == "run" => run(model, Path::new(out)).await,
         [cmd, paths @ ..] if cmd == "report" && !paths.is_empty() => report(paths),
-        [cmd, model, out] if cmd == "turns" => turns(model, Path::new(out), false, None).await,
-        [cmd, model, out, flag] if cmd == "turns" && flag == "--loose" => turns(model, Path::new(out), true, None).await,
-        [cmd, model, out, ids @ ..] if cmd == "sd" && !ids.is_empty() => turns(model, Path::new(out), false, Some(ids)).await,
+        [cmd, model, out] if cmd == "turns" => turns(model, Path::new(out), false, Pick::Eval).await,
+        [cmd, model, out, flag] if cmd == "turns" && flag == "--loose" => turns(model, Path::new(out), true, Pick::Eval).await,
+        [cmd, model, out, flag] if cmd == "turns" && flag == "--sd" => turns(model, Path::new(out), false, Pick::SdWeak).await,
+        [cmd, model, out, ids @ ..] if cmd == "sd" && !ids.is_empty() => turns(model, Path::new(out), false, Pick::Cards(ids)).await,
         [cmd, model, out, only @ ..] if cmd == "parrot" => parrot(model, Path::new(out), 4, only).await,
-        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose] | ai_eval sd <model> <out.jsonl> <card-id>... | ai_eval parrot <model> <out.jsonl> [condition...] [set=lecture|set=sd]".into()),
+        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose|--sd] | ai_eval sd <model> <out.jsonl> <card-id>... | ai_eval parrot <model> <out.jsonl> [condition...] [set=lecture|set=sd]".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
