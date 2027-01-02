@@ -251,3 +251,88 @@ fn a_criterion_phrase_read_out_is_not_a_question() {
         "Word2vec에서 CBOW와 skip-gram 모델의 구조적 차이는 무엇인가요?"
     ));
 }
+
+/// The candidate's words as the grader sees them, after one question.
+fn own_after(q: &str, a: &str) -> String {
+    interviewer::answers_text(&[
+        interviewer::Line::Question {
+            target: Target::Main,
+            text: q.into(),
+        },
+        interviewer::Line::Answer(a.into()),
+    ])
+}
+
+/// Picking one option of an either/or question, with the option four words or more and an
+/// ending of its own, is an answer (Sentinel PR #113 follow-up 1: the 3-letter allowance took
+/// the ending `합니다` as filler).
+#[test]
+fn an_option_picked_with_its_ending_is_an_answer() {
+    let q = "동기 호출로 처리하나요, 아니면 메시지 큐를 통한 비동기 처리로 하나요?";
+    assert!(!interviewer::echoes(
+        q,
+        "메시지 큐를 통한 비동기 처리로 합니다"
+    ));
+    assert!(!interviewer::echoes(q, "메시지 큐를 통한 비동기 처리"));
+    let q = "모델이 스스로 정하나요, 아니면 사람이 규칙으로 미리 정해 두나요?";
+    assert!(!interviewer::echoes(q, "사람이 규칙으로 미리 정해 둡니다"));
+    assert!(!interviewer::echoes(q, "사람이 규칙으로 미리 정해 두나요"));
+    // Filler and the question said back, options and all, still is an echo.
+    assert!(interviewer::echoes(q, &format!("네, {q}")));
+    assert!(interviewer::echoes(q, q));
+}
+
+/// Words in front of the question said back do not make it an answer (m-6, follow-up 2):
+/// filler of any length leaves an echo, words of the candidate's own stay and the copy goes.
+#[test]
+fn the_question_said_back_is_cut_whatever_comes_before() {
+    let q = "요청률이 일정하지 않다면 오류 예산 계산이 어떻게 달라지나요?";
+    assert!(interviewer::echoes(q, &format!("네 맞습니다. {q}")));
+    assert!(interviewer::echoes(
+        q,
+        &format!("네, 알겠습니다. 그러니까 {q}")
+    ));
+    assert_eq!(own_after(q, &format!("제 생각에는 {q}")), "제 생각에는");
+    let q = "앞 답에서 다루지 않은 부분이 있습니다. 도구 호출과 MCP 측면을 더 설명해 주시겠어요?";
+    // Said back, then answered: the answer stays, the copy goes.
+    let a = own_after(
+        q,
+        "도구 호출과 MCP 측면을 더 설명해 주시겠어요? 서버가 도구 목록을 먼저 알립니다.",
+    );
+    assert_eq!(a, "서버가 도구 목록을 먼저 알립니다.");
+    // An answer that starts with a phrase of the question keeps it.
+    let a = "도구 호출과 MCP 측면에서는 서버가 도구 목록을 먼저 알린다는 점입니다";
+    assert_eq!(own_after(q, a), a);
+}
+
+/// The nine borderline probes Sentinel listed for PR #113 (table B) stay rewritten: each phrase
+/// pointed at its criterion's answer (`정렬 신호` → run the tests as reward).
+#[test]
+fn borderline_probes_stay_rewritten() {
+    let store = store();
+    let hints = [
+        ("io-llm-q04", "c2", "정렬 신호"),
+        ("io-mlsd-q02", "c1", "결과 자체를 믿"),
+        ("io-mlops-q01", "c5", "점검할 것은 없을까요"),
+        ("io-sd-q08", "c5", "일정하지 않다면"),
+        ("io-mlsd-q07", "c4", "탐지 성능 말고"),
+        ("io-sd-q12", "c3", "조회와 삭제에"),
+        ("io-mlsd-q04", "c2", "차단된 거래"),
+        ("io-sd-q11", "c1", "어디서 하는 게 맞"),
+        ("cme295-2025au-l01-q11", "c2", "따로 있나요"),
+    ];
+    for (card, id, hint) in hints {
+        let c = store.card(card).unwrap();
+        let probe = c
+            .rubric
+            .as_ref()
+            .unwrap()
+            .criteria
+            .iter()
+            .find(|c| c.id == id)
+            .unwrap();
+        let probe = probe.probe_ko.as_deref().unwrap_or_default();
+        assert!(!probe.is_empty(), "{card} {id}: no probeKo");
+        assert!(!probe.contains(hint), "{card} {id}: {probe}");
+    }
+}

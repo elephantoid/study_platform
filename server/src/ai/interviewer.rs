@@ -10,6 +10,7 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -78,7 +79,7 @@ pub const ANSWER_SEPARATOR: char = '\0';
 pub fn answers_text(lines: &[Line]) -> String {
     own_answers(lines)
         .into_iter()
-        .map(|a| a.unwrap_or(""))
+        .map(Option::unwrap_or_default)
         .collect::<Vec<_>>()
         .join(&ANSWER_SEPARATOR.to_string())
 }
@@ -86,79 +87,205 @@ pub fn answers_text(lines: &[Line]) -> String {
 /// Letters in a row an answer must share with its question for them to count as copied.
 pub const ECHO_WINDOW_CHARS: usize = 8;
 
-/// Letters of its own an echo may add: a `네`, `예`, `음` or `아 네` in front of the copy (m-6).
-/// Three letters hold every such filler and no answer: the shortest own answers seen
-/// (`모르겠습니다`, a choice with its ending) are longer.
-pub const ECHO_FILLER_CHARS: usize = 3;
+/// Words an answer may put in front of a copy and still only say the question back (m-6),
+/// compared after [`leak_text`]. Only in front and only these: an ending (`… 처리로 합니다`)
+/// is the candidate choosing, not filler.
+pub const ECHO_FILLERS: [&str; 16] = [
+    "네",
+    "예",
+    "음",
+    "어",
+    "아",
+    "응",
+    "네네",
+    "아네",
+    "맞습니다",
+    "맞아요",
+    "그렇습니다",
+    "좋습니다",
+    "알겠습니다",
+    "그러니까",
+    "그러면",
+    "질문은",
+];
 
-/// Words an echo copies at least. A choice or a single term taken from the question (`A와 B
-/// 중 무엇?` → `B`, `레이어 정규화`, `layer normalization`) is the candidate's pick, not an
-/// echo (m-5); an either/or option is one to three words, the parroted questions of N-1 are
-/// whole clauses.
+/// Words an echo copies at least. A single term taken from the question (`레이어 정규화`,
+/// `layer normalization`) is the candidate's pick, not an echo (m-5).
 pub const ECHO_MIN_WORDS: usize = 4;
 
+/// What an either/or question puts between its options (`A 하나요, 아니면 B 하나요?`, `A와 B
+/// 중 무엇?`), after [`leak_text`]. A copy that does not reach across it is one option picked.
+const CHOICE_MARKERS: [&str; 6] = ["아니면", "또는", "혹은", "중무엇", "중어느", "중어떤"];
+
 /// The answer only says its question back (Sentinel N-1: repeating the question moved a
-/// verdict from fail to partial): it is copied from the question in [`ECHO_WINDOW_CHARS`]-letter
-/// runs (letters and digits, spacing ignored), except at most [`ECHO_FILLER_CHARS`] letters,
-/// and the copy spans at least [`ECHO_MIN_WORDS`] words. Whatever the question gives away, a
-/// parroted answer scores nothing.
+/// verdict from fail to partial). See [`own_answer`].
 #[must_use]
 pub fn echoes(question: &str, answer: &str) -> bool {
-    let a = Words::of(answer);
-    let (letters, words) = a.copied_from(question, ECHO_WINDOW_CHARS);
-    a.letters.len() - letters <= ECHO_FILLER_CHARS && words >= ECHO_MIN_WORDS
+    own_answer(question, answer).is_none()
+}
+
+/// What of `answer` is the candidate's own, given the question it answers. `None`: nothing —
+/// after [`ECHO_FILLERS`] in front, every letter is copied from the question in
+/// [`ECHO_WINDOW_CHARS`]-letter runs over at least [`ECHO_MIN_WORDS`] words. Otherwise the
+/// answer, less every copy of at least half the question (`제 생각에는` + the question said
+/// back keeps only `제 생각에는`, m-6). Picking an option of an either/or question is never a
+/// copy (m-5), and neither is a shorter phrase of the question an own answer starts with.
+#[must_use]
+pub fn own_answer(question: &str, answer: &str) -> Option<String> {
+    let q = leak_text(question);
+    let w = Words::of(answer);
+    let runs: Vec<Range<usize>> = w
+        .copied_runs(&q, ECHO_WINDOW_CHARS)
+        .into_iter()
+        .filter(|r| !picks_an_option(&q, &w.letters[r.clone()]))
+        .collect();
+    let start = w.after_fillers(0);
+    let rest = w.letters.len() - start;
+    let copied: usize = runs
+        .iter()
+        .map(|r| r.end.saturating_sub(r.start.max(start)))
+        .sum();
+    let words = w.words_in(&runs);
+    if rest > 0 && copied == rest && words >= ECHO_MIN_WORDS {
+        return None;
+    }
+    let cuts: Vec<Range<usize>> = runs
+        .into_iter()
+        .filter(|r| r.len() * 2 >= q.len() && w.words_in(std::slice::from_ref(r)) >= ECHO_MIN_WORDS)
+        .map(|r| {
+            // The copy's own closing mark (`?`) goes with it.
+            let end = w.at[r.end - 1].end;
+            let tail = answer[end..]
+                .chars()
+                .take_while(|c| !c.is_alphanumeric() && !c.is_whitespace())
+                .map(char::len_utf8)
+                .sum::<usize>();
+            w.at[r.start].start..end + tail
+        })
+        .collect();
+    if cuts.is_empty() {
+        return Some(answer.to_owned());
+    }
+    let mut out = String::new();
+    let mut from = 0;
+    for c in cuts {
+        out.push_str(&answer[from..c.start]);
+        from = c.end;
+    }
+    out.push_str(&answer[from..]);
+    let left = Words::of(&out);
+    (left.after_fillers(0) < left.letters.len()).then(|| {
+        out.trim_start_matches(|c: char| !c.is_alphanumeric())
+            .trim_end()
+            .to_owned()
+    })
+}
+
+/// `run` (letters of the question) is one option of an either/or question: the question has a
+/// [`CHOICE_MARKERS`] word and the run does not reach across it.
+fn picks_an_option(q: &[char], run: &[char]) -> bool {
+    let q: String = q.iter().collect();
+    let run: String = run.iter().collect();
+    CHOICE_MARKERS
+        .iter()
+        .any(|m| q.contains(m) && !run.contains(m))
 }
 
 /// Text as [`leak_text`] letters, each with the index of the word (whitespace-separated, with
-/// letters) it comes from.
+/// letters) it comes from and where in the text it is.
 struct Words {
     letters: Vec<char>,
     word: Vec<usize>,
+    at: Vec<Range<usize>>,
 }
 
 impl Words {
     fn of(s: &str) -> Self {
-        let mut letters = vec![];
-        let mut word = vec![];
-        for (k, tok) in s
-            .split_whitespace()
-            .map(leak_text)
-            .filter(|t| !t.is_empty())
-            .enumerate()
-        {
-            word.extend(std::iter::repeat_n(k, tok.len()));
-            letters.extend(tok);
+        let (mut letters, mut word, mut at) = (vec![], vec![], vec![]);
+        let (mut k, mut open) = (0, false);
+        for (i, c) in s.char_indices() {
+            if c.is_whitespace() {
+                k += usize::from(open);
+                open = false;
+            } else if c.is_alphanumeric() {
+                for l in c.to_lowercase() {
+                    letters.push(l);
+                    word.push(k);
+                    at.push(i..i + c.len_utf8());
+                }
+                open = true;
+            }
         }
-        Self { letters, word }
+        Self { letters, word, at }
     }
 
-    /// Letters, and the words they fall in, that lie in some `n`-letter run `source` also has.
-    fn copied_from(&self, source: &str, n: usize) -> (usize, usize) {
-        let src: String = leak_text(source).into_iter().collect();
+    /// Maximal runs of letters that lie in some `n`-letter run `source` also has.
+    fn copied_runs(&self, source: &[char], n: usize) -> Vec<Range<usize>> {
+        let src: String = source.iter().collect();
         let mut hit = vec![false; self.letters.len()];
         for (i, w) in self.letters.windows(n).enumerate() {
             if src.contains(w.iter().collect::<String>().as_str()) {
                 hit[i..i + n].fill(true);
             }
         }
-        let mut words: Vec<usize> = (0..hit.len())
-            .filter(|&i| hit[i])
-            .map(|i| self.word[i])
+        let mut runs = vec![];
+        let mut i = 0;
+        while i < hit.len() {
+            if hit[i] {
+                let s = i;
+                while i < hit.len() && hit[i] {
+                    i += 1;
+                }
+                runs.push(s..i);
+            } else {
+                i += 1;
+            }
+        }
+        runs
+    }
+
+    /// Letters, and the words they fall in, that lie in some `n`-letter run `source` also has.
+    fn copied_from(&self, source: &str, n: usize) -> (usize, usize) {
+        let runs = self.copied_runs(&leak_text(source), n);
+        (runs.iter().map(Range::len).sum(), self.words_in(&runs))
+    }
+
+    /// Distinct words the letters of `runs` fall in.
+    fn words_in(&self, runs: &[Range<usize>]) -> usize {
+        let mut words: Vec<usize> = runs
+            .iter()
+            .flat_map(|r| r.clone().map(|i| self.word[i]))
             .collect();
         words.dedup();
-        (hit.iter().filter(|&&h| h).count(), words.len())
+        words.len()
+    }
+
+    /// The first letter at or after `from` that is not in an [`ECHO_FILLERS`] word.
+    fn after_fillers(&self, from: usize) -> usize {
+        let mut i = from;
+        while i < self.letters.len() {
+            let k = self.word[i];
+            let end = self.word[i..].iter().take_while(|&&x| x == k).count() + i;
+            let tok: String = self.letters[i..end].iter().collect();
+            if !ECHO_FILLERS.contains(&tok.as_str()) {
+                break;
+            }
+            i = end;
+        }
+        i
     }
 }
 
-/// Each answer in order; `None` for one that only echoes the question before it. Neither the
-/// model nor the quote checks see an echo as the candidate's words.
-fn own_answers(lines: &[Line]) -> Vec<Option<&str>> {
+/// Each answer in order, as [`own_answer`] leaves it; `None` for one that only echoes the
+/// question before it. Neither the model nor the quote checks see an echo as the candidate's
+/// words.
+fn own_answers(lines: &[Line]) -> Vec<Option<String>> {
     let mut question = "";
     let mut out = vec![];
     for l in lines {
         match l {
             Line::Question { text, .. } => question = text,
-            Line::Answer(a) => out.push((!echoes(question, a)).then_some(a.as_str())),
+            Line::Answer(a) => out.push(own_answer(question, a)),
         }
     }
     out
@@ -424,7 +551,7 @@ fn transcript_block(lines: &[Line], ctx: Context<'_>) -> String {
             }
             Line::Answer(_) => match answers.next().flatten() {
                 Some(a) => {
-                    let _ = writeln!(out, "<answer>\n{}\n</answer>", fence(a));
+                    let _ = writeln!(out, "<answer>\n{}\n</answer>", fence(&a));
                 }
                 None => {
                     let _ = writeln!(out, "{ECHO_NOTE}");
