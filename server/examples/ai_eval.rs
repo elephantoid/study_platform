@@ -575,7 +575,7 @@ enum Pick<'a> {
     SdWeak,
 }
 
-/// `(card id, [`WEAK_ANSWER`])` per system design card.
+/// `(card id, answer)` per system design card, the answer being [`WEAK_ANSWER`].
 fn weak_sd_interviews(store: &Store) -> Vec<(String, String)> {
     store
         .cards()
@@ -601,12 +601,7 @@ fn card_interviews(store: &Store, ids: &[String]) -> Result<Vec<(String, String)
         .collect()
 }
 
-async fn turns(
-    model: &str,
-    out: &Path,
-    loose: bool,
-    pick: Pick<'_>,
-) -> Result<(), String> {
+async fn turns(model: &str, out: &Path, loose: bool, pick: Pick<'_>) -> Result<(), String> {
     let model_owned = model.to_owned();
     let cfg = Config::from_lookup(|k| match k {
         "STUDY_LLM_MODEL" => Some(model_owned.clone()),

@@ -404,7 +404,7 @@ CONTRACT §4 의 경로는 `/api/questions/:id` 이고 이 서버는 `/api/cards
 |---|---|
 | 동시 호출 | 1개 실행 + 1개 대기. 그 이상은 `429 AI_BUSY` (거절된 호출은 자리를 차지하지 않는다) |
 | 시간 | 턴 60 s, 채점·판독 180 s. 모델 확인과 호출을 합친 시간이고, 대기는 따로 같은 만큼. 넘으면 `504 AI_TIMEOUT` |
-| 출력 | `num_predict` 턴 2048, 채점·판독 4096. 끝나지 않으면(`done: false`) `502 AI_BAD_OUTPUT`. 잘리면(`done_reason: length`) 다시 부르지 않는다(같은 입력은 같은 곳에서 잘린다). 턴은 모델 주장 없이 코드가 다음 질문을 고르고(200), 채점·판독은 `502 AI_BAD_OUTPUT` |
+| 출력 | `num_predict` 턴 1700, 채점·판독 4096. 끝나지 않으면(`done: false`) `502 AI_BAD_OUTPUT`. 잘리거나(`done_reason: length`) 빈 출력이면(`stop` 이어도) 다시 부르지 않는다(같은 입력은 같은 답을 낸다). 턴은 모델 주장 없이 코드가 다음 질문을 고르고(200), 채점·판독은 `502 AI_BAD_OUTPUT` |
 | 응답 크기 | Ollama 응답 1 MiB. 형식이 틀린 응답은 위치(줄·열)만 로그에 남긴다 (본문을 인용하지 않는다) |
 | 호출 옵션 | `temperature 0`, 고정 `seed`, `num_ctx 16384`, `format` = 응답 JSON 스키마, `think` 는 턴 끔·채점 켬 |
 
