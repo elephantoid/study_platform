@@ -29,9 +29,13 @@ pub enum AiError {
     Busy,
     #[error("local model call timed out")]
     Timeout,
-    /// The answer was cut off, was not JSON, or did not match the schema.
+    /// The answer was not JSON or did not match the schema.
     #[error("local model output rejected: {0}")]
     BadOutput(String),
+    /// The answer hit `num_predict` before it closed. Temperature 0 and a fixed seed give the
+    /// same cut for the same input, so callers do not retry it.
+    #[error("local model output rejected: cut off at num_predict")]
+    CutOff,
     /// The service refused the input itself (whisper-server could not decode the recording).
     #[error("input rejected: {0}")]
     Rejected(String),

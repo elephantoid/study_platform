@@ -51,7 +51,10 @@ impl CallKind {
     #[must_use]
     pub fn num_predict(self) -> u32 {
         match self {
-            Self::Turn => 1024,
+            // Measured on the longest system-design cards (gemma4:12b, schema with `maxItems`):
+            // up to ~1.5k tokens after a card follow-up answer, so 1024 cut them off. At
+            // ~40 tokens/s, 2048 still ends inside the one-minute turn timeout.
+            Self::Turn => 2048,
             // Thinking tokens count against `num_predict`, so the thinking kinds get more room.
             Self::Grade | Self::Read => 4096,
         }
@@ -394,8 +397,9 @@ impl Llm {
     ///
     /// # Errors
     ///
-    /// [`AiError::Busy`], [`AiError::Timeout`], [`AiError::Unavailable`], or
-    /// [`AiError::BadOutput`] when the answer is cut off, not JSON, or off-schema.
+    /// [`AiError::Busy`], [`AiError::Timeout`], [`AiError::Unavailable`],
+    /// [`AiError::CutOff`] when the answer hit `num_predict`, or [`AiError::BadOutput`] when
+    /// it is not JSON or off-schema.
     pub async fn chat(
         &self,
         kind: CallKind,
@@ -455,7 +459,7 @@ impl Llm {
             ));
         }
         if out.done_reason.as_deref() == Some("length") {
-            return Err(AiError::BadOutput("cut off at num_predict".into()));
+            return Err(AiError::CutOff);
         }
         let value: Value = serde_json::from_str(out.message.content.trim())
             .map_err(|e| AiError::BadOutput(format!("not JSON: {}", json_error(&e))))?;
@@ -640,7 +644,7 @@ mod tests {
         assert!(CallKind::Grade.think() && CallKind::Read.think());
         assert_eq!(CallKind::Turn.timeout(), Duration::from_mins(1));
         assert_eq!(CallKind::Grade.timeout(), Duration::from_mins(3));
-        assert_eq!(CallKind::Turn.num_predict(), 1024);
+        assert_eq!(CallKind::Turn.num_predict(), 2048);
         assert_eq!(CallKind::Grade.num_predict(), 4096);
     }
 }

@@ -219,7 +219,7 @@ async fn chat_sends_a_local_structured_request_and_validates_the_answer() {
     assert_eq!(body["format"], schema());
     assert_eq!(body["options"]["temperature"], 0);
     assert_eq!(body["options"]["num_ctx"], 16_384);
-    assert_eq!(body["options"]["num_predict"], 1024);
+    assert_eq!(body["options"]["num_predict"], 2048);
     assert!(body["options"]["seed"].is_u64());
     assert_eq!(body["messages"][0]["role"], "system");
     assert!(body["messages"][0].get("images").is_none());
@@ -244,7 +244,12 @@ async fn unusable_answers_score_nothing() {
         let r = llm(addr, Timeouts::default())
             .chat(CallKind::Turn, &messages(), &schema())
             .await;
-        assert!(matches!(r, Err(AiError::BadOutput(_))), "{r:?}");
+        // A cut-off answer has its own error: the turn route falls back on it (no retry).
+        if matches!(reply, Reply::CutOff) {
+            assert!(matches!(r, Err(AiError::CutOff)), "{r:?}");
+        } else {
+            assert!(matches!(r, Err(AiError::BadOutput(_))), "{r:?}");
+        }
     }
 }
 
