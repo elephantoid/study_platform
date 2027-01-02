@@ -34,7 +34,7 @@ rubric:
   - id: c5
     desc: 오프라인 NDCG 와 온라인 전환율·검색당 매출·결과 없음 비율을 구분한다
     points: 2
-    probeKo: "배포 전과 배포 후의 평가는 각각 무엇으로 하겠습니까?"
+    probeKo: "검색 품질은 어떤 지표들로 평가하겠습니까?"
   deductions:
   - desc: 검색을 단순히 임베딩 유사도 순 정렬로만 설계한다
     points: -2

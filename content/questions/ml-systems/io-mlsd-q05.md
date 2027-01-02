@@ -34,7 +34,7 @@ rubric:
   - id: c5
     desc: 오프라인 log loss·정규화 엔트로피·AUC 와 온라인 수익·광고주 지표·사용자 경험 가드레일을 구분한다
     points: 1
-    probeKo: "배포 전과 배포 후의 평가는 각각 무엇으로 하겠습니까?"
+    probeKo: "이 시스템의 성과는 어떤 지표들로 평가하겠습니까?"
   deductions:
   - desc: 확률 보정을 언급하지 않고 AUC 만으로 모델을 고른다
     points: -2
