@@ -336,3 +336,63 @@ fn borderline_probes_stay_rewritten() {
         assert!(!probe.contains(hint), "{card} {id}: {probe}");
     }
 }
+
+/// Every criterion of `card` missing, no model candidates.
+fn all_missing(card: &Card) -> Coverage {
+    Coverage {
+        criteria: card
+            .rubric
+            .as_ref()
+            .unwrap()
+            .criteria
+            .iter()
+            .map(|c| (c.id.clone(), Status::Missing))
+            .collect(),
+        ..Coverage::default()
+    }
+}
+
+/// A card with three follow-ups: once they are used up and a criterion is still missing, its
+/// probeKo comes next, once, and the session stays within `MAX_FOLLOW_UPS` (SRE redeploy
+/// b3c6a4e: the 96 system design probeKo were never asked).
+#[test]
+fn probe_ko_follows_the_card_follow_ups() {
+    let store = store();
+    let card = store.card("io-sd-q01").unwrap();
+    let topic = store.topic_name(&card.topic_id).unwrap();
+    let mut fixed: Vec<_> = card.follow_ups.iter().flatten().collect();
+    fixed.sort_by_key(|f| f.order);
+    let mut asked: Vec<Target> = fixed
+        .iter()
+        .map(|f| Target::FollowUp(f.id.clone()))
+        .collect();
+    assert_eq!(asked.len(), 3, "io-sd-q01 has three follow-ups");
+    let cov = all_missing(card);
+    let next = interviewer::select_next(card, &cov, &asked, topic)
+        .expect("a probeKo after the follow-ups");
+    // The largest missing criterion (c1, c2: 3 points; c1 first) in its probeKo words.
+    assert_eq!(next.target, Target::Criterion("c1".into()));
+    let c1 = &card.rubric.as_ref().unwrap().criteria[0];
+    assert_eq!(Some(next.question.as_str()), c1.probe_ko.as_deref());
+    assert!(!next.from_model);
+    // Once: after it, nothing more, and never past MAX_FOLLOW_UPS.
+    asked.push(next.target);
+    assert_eq!(asked.len(), interviewer::MAX_FOLLOW_UPS);
+    assert_eq!(interviewer::select_next(card, &cov, &asked, topic), None);
+    // Not when something else was asked after the last follow-up, and not with all covered.
+    let mut other: Vec<Target> = fixed
+        .iter()
+        .map(|f| Target::FollowUp(f.id.clone()))
+        .collect();
+    other.push(Target::Criterion("c2".into()));
+    assert_eq!(interviewer::select_next(card, &cov, &other, topic), None);
+    let done = coverage(card, None);
+    let fixed_only: Vec<Target> = fixed
+        .iter()
+        .map(|f| Target::FollowUp(f.id.clone()))
+        .collect();
+    assert_eq!(
+        interviewer::select_next(card, &done, &fixed_only, topic),
+        None
+    );
+}

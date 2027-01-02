@@ -1053,7 +1053,42 @@ pub fn select_next(card: &Card, cov: &Coverage, asked: &[Target], topic: &str) -
         let open = by_points(Status::Missing).chain(by_points(Status::Partial));
         return below_minimum(card, cov, asked, open, topic);
     }
+    // The card's follow-ups just ran out with a criterion still missing and never asked (SRE
+    // redeploy b3c6a4e: cards with three follow-ups never reached a probeKo): its probeKo,
+    // once — right after the last card follow-up — and within MAX_FOLLOW_UPS.
+    if !fixed.is_empty()
+        && fixed.iter().all(|f| asked.contains(f))
+        && matches!(asked.last(), Some(Target::FollowUp(_)))
+    {
+        return by_points(Status::Missing)
+            .filter(|t| !asked.contains(t))
+            .find_map(|target| {
+                let question = probe_of(card, &target)?;
+                Some(Next {
+                    target,
+                    question,
+                    from_model: false,
+                })
+            });
+    }
     None
+}
+
+/// The card's `probeKo` for a criterion target, if it has one.
+fn probe_of(card: &Card, target: &Target) -> Option<String> {
+    let Target::Criterion(id) = target else {
+        return None;
+    };
+    card.rubric
+        .as_ref()?
+        .criteria
+        .iter()
+        .find(|c| c.id == *id)?
+        .probe_ko
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
 }
 
 /// Below the minimum with no model question and no card follow-up left (rule 3b): ask the
