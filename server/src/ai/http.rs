@@ -21,7 +21,7 @@ impl From<AiError> for ApiError {
             AiError::Unavailable(_) => Self::AiUnavailable,
             AiError::Busy => Self::AiBusy,
             AiError::Timeout => Self::AiTimeout,
-            AiError::BadOutput(_) => Self::AiBadOutput,
+            AiError::BadOutput(_) | AiError::CutOff => Self::AiBadOutput,
             AiError::Rejected(why) => Self::InvalidBody(why),
         }
     }

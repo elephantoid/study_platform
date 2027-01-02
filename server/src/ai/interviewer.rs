@@ -545,9 +545,16 @@ fn basis_schema() -> Value {
 }
 
 /// JSON schema of the turn call (also Ollama's `format`).
+///
+/// Array bounds (`maxItems`, which the grammar handles, unlike string bounds): one coverage
+/// claim per criterion and one hit per pitfall ([`verify_turn`] reads no more), and at most
+/// [`MAX_FOLLOW_UPS`] candidates, since an interview never asks more. Unbounded, gemma4:12b
+/// repeated claims and copied the main question into every target on long system-design
+/// cards until `num_predict` cut it off (502).
 #[must_use]
 pub fn turn_schema(card: &Card) -> Value {
     let targets = question_targets(card);
+    let n_pitfalls = card.interview.as_ref().map_or(0, |i| i.pitfalls.len());
     // An empty enum is invalid JSON schema; a card with no criteria never reaches a turn call.
     let target = if targets.is_empty() {
         json!({"type": "string"})
@@ -557,7 +564,7 @@ pub fn turn_schema(card: &Card) -> Value {
     json!({
         "type": "object",
         "properties": {
-            "coverage": {"type": "array", "items": {
+            "coverage": {"type": "array", "maxItems": criterion_ids(card).len(), "items": {
                 "type": "object",
                 "properties": {
                     "criterionId": {"type": "string", "enum": criterion_ids(card)},
@@ -567,12 +574,12 @@ pub fn turn_schema(card: &Card) -> Value {
                 },
                 "required": ["criterionId", "status"],
             }},
-            "pitfallsHit": {"type": "array", "items": {
+            "pitfallsHit": {"type": "array", "maxItems": n_pitfalls, "items": {
                 "type": "object",
                 "properties": {"index": {"type": "integer", "minimum": 0}, "answerQuote": {"type": "string"}},
                 "required": ["index", "answerQuote"],
             }},
-            "candidates": {"type": "array", "items": {
+            "candidates": {"type": "array", "maxItems": MAX_FOLLOW_UPS, "items": {
                 "type": "object",
                 "properties": {"target": target, "questionKo": {"type": "string"}},
                 "required": ["target", "questionKo"],
@@ -666,8 +673,8 @@ pub struct Candidate {
     pub question_ko: String,
 }
 
-/// What the turn call returns.
-#[derive(Debug, Clone, Deserialize)]
+/// What the turn call returns. `Default` (no claim at all) stands in for a cut-off answer.
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnJudgment {
     pub coverage: Vec<CoverageClaim>,

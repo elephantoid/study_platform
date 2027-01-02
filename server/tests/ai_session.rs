@@ -216,6 +216,9 @@ enum Judge {
     Junk,
     /// Keyword judge that also reads the whiteboard block as if it were an answer.
     CitesDrawing,
+    /// Every turn and grade answer hits `num_predict` halfway (`done_reason: length`), like
+    /// gemma4:12b on long system-design answers (io-sd-q01, io-sd-q05 after a card follow-up).
+    CutOff,
 }
 
 #[derive(Clone)]
@@ -360,10 +363,17 @@ async fn fake_chat(State(f): State<Fake>, Json(body): Json<Value>) -> axum::resp
         f.grades.fetch_add(1, Ordering::SeqCst);
         grade_reply(f.judge, &answers)
     };
+    let mut content = content.to_string();
+    let mut done_reason = "stop";
+    if f.judge == Judge::CutOff && !has_image {
+        let half = content.chars().count() / 2;
+        content = content.chars().take(half).collect();
+        done_reason = "length";
+    }
     Json(json!({
-        "message": {"role": "assistant", "content": content.to_string()},
+        "message": {"role": "assistant", "content": content},
         "done": true,
-        "done_reason": "stop",
+        "done_reason": done_reason,
     }))
     .into_response()
 }
@@ -699,6 +709,80 @@ async fn candidate_targets_are_pinned_to_the_card() {
             "followUp:sd1-f3"
         ]),
         "{target}"
+    );
+}
+
+/// A turn answer cut off at `num_predict` is no 502 (redeploy b3c6a4e: io-sd-q01, q05, the
+/// turn after a card follow-up). No model claim is used: the code asks the card's follow-ups
+/// in order (below the minimum with none left it would ask the open criteria, as when the
+/// model offers no question). It is not retried (same input, same cut). Grading has no such
+/// fallback: a cut-off grade stores nothing and can be asked again.
+#[tokio::test]
+async fn a_cut_off_turn_falls_back_to_code_questions() {
+    let (addr, f) = fake(Judge::CutOff).await;
+    let app = App::new(addr);
+    let id = app.start().await;
+    let mut targets = vec![];
+    for answer in [
+        "TTL 만료 와 쓰기 시 무효화 를 씁니다.",
+        "쓰기 경로에서 키를 지운다",
+        "원본으로 폴백하고 요청을 제한한다",
+    ] {
+        let (s, v) = app.answer(id, answer).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["next"]["fromModel"], false, "{v}");
+        targets.push(v["next"]["target"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(
+        targets,
+        ["followUp:sd1-f1", "followUp:sd1-f2", "followUp:sd1-f3"]
+    );
+    // Two or more asked and no model question left: the interview ends (select_next rule).
+    let (s, v) = app.answer(id, "작업 집합 크기로 잡는다").await;
+    assert_eq!((s, &v["next"]), (StatusCode::OK, &Value::Null), "{v}");
+    assert_eq!(
+        f.turns.load(Ordering::SeqCst),
+        4,
+        "one call per turn, no retry"
+    );
+    let (s, v) = app
+        .post_empty(&format!("/api/ai/sessions/{id}/grade"))
+        .await;
+    assert_eq!(
+        (s, v["error"]["code"].as_str()),
+        (StatusCode::BAD_GATEWAY, Some("AI_BAD_OUTPUT")),
+        "{v}"
+    );
+    assert_eq!(f.grades.load(Ordering::SeqCst), 1, "no retry");
+    let (_, v) = app.get(&format!("/api/ai/sessions/{id}")).await;
+    assert!(v["score"].is_null(), "{v}");
+}
+
+/// The turn schema bounds its arrays to what the code can use, so a model that repeats claims
+/// or candidates stops inside `num_predict`: one claim per criterion and pitfall, at most
+/// `MAX_FOLLOW_UPS` candidates. Ollama honors `maxItems` (string bounds break its grammar).
+#[tokio::test]
+async fn turn_schema_bounds_its_arrays() {
+    let (addr, f) = fake(Judge::Honest).await;
+    let app = App::new(addr);
+    for card in ["sd1", "sd2"] {
+        let id = app.start_on(card).await;
+        app.answer(id, "TTL 만료 를 씁니다.").await;
+    }
+    let formats = f.seen_formats.lock().unwrap().clone();
+    let bounds = |i: usize| {
+        let p = &formats[i]["properties"];
+        (
+            p["coverage"]["maxItems"].clone(),
+            p["pitfallsHit"]["maxItems"].clone(),
+            p["candidates"]["maxItems"].clone(),
+        )
+    };
+    assert_eq!(bounds(0), (json!(3), json!(1), json!(4)), "sd1");
+    assert_eq!(
+        bounds(1),
+        (json!(3), json!(0), json!(4)),
+        "sd2: no pitfalls"
     );
 }
 

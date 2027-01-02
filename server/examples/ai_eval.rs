@@ -18,6 +18,7 @@
 //! cargo run --release --example ai_eval -- run    <model> <out.jsonl>   # resumable
 //! cargo run --release --example ai_eval -- report <out.jsonl>...        # markdown to stdout
 //! cargo run --release --example ai_eval -- turns  <model> <out.jsonl> [--loose]
+//! cargo run --release --example ai_eval -- sd     <model> <out.jsonl> <card-id>...
 //! cargo run --release --example ai_eval -- parrot <model> <out.jsonl> [condition...]
 //! ```
 //!
@@ -34,6 +35,13 @@
 //! format violations (candidate targets outside the card's set, unusable outputs retried) and
 //! how many follow-ups were asked. `--loose` uses the schema from before the fix (candidate
 //! `target` a free string) to reproduce the bug.
+//!
+//! `sd` plays the named cards the way a strong candidate would (the 502 after redeploy
+//! b3c6a4e: long system-design answers, then the turn after a card follow-up): the main
+//! question is answered with `rubric.modelAnswerKo`, each card follow-up with its own
+//! `modelAnswerKo`, any other question "잘 모르겠습니다.". Both modes record every turn call's
+//! output tokens and the calls cut off at `num_predict` (the server then lets the code pick
+//! the question, as here).
 //!
 //! `run` talks only to `STUDY_LLM_URL` (default `http://127.0.0.1:11434`), through the same
 //! local-only client as the server.
@@ -371,6 +379,10 @@ fn report(paths: &[String]) -> Result<(), String> {
 #[serde(rename_all = "camelCase")]
 struct TurnRecord {
     attempts: u32,
+    /// `eval_count` of each call; `num_predict` for a call that was cut off.
+    output_tokens: Vec<u64>,
+    /// Calls cut off at `num_predict`: no claim is used, the code picks the question.
+    cut_off: u32,
     candidates: usize,
     /// Candidates whose `target` is not one of the card's (`criterion:ID`, `pitfall:N`,
     /// `followUp:ID`): the question is lost.
@@ -389,6 +401,8 @@ struct TurnRow {
     model: String,
     digest: String,
     schema: &'static str,
+    /// `shrug`: every follow-up answered "잘 모르겠습니다."; `card`: see `sd`.
+    answers: &'static str,
     has_card_follow_ups: bool,
     turns: Vec<TurnRecord>,
     follow_ups: usize,
@@ -410,6 +424,20 @@ fn card_targets(schema: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The answer to a follow-up: the card follow-up's own model answer (`sd`), else a shrug.
+fn follow_up_answer(card: &Card, target: &Target, card_answers: bool) -> String {
+    match target {
+        Target::FollowUp(id) if card_answers => card
+            .follow_ups
+            .iter()
+            .flatten()
+            .find(|f| &f.id == id)
+            .map(|f| f.model_answer_ko.trim().to_owned()),
+        _ => None,
+    }
+    .unwrap_or_else(|| "잘 모르겠습니다.".into())
+}
+
 async fn interview(
     llm: &Llm,
     card: &Card,
@@ -418,6 +446,7 @@ async fn interview(
     loose: bool,
     row: &mut TurnRow,
 ) -> Result<(), String> {
+    let card_answers = row.answers == "card";
     let pinned = interviewer::turn_schema(card);
     let allowed = card_targets(&pinned);
     let mut schema = pinned;
@@ -437,6 +466,8 @@ async fn interview(
         let messages = interviewer::turn_messages(card, &lines, interviewer::Context::default());
         let mut rec = TurnRecord {
             attempts: 0,
+            output_tokens: vec![],
+            cut_off: 0,
             candidates: 0,
             bad_targets: vec![],
             next_target: None,
@@ -444,7 +475,8 @@ async fn interview(
             from_model: None,
             elapsed_ms: 0,
         };
-        // Same policy as the server (`session::call`): one retry on unusable output.
+        // Same policy as the server (`session::call`): one retry on unusable output; a cut-off
+        // answer is not retried and no claim of it is used (`session` turn route).
         let mut judgment = None;
         let mut last = String::new();
         for _ in 0..2 {
@@ -453,6 +485,7 @@ async fn interview(
                 Ok(out) => {
                     row.digest.clone_from(&out.model.digest);
                     rec.elapsed_ms += out.elapsed.as_millis();
+                    rec.output_tokens.push(out.output_tokens);
                     match serde_json::from_value::<TurnJudgment>(out.value) {
                         Ok(j) => {
                             judgment = Some(j);
@@ -460,6 +493,13 @@ async fn interview(
                         }
                         Err(e) => last = format!("shape: {:?}", e.classify()),
                     }
+                }
+                Err(AiError::CutOff) => {
+                    rec.cut_off += 1;
+                    rec.output_tokens
+                        .push(u64::from(CallKind::Turn.num_predict()));
+                    judgment = Some(TurnJudgment::default());
+                    break;
                 }
                 Err(e @ AiError::BadOutput(_)) => last = e.to_string(),
                 Err(e) => return Err(e.to_string()),
@@ -489,7 +529,11 @@ async fn interview(
                 target: n.target.clone(),
                 text: n.question,
             });
-            lines.push(Line::Answer("잘 모르겠습니다.".into()));
+            lines.push(Line::Answer(follow_up_answer(
+                card,
+                &n.target,
+                card_answers,
+            )));
             asked.push(n.target);
         }
         row.turns.push(rec);
@@ -501,16 +545,8 @@ async fn interview(
     Ok(())
 }
 
-async fn turns(model: &str, out: &Path, loose: bool) -> Result<(), String> {
-    let model_owned = model.to_owned();
-    let cfg = Config::from_lookup(|k| match k {
-        "STUDY_LLM_MODEL" => Some(model_owned.clone()),
-        _ => std::env::var(k).ok(),
-    })
-    .map_err(|e| e.to_string())?;
-    let llm = Llm::new(&cfg.ai).map_err(|e| e.to_string())?;
-    let info = llm.model().await.map_err(|e| e.to_string())?;
-    let store = store()?;
+/// `(card id, main answer)` per interview, all eval cards answered by their `partial` case.
+fn eval_interviews() -> Result<Vec<(String, String)>, String> {
     // One interview per eval card, answered by its `partial` case (the first case otherwise).
     let mut by_card: BTreeMap<String, Case> = BTreeMap::new();
     for (card_id, case) in cases()? {
@@ -521,6 +557,45 @@ async fn turns(model: &str, out: &Path, loose: bool) -> Result<(), String> {
             by_card.insert(card_id, case);
         }
     }
+    Ok(by_card.into_iter().map(|(id, c)| (id, c.answer)).collect())
+}
+
+/// `(card id, main answer)` per named card, answered by its `rubric.modelAnswerKo`.
+fn card_interviews(store: &Store, ids: &[String]) -> Result<Vec<(String, String)>, String> {
+    ids.iter()
+        .map(|id| {
+            let card = store
+                .card(id)
+                .ok_or_else(|| format!("{id}: no such card"))?;
+            let answer = card
+                .rubric
+                .as_ref()
+                .map(|r| r.model_answer_ko.clone())
+                .ok_or_else(|| format!("{id}: no rubric"))?;
+            Ok((id.clone(), answer))
+        })
+        .collect()
+}
+
+async fn turns(
+    model: &str,
+    out: &Path,
+    loose: bool,
+    only: Option<&[String]>,
+) -> Result<(), String> {
+    let model_owned = model.to_owned();
+    let cfg = Config::from_lookup(|k| match k {
+        "STUDY_LLM_MODEL" => Some(model_owned.clone()),
+        _ => std::env::var(k).ok(),
+    })
+    .map_err(|e| e.to_string())?;
+    let llm = Llm::new(&cfg.ai).map_err(|e| e.to_string())?;
+    let info = llm.model().await.map_err(|e| e.to_string())?;
+    let store = store()?;
+    let (interviews, answers) = match only {
+        Some(ids) => (card_interviews(&store, ids)?, "card"),
+        None => (eval_interviews()?, "shrug"),
+    };
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -528,11 +603,11 @@ async fn turns(model: &str, out: &Path, loose: bool) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", out.display()))?;
     let schema_name = if loose { "loose" } else { "pinned" };
     eprintln!(
-        "{model} ({}) turns, schema {schema_name}: {} cards",
+        "{model} ({}) turns, schema {schema_name}, answers {answers}: {} cards",
         info.digest,
-        by_card.len()
+        interviews.len()
     );
-    for (i, (card_id, case)) in by_card.iter().enumerate() {
+    for (i, (card_id, answer)) in interviews.iter().enumerate() {
         let Some(card) = store.card(card_id) else {
             continue;
         };
@@ -541,6 +616,7 @@ async fn turns(model: &str, out: &Path, loose: bool) -> Result<(), String> {
             model: model.to_owned(),
             digest: info.digest.clone(),
             schema: schema_name,
+            answers,
             has_card_follow_ups: card.follow_ups.as_ref().is_some_and(|f| !f.is_empty()),
             turns: vec![],
             follow_ups: 0,
@@ -551,7 +627,7 @@ async fn turns(model: &str, out: &Path, loose: bool) -> Result<(), String> {
         if let Err(e) = interview(
             &llm,
             card,
-            &case.answer,
+            answer,
             store.topic_name(&card.topic_id).unwrap_or(&card.topic_id),
             loose,
             &mut row,
@@ -563,12 +639,17 @@ async fn turns(model: &str, out: &Path, loose: bool) -> Result<(), String> {
         }
         row.reached_min = row.follow_ups >= MIN_FOLLOW_UPS;
         eprintln!(
-            "[{}/{}] {card_id} follow-ups={} turn calls={} violations={}{}",
+            "[{}/{}] {card_id} follow-ups={} turn calls={} violations={} cut off={} tokens={:?}{}",
             i + 1,
-            by_card.len(),
+            interviews.len(),
             row.follow_ups,
             row.turns.len(),
             row.format_violations,
+            row.turns.iter().map(|t| t.cut_off).sum::<u32>(),
+            row.turns
+                .iter()
+                .flat_map(|t| t.output_tokens.iter().copied())
+                .collect::<Vec<_>>(),
             row.error
                 .as_deref()
                 .map(|e| format!(" error: {e}"))
@@ -845,10 +926,11 @@ async fn main() -> ExitCode {
     let result = match args.as_slice() {
         [cmd, model, out] if cmd == "run" => run(model, Path::new(out)).await,
         [cmd, paths @ ..] if cmd == "report" && !paths.is_empty() => report(paths),
-        [cmd, model, out] if cmd == "turns" => turns(model, Path::new(out), false).await,
-        [cmd, model, out, flag] if cmd == "turns" && flag == "--loose" => turns(model, Path::new(out), true).await,
+        [cmd, model, out] if cmd == "turns" => turns(model, Path::new(out), false, None).await,
+        [cmd, model, out, flag] if cmd == "turns" && flag == "--loose" => turns(model, Path::new(out), true, None).await,
+        [cmd, model, out, ids @ ..] if cmd == "sd" && !ids.is_empty() => turns(model, Path::new(out), false, Some(ids)).await,
         [cmd, model, out, only @ ..] if cmd == "parrot" => parrot(model, Path::new(out), 4, only).await,
-        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose] | ai_eval parrot <model> <out.jsonl> [condition...]".into()),
+        _ => Err("usage: ai_eval run <model> <out.jsonl> | ai_eval report <out.jsonl>... | ai_eval turns <model> <out.jsonl> [--loose] | ai_eval sd <model> <out.jsonl> <card-id>... | ai_eval parrot <model> <out.jsonl> [condition...]".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

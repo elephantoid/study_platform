@@ -132,7 +132,8 @@ fn load(app: &AppState, id: i64) -> impl Future<Output = Result<AiSessionRow, Ap
     })
 }
 
-/// One structured call, retried once if the answer does not parse (§5).
+/// One structured call, retried once if the answer does not parse (§5). A cut-off answer
+/// ([`AiError::CutOff`]) is not retried: the same input gives the same cut.
 pub(crate) async fn call<T: DeserializeOwned>(
     llm: &Llm,
     kind: CallKind,
@@ -389,7 +390,7 @@ pub async fn answer(
     let next = if asked.len() >= MAX_FOLLOW_UPS {
         None
     } else {
-        let (j, _) = call::<TurnJudgment>(
+        let turn = call::<TurnJudgment>(
             &llm,
             CallKind::Turn,
             &interviewer::turn_messages(
@@ -399,7 +400,22 @@ pub async fn answer(
             ),
             &interviewer::turn_schema(&card),
         )
-        .await?;
+        .await;
+        let j = match turn {
+            Ok((j, _)) => j,
+            // The turn only steers the questions (the grade call scores). A cut-off answer
+            // gives no usable claim, so none is used: every criterion counts as missing and
+            // the code picks the question (card follow-up, then probeKo), not a 502.
+            Err(AiError::CutOff) => {
+                tracing::warn!(
+                    session = id,
+                    card = %card.id,
+                    "turn cut off at num_predict; the code picks the next question"
+                );
+                TurnJudgment::default()
+            }
+            Err(e) => return Err(e.into()),
+        };
         let citable = interviewer::citable(&lines, coding.as_ref().map(|c| c.code.as_str()));
         let cov = interviewer::verify_turn(&card, &citable, &j);
         interviewer::select_next(&card, &cov, &asked, topic_name(&app, &card)).map(|n| {
