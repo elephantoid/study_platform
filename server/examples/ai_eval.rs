@@ -57,6 +57,7 @@ use serde_json::{Value, json};
 use study_server::ai::interviewer::{
     self, GradeJudgment, Line, MAX_FOLLOW_UPS, MIN_FOLLOW_UPS, Target, TurnJudgment,
 };
+use study_server::ai::ollama::Timeouts;
 use study_server::ai::{AiError, CallKind, Llm};
 use study_server::config::Config;
 use study_server::content::model::Card;
@@ -589,7 +590,16 @@ async fn turns(
         _ => std::env::var(k).ok(),
     })
     .map_err(|e| e.to_string())?;
-    let llm = Llm::new(&cfg.ai).map_err(|e| e.to_string())?;
+    // `AI_EVAL_TURN_TIMEOUT_S`: a longer turn timeout when another eval shares Ollama (its
+    // calls queue ahead); output tokens and cut-offs do not depend on it.
+    let mut timeouts = Timeouts::default();
+    if let Some(s) = std::env::var("AI_EVAL_TURN_TIMEOUT_S")
+        .ok()
+        .and_then(|s| s.parse().ok())
+    {
+        timeouts.turn = std::time::Duration::from_secs(s);
+    }
+    let llm = Llm::with_timeouts(&cfg.ai, timeouts).map_err(|e| e.to_string())?;
     let info = llm.model().await.map_err(|e| e.to_string())?;
     let store = store()?;
     let (interviews, answers) = match only {
