@@ -1,0 +1,509 @@
+{
+  "id": "bigtech-2027",
+  "name": "빅테크 기술 직무면접 범위 (ML/AI Engineer, Research Engineer)",
+  "basis": "docs/INTERVIEW_RESEARCH.md §2 (2026-12-31 열람). 주제 범위 판단에만 쓰고 문항·해설 원문은 옮기지 않는다",
+  "targets": {
+    "perTopic": 3,
+    "perDomain": 40
+  },
+  "domains": [
+    {
+      "id": "coding",
+      "name": "코딩(DSA)",
+      "cardTopics": [
+        "algorithm",
+        "data-structure"
+      ],
+      "sources": [
+        "https://www.metacareers.com/swe-prep-onsite",
+        "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep",
+        "https://www.techinterviewhandbook.org/algorithms/study-cheatsheet/"
+      ],
+      "topics": [
+        {
+          "id": "c-shortest-mst",
+          "name": "최단 경로·MST",
+          "template": "pattern"
+        },
+        {
+          "id": "c-graph",
+          "name": "그래프 탐색(BFS·DFS·위상 정렬·Union-Find)",
+          "template": "pattern"
+        },
+        {
+          "id": "c-trie",
+          "name": "트라이",
+          "template": "pattern"
+        },
+        {
+          "id": "c-heap",
+          "name": "힙·우선순위 큐(top-k)",
+          "template": "pattern"
+        },
+        {
+          "id": "c-tree",
+          "name": "트리·BST·순회",
+          "template": "pattern"
+        },
+        {
+          "id": "c-linkedlist",
+          "name": "연결 리스트",
+          "template": "pattern"
+        },
+        {
+          "id": "c-stack-queue",
+          "name": "스택·큐·단조 스택",
+          "template": "pattern"
+        },
+        {
+          "id": "c-two-pointer",
+          "name": "투 포인터·슬라이딩 윈도우",
+          "template": "pattern"
+        },
+        {
+          "id": "c-binary-search",
+          "name": "이분 탐색",
+          "template": "pattern"
+        },
+        {
+          "id": "c-dp",
+          "name": "동적 계획법",
+          "template": "pattern"
+        },
+        {
+          "id": "c-greedy-interval",
+          "name": "그리디·구간",
+          "template": "pattern"
+        },
+        {
+          "id": "c-backtracking",
+          "name": "재귀·백트래킹·조합",
+          "template": "pattern"
+        },
+        {
+          "id": "c-bit",
+          "name": "비트 조작",
+          "template": "pattern"
+        },
+        {
+          "id": "c-math",
+          "name": "수학(소수·GCD·난수)",
+          "template": "pattern"
+        },
+        {
+          "id": "c-sort",
+          "name": "정렬",
+          "template": "pattern"
+        },
+        {
+          "id": "c-array-hash",
+          "name": "배열·해시 맵",
+          "template": "pattern"
+        },
+        {
+          "id": "c-complexity",
+          "name": "복잡도 분석",
+          "template": "pattern"
+        }
+      ]
+    },
+    {
+      "id": "cs",
+      "name": "CS 기초",
+      "cardTopics": [
+        "operating-system",
+        "network",
+        "data-engineering-sql",
+        "distributed-systems"
+      ],
+      "sources": [
+        "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep",
+        "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+        "https://pdos.csail.mit.edu/6.824/schedule.html",
+        "https://github.com/donnemartin/system-design-primer"
+      ],
+      "topics": [
+        {
+          "id": "dist-replication",
+          "name": "복제·리더 선출",
+          "group": "분산 시스템"
+        },
+        {
+          "id": "dist-partition",
+          "name": "파티셔닝·샤딩·consistent hashing",
+          "group": "분산 시스템"
+        },
+        {
+          "id": "dist-consensus",
+          "name": "합의(Raft·Paxos)",
+          "group": "분산 시스템"
+        },
+        {
+          "id": "dist-consistency",
+          "name": "CAP·일관성 모델",
+          "group": "분산 시스템"
+        },
+        {
+          "id": "dist-txn",
+          "name": "분산 트랜잭션(2PC·Saga)",
+          "group": "분산 시스템"
+        },
+        {
+          "id": "dist-time",
+          "name": "시계·순서(Lamport·벡터 시계)",
+          "group": "분산 시스템"
+        },
+        {
+          "id": "dist-batch-stream",
+          "name": "배치·스트림 처리(MapReduce·Spark)",
+          "group": "분산 시스템"
+        },
+        {
+          "id": "os-async",
+          "name": "동기/비동기·동시성 vs 병렬성",
+          "group": "운영체제"
+        },
+        {
+          "id": "os-sync",
+          "name": "동기화·데드락",
+          "group": "운영체제"
+        },
+        {
+          "id": "os-sched",
+          "name": "CPU 스케줄링",
+          "group": "운영체제"
+        },
+        {
+          "id": "os-process-thread",
+          "name": "프로세스·스레드·컨텍스트 스위칭·IPC",
+          "group": "운영체제"
+        },
+        {
+          "id": "os-memory",
+          "name": "메모리·가상 메모리·페이징",
+          "group": "운영체제"
+        },
+        {
+          "id": "os-io-fs",
+          "name": "I/O·파일 시스템·인터럽트",
+          "group": "운영체제"
+        },
+        {
+          "id": "net-tls",
+          "name": "HTTPS·TLS·암호(대칭·공개키)",
+          "group": "네트워크"
+        },
+        {
+          "id": "net-tcp-udp",
+          "name": "TCP·UDP·흐름/혼잡 제어",
+          "group": "네트워크"
+        },
+        {
+          "id": "net-layers",
+          "name": "계층 모델(OSI·TCP/IP)",
+          "group": "네트워크"
+        },
+        {
+          "id": "net-http",
+          "name": "HTTP·REST·쿠키/세션·CORS·WebSocket",
+          "group": "네트워크"
+        },
+        {
+          "id": "net-dns-flow",
+          "name": "DNS·URL 입력 후 흐름",
+          "group": "네트워크"
+        },
+        {
+          "id": "net-ip-routing",
+          "name": "IP·라우팅·서브넷",
+          "group": "네트워크"
+        },
+        {
+          "id": "net-socket",
+          "name": "소켓·포트",
+          "group": "네트워크"
+        },
+        {
+          "id": "db-txn",
+          "name": "트랜잭션·ACID·격리 수준",
+          "group": "데이터베이스"
+        },
+        {
+          "id": "db-concurrency",
+          "name": "동시성 제어(락·MVCC)",
+          "group": "데이터베이스"
+        },
+        {
+          "id": "db-index",
+          "name": "인덱스·B+트리",
+          "group": "데이터베이스"
+        },
+        {
+          "id": "db-model",
+          "name": "정규화·키·이상 현상",
+          "group": "데이터베이스"
+        },
+        {
+          "id": "db-sql",
+          "name": "SQL·조인·윈도 함수",
+          "group": "데이터베이스"
+        },
+        {
+          "id": "db-exec",
+          "name": "쿼리 실행·옵티마이저·저장 엔진(LSM vs B-tree)",
+          "group": "데이터베이스"
+        }
+      ]
+    },
+    {
+      "id": "sd",
+      "name": "시스템 디자인",
+      "cardTopics": [
+        "system-design"
+      ],
+      "sources": [
+        "https://www.metacareers.com/swe-prep-onsite",
+        "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep",
+        "https://github.com/donnemartin/system-design-primer"
+      ],
+      "topics": [
+        {
+          "id": "sd-framework",
+          "name": "요구사항 정리·규모 추정(back-of-envelope)"
+        },
+        {
+          "id": "sd-lb",
+          "name": "로드 밸런싱·DNS 라운드 로빈"
+        },
+        {
+          "id": "sd-cache",
+          "name": "캐싱 전략·CDN"
+        },
+        {
+          "id": "sd-queue",
+          "name": "메시지 큐·비동기 처리"
+        },
+        {
+          "id": "sd-ratelimit",
+          "name": "Rate limiting"
+        },
+        {
+          "id": "sd-api",
+          "name": "API 설계·멱등성"
+        },
+        {
+          "id": "sd-storage",
+          "name": "저장소 선택(SQL vs NoSQL·객체 저장소)"
+        },
+        {
+          "id": "sd-observability",
+          "name": "관측성·SLO·장애 대응"
+        },
+        {
+          "id": "sd-cases",
+          "name": "고전 설계 사례(URL 단축·피드·채팅·알림·자동완성·파일 저장)",
+          "template": "design"
+        }
+      ]
+    },
+    {
+      "id": "ml",
+      "name": "ML 기초",
+      "cardTopics": [
+        "statistics-math",
+        "linear-algebra",
+        "machine-learning",
+        "deep-learning"
+      ],
+      "sources": [
+        "https://huyenchip.com/ml-interviews-book/"
+      ],
+      "topics": [
+        {
+          "id": "ml-coding",
+          "name": "ML 코딩 구현(numpy·PyTorch)"
+        },
+        {
+          "id": "ml-linalg",
+          "name": "선형대수"
+        },
+        {
+          "id": "ml-optim",
+          "name": "최적화(GD·Newton·옵티마이저·학습률)"
+        },
+        {
+          "id": "ml-eval",
+          "name": "평가 지표·교차검증·불균형"
+        },
+        {
+          "id": "ml-biasvar",
+          "name": "편향-분산·과적합·정규화(L1/L2·드롭아웃)"
+        },
+        {
+          "id": "dl-norm",
+          "name": "정규화층(BN·LN)"
+        },
+        {
+          "id": "ml-prob",
+          "name": "확률·분포·정보 이론"
+        },
+        {
+          "id": "ml-stat",
+          "name": "추정·검정·실험 통계(MLE/MAP·p-value·검정력)"
+        },
+        {
+          "id": "ml-linear",
+          "name": "선형·로지스틱 회귀"
+        },
+        {
+          "id": "ml-trees",
+          "name": "결정 트리·앙상블(배깅·부스팅)"
+        },
+        {
+          "id": "ml-unsup",
+          "name": "비지도·차원 축소(k-means·PCA)"
+        },
+        {
+          "id": "ml-classic",
+          "name": "기타 고전 모델(SVM·NB·연관 규칙)"
+        },
+        {
+          "id": "dl-basics",
+          "name": "신경망 기초(역전파·활성화·초기화·손실)"
+        },
+        {
+          "id": "dl-arch",
+          "name": "아키텍처(CNN·RNN·오토인코더·생성 모델)"
+        },
+        {
+          "id": "dl-training",
+          "name": "학습 실전(하이퍼파라미터·디버깅·정밀도·분산 학습)"
+        }
+      ]
+    },
+    {
+      "id": "mlsd",
+      "name": "ML 시스템 디자인",
+      "cardTopics": [
+        "ml-systems"
+      ],
+      "sources": [
+        "https://stanford-cs329s.github.io/syllabus.html",
+        "https://huyenchip.com/ml-interviews-book/"
+      ],
+      "topics": [
+        {
+          "id": "mlsd-framework",
+          "name": "설계 절차·문제 정의·지표 연결"
+        },
+        {
+          "id": "mlsd-eval",
+          "name": "오프라인↔온라인 평가·A/B 테스트"
+        },
+        {
+          "id": "mlsd-deploy",
+          "name": "배포·재학습·재현성"
+        },
+        {
+          "id": "mlsd-monitor",
+          "name": "모니터링·데이터 드리프트"
+        },
+        {
+          "id": "mlsd-feature",
+          "name": "피처·학습-서빙 스큐"
+        },
+        {
+          "id": "mlsd-data-label",
+          "name": "데이터·라벨·샘플링"
+        },
+        {
+          "id": "mlsd-retrieval-rank",
+          "name": "후보 생성→랭킹(다단계·투 타워)"
+        },
+        {
+          "id": "mlsd-cases",
+          "name": "설계 사례(추천·검색·광고 CTR·사기·유해·PYMK·이탈)",
+          "template": "design"
+        }
+      ]
+    },
+    {
+      "id": "llm",
+      "name": "LLM·에이전트",
+      "cardTopics": [
+        "transformers-llm",
+        "llm-training-eval",
+        "rag-retrieval",
+        "ai-agents",
+        "agent-tools-mcp",
+        "self-improving-agents",
+        "cs329z",
+        "ml-systems"
+      ],
+      "sources": [
+        "https://cs336.stanford.edu/",
+        "https://jax-ml.github.io/scaling-book/",
+        "https://www.anthropic.com/engineering/building-effective-agents",
+        "https://genai.owasp.org/llm-top-10/"
+      ],
+      "topics": [
+        {
+          "id": "llm-rag",
+          "name": "RAG·검색·임베딩"
+        },
+        {
+          "id": "llm-safety",
+          "name": "안전·가드레일·프롬프트 인젝션"
+        },
+        {
+          "id": "agent-tools",
+          "name": "도구 호출·MCP"
+        },
+        {
+          "id": "agent-self-improve",
+          "name": "자기개선·검증(Reflexion 등)"
+        },
+        {
+          "id": "agent-memory",
+          "name": "에이전트 메모리·컨텍스트 관리"
+        },
+        {
+          "id": "llm-align",
+          "name": "정렬(RLHF·DPO)"
+        },
+        {
+          "id": "llm-finetune",
+          "name": "파인튜닝·PEFT(SFT·LoRA)"
+        },
+        {
+          "id": "llm-scale",
+          "name": "대규모 학습·GPU·병렬화·자원 산정"
+        },
+        {
+          "id": "llm-inference",
+          "name": "추론·서빙 최적화(KV 캐시·배칭·양자화·추측 디코딩)"
+        },
+        {
+          "id": "llm-eval",
+          "name": "LLM·에이전트 평가(지표·LLM-judge·오염)"
+        },
+        {
+          "id": "llm-prompt",
+          "name": "프롬프트·추론 기법(CoT·ReAct)"
+        },
+        {
+          "id": "llm-transformer",
+          "name": "트랜스포머·어텐션"
+        },
+        {
+          "id": "llm-pretrain",
+          "name": "토크나이저·사전학습·스케일링"
+        },
+        {
+          "id": "agent-design",
+          "name": "에이전트 구조(루프·계획·워크플로 vs 에이전트·멀티에이전트)"
+        }
+      ]
+    }
+  ]
+}

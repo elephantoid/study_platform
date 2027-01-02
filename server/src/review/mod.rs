@@ -1,9 +1,11 @@
 //! Single-user FSRS review (`docs/API.md` §4): scheduler, `SQLite` state, and the rules for
 //! "today", the due queue and the daily new-card limit.
 
+pub mod ai_db;
 pub mod db;
 pub mod fsrs;
 pub mod http;
+pub mod present_db;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -12,7 +14,7 @@ use chrono::{DateTime, Duration, FixedOffset, NaiveDate, Utc};
 
 use crate::config::ApiToken;
 use crate::content::model::Card;
-pub use db::{Db, DbError, LogRow};
+pub use db::{Db, DbError, LogRow, MockAnswerRow, MockRefusal, MockSessionRow};
 pub use fsrs::{CardState, Rating, Scheduler, State};
 
 /// Source of "now". Tests pass a controllable clock.

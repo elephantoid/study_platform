@@ -254,6 +254,153 @@ def coverage_gaps(standard: str, questions) -> list[str]:
     ]
 
 
+INTERVIEW_MANIFEST = MANIFEST_DIR / "interview" / "bigtech-2027.json"
+# Interview design-case cards walk the Meta/Amazon design rubric in this order (CONTRACT §3.6).
+DESIGN_SECTIONS = ("### 요구사항", "### 추정", "### 설계", "### 병목", "### 트레이드오프")
+
+
+@lru_cache(maxsize=1)
+def interview_manifest() -> dict | None:
+    """The interview scope manifest (domains → topics), or None if missing (then scopeRefs cards are errors)."""
+    try:
+        return json.loads(INTERVIEW_MANIFEST.read_text())
+    except FileNotFoundError:
+        return None
+
+
+def interview_topics() -> dict[str, tuple[dict, dict]]:
+    """{scope topic id: (domain, topic)} from the interview manifest."""
+    m = interview_manifest() or {"domains": []}
+    return {t["id"]: (d, t) for d in m["domains"] for t in d["topics"]}
+
+
+def interview_manifest_errors(topics: dict[str, dict]) -> list[str]:
+    m = interview_manifest()
+    if m is None:
+        return [f"{INTERVIEW_MANIFEST.name}: missing"]
+    errors, seen = [], set()
+    for d in m["domains"]:
+        for tid in d["cardTopics"]:
+            if tid not in topics:
+                errors.append(f"{INTERVIEW_MANIFEST.name}: domain {d['id']} cardTopic {tid} is not a topic")
+        for t in d["topics"]:
+            if t["id"] in seen:
+                errors.append(f"{INTERVIEW_MANIFEST.name}: duplicate scope topic {t['id']}")
+            seen.add(t["id"])
+    return errors
+
+
+# Shortest letter run of a criterion that a probe may not repeat (server: interviewer::LEAK_NGRAM_CHARS).
+PROBE_LEAK_CHARS = 4
+
+
+def _letters(s: str) -> str:
+    return "".join(c for c in s if c.isalnum()).lower()
+
+
+def probe_errors(f: dict, body: str) -> list[str]:
+    """`rubric.criteria[].probeKo` points at a criterion without saying it (CONTRACT §3.1): it may not repeat a
+    PROBE_LEAK_CHARS-letter run of any criterion desc that the `## 문제` section does not already show."""
+    criteria = (f.get("rubric") or {}).get("criteria") or []
+    question = _letters(body.split("\n## ", 1)[0])
+    errors = []
+    for c in criteria:
+        probe = _letters(c.get("probeKo") or "")
+        if not probe:
+            continue
+        for other in criteria:
+            desc = _letters(other.get("desc") or "")
+            runs = (desc[i:i + PROBE_LEAK_CHARS] for i in range(len(desc) - PROBE_LEAK_CHARS + 1))
+            if hit := next((r for r in runs if r in probe and r not in question), None):
+                errors.append(f"rubric {c.get('id')} probeKo repeats {other.get('id')} desc: {hit!r}")
+                break
+    return errors
+
+
+def interview_errors(f: dict, body: str) -> list[str]:
+    """Rules for interview-track cards (scopeRefs) that the schema cannot express (CONTRACT §3.6)."""
+    refs = f.get("scopeRefs")
+    if not refs:
+        return []
+    scope = interview_topics()
+    errors = [f"scopeRef {r} not in {INTERVIEW_MANIFEST.name}" for r in refs if r not in scope]
+    if refs[0] not in scope:
+        return errors
+    domain, topic = scope[refs[0]]
+    if f.get("topicId") not in domain["cardTopics"]:
+        errors.append(f"topic {f.get('topicId')} is not a {domain['id']} topic ({', '.join(domain['cardTopics'])})")
+    if "\n## 해설" not in body:
+        errors.append("interview card needs a '## 해설' section (the deep answer)")
+    if topic.get("template") == "design" and f.get("type") == "open":
+        expl = body.split("\n## 해설", 1)[-1]
+        found = {h: m.start() for h in DESIGN_SECTIONS if (m := re.search(rf"^{re.escape(h)}\s*$", expl, re.M))}
+        missing = [h for h in DESIGN_SECTIONS if h not in found]
+        if missing:
+            errors.append(f"design case needs {', '.join(missing)} under '## 해설'")
+        elif sorted(DESIGN_SECTIONS, key=found.__getitem__) != list(DESIGN_SECTIONS):
+            errors.append(f"design case sections must be in this order: {', '.join(DESIGN_SECTIONS)}")
+    if (topic.get("template") == "pattern") != ("coding" in f):
+        errors.append("coding block goes with coding-pattern scope topics only" if "coding" in f
+                      else f"coding-pattern topic {refs[0]} needs a coding block")
+    return errors
+
+
+# server/src/content/loader.rs MAX_JUDGE_TEST_BYTES: one judge request is at most 256 KiB of JSON.
+MAX_JUDGE_TEST_BYTES = 96 * 1024
+
+
+def judge_errors(content: Path, fronts, private: Path | None = None) -> list[str]:
+    """Hidden tests of self-made coding problems (CONTRACT §3.6, B2): `judge/<cardId>/<slug>_test.py` in
+    content/ or the private overlay, exactly one per problem with a `slug`, nothing else. Same rules as the
+    server loader."""
+    errors, wanted = [], set()
+    for f in fronts:
+        seen = set()
+        coding = f.get("coding")
+        for p in (coding.get("problems") if isinstance(coding, dict) else None) or []:
+            slug = p.get("slug") if isinstance(p, dict) else None
+            if not isinstance(slug, str):
+                continue  # absent, or malformed (the schema check already reported it)
+            if not p.get("selfMade"):
+                errors.append(f"{f['id']}: problem {slug}: only self-made problems have a slug (a hidden test)")
+            elif slug in seen:
+                errors.append(f"{f['id']}: duplicate problem slug {slug}")
+            else:
+                seen.add(slug)
+                wanted.add((f["id"], slug))
+    found = set()
+    for base, tag in [(content, "")] + ([(private, "private:")] if private else []):
+        root = base / "judge"
+        for d in sorted(root.iterdir()) if root.is_dir() else []:
+            if d.is_symlink() or not d.is_dir():
+                errors.append(f"{tag}judge/{d.name}: expected a card directory")
+                continue
+            for file in sorted(d.iterdir()):
+                rel, key = f"{tag}judge/{d.name}/{file.name}", (d.name, file.name.removesuffix("_test.py"))
+                if not file.name.endswith("_test.py") or file.is_symlink() or not file.is_file():
+                    errors.append(f"{rel}: only <slug>_test.py files belong here")
+                elif key not in wanted:
+                    errors.append(f"{rel}: no self-made problem with slug {key[1]} on card {d.name}")
+                elif key in found:
+                    errors.append(f"{rel}: this problem already has a hidden test")
+                elif file.stat().st_size > MAX_JUDGE_TEST_BYTES:
+                    errors.append(f"{rel}: hidden test over {MAX_JUDGE_TEST_BYTES} bytes (the judge request limit)")
+                else:
+                    found.add(key)
+    errors += [f"{c}: problem {s} has a slug but no judge/{c}/{s}_test.py" for c, s in sorted(wanted - found)]
+    return errors
+
+
+def interview_coverage(fronts) -> dict[str, int]:
+    """Visible scopeRefs cards per scope topic, counted by the first ref only (CONTRACT §3.6)."""
+    out = {tid: 0 for tid in interview_topics()}
+    for f in fronts:
+        refs = f.get("scopeRefs") or []
+        if refs and not f.get("hidden") and refs[0] in out:
+            out[refs[0]] += 1
+    return out
+
+
 def under(topics: dict[str, dict], tid: str | None, root: str) -> bool:
     seen = set()
     while tid and tid not in seen:
@@ -278,6 +425,7 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
             errors.append(f"topics.yaml {t['id']}: unknown parentId {t['parentId']}")
     sources = {s.id: s for s in load_sources()}
     errors += _exam_files()[1]
+    errors += interview_manifest_errors(topics)
     for std, t in exam_manifests().items():
         if track_spec(t)["rootTopic"] not in topics:
             errors.append(f"manifest {std}: rootTopic {track_spec(t)['rootTopic']} is not a topic")
@@ -381,12 +529,15 @@ def check(content: Path = CONTENT, require_transcripts: bool = False,
                             errors.append(f"{rel}: syllabusRef {ref} not in {std}")
                         elif refs[ref] != f.get("topicId"):
                             warnings.append(f"{rel}: syllabusRef {ref} belongs to {refs[ref]}, card topic is {f.get('topicId')}")
+                errors += [f"{rel}: {e}" for e in interview_errors(f, body)]
+                errors += [f"{rel}: {e}" for e in probe_errors(f, body)]
                 if rt.get("noteId") and rt["noteId"] not in docs["notes"]:
                     errors.append(f"{rel}: reviewTarget.noteId {rt['noteId']} not found")
                 if sid := rt.get("segmentId"):
                     if sid not in segments:
                         errors.append(f"{rel}: reviewTarget.segmentId {sid} not in manifest")
     fronts = [f for _, f, _ in docs["questions"].values()]
+    errors += judge_errors(content, fronts, private if overlay else None)
     for std in sorted({s for f in fronts for s in f.get("examStandards") or []}):
         warnings += coverage_gaps(std, fronts)
     return errors, warnings
@@ -409,3 +560,37 @@ def print_coverage(standard: str) -> int:
         m = sum(cov[r]["mcq"] for r in refs)
         print(f"{s['no']}과목 {s['name']}: 세세항목 {done}/{len(refs)} 완료, 개념 {c}, 문제 {m}")
     return 0
+
+
+def interview_report(fronts) -> tuple[list[str], list[str]]:
+    """Markdown lines for `ingest interview-coverage` and the gaps (topic < perTopic, domain < perDomain)."""
+    m = interview_manifest()
+    cov = interview_coverage(fronts)
+    per_topic, per_domain = m["targets"]["perTopic"], m["targets"]["perDomain"]
+    lines = [f"| 영역 | 카드 | 목표 | 주제 ≥{per_topic} | 미달 주제 |", "|---|---:|---:|---:|---|"]
+    gaps = []
+    for d in m["domains"]:
+        ids = [t["id"] for t in d["topics"]]
+        n = sum(cov[i] for i in ids)
+        short = [f"{i}({cov[i]})" for i in ids if cov[i] < per_topic]
+        target = max(per_domain, per_topic * len(ids))
+        lines.append(f"| {d['name']} | {n} | {target} | {len(ids) - len(short)}/{len(ids)} | {', '.join(short) or '-'} |")
+        gaps += [f"{d['id']}: {x} < {per_topic}" for x in short]
+        if n < per_domain:
+            gaps.append(f"{d['id']}: {n} cards < {per_domain}")
+    return lines, gaps
+
+
+def print_interview_coverage(strict: bool = False) -> int:
+    """`ingest interview-coverage`: scopeRefs cards per scope topic and domain (CONTRACT §3.6).
+    Report-only by default; --strict fails on any gap (turned on in CI by the last content PR)."""
+    fronts = []
+    for path in sorted((CONTENT / "questions").rglob("*.md")):
+        try:
+            fronts.append(split_front(path.read_text())[0])
+        except ValueError:
+            continue
+    lines, gaps = interview_report(fronts)
+    print("\n".join(lines))
+    print(f"interview-coverage: {len(gaps)} gaps{' (strict)' if strict else ' (report only)'}")
+    return 1 if strict and gaps else 0

@@ -46,6 +46,8 @@ pipeline
 !pipeline/manifests/videos.json
 # 예외: 시험 트랙 출제기준(examSpec). 웹 대시보드·모의고사가 읽는다 (CONTRACT §3.2)
 !pipeline/manifests/exams/
+# 예외: 면접 트랙 범위(영역·주제). 카드의 interview.domain·template 을 푼다 (CONTRACT §3.6)
+!pipeline/manifests/interview/
 docs
 k8s
 mk

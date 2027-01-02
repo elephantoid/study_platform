@@ -14,7 +14,14 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: `http://127.0.0.1:${PORT}`, trace: "retain-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /mock-interview\.spec\.ts/ },
+    // 모의면접 점수는 FSRS 평점으로도 저장된다(API 모드). 복습 테스트의 전후 숫자를 흔들지 않게 다른 테스트가 끝난 뒤에 돈다.
+    { name: "mock-interview", use: { ...devices["Desktop Chrome"] }, testMatch: /mock-interview\.spec\.ts/, dependencies: ["chromium"] },
+    // AI 면접관·발표 연습 모바일 뷰포트 (docs/AI_INTERVIEWER.md §7). CI 는 chromium 만 설치하므로 Pixel 7.
+    // 서버 AI 동시 호출 상한(1 + 대기 1)에 걸리지 않게 데스크톱 뒤에 돈다.
+    { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /ai-(interviewer|presentation)\.spec\.ts/, dependencies: ["chromium"] },
+  ],
   webServer: {
     command: `npx next start -p ${PORT} -H 127.0.0.1`,
     url: `http://127.0.0.1:${PORT}/roles/agent`,

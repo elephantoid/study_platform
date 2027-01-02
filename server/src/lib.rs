@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ai;
 pub mod api;
 pub mod attempts;
 pub mod config;
@@ -14,4 +15,5 @@ pub mod content;
 pub mod error;
 pub mod grader;
 pub mod healthcheck;
+pub mod mock;
 pub mod review;

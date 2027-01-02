@@ -95,6 +95,19 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
 - **출제기준 매핑**: 카드의 `topicId`·`syllabusRefs`·`examStandards` 는 **현행 출제기준**(eip 는 `eip-w-2027`)을 따른다. 판단은 문제 내용(세세항목)으로 하고 출처 과목 번호로 하지 않는다(`EIP_RESEARCH.md` §2.3). 현행 기준에서 삭제된 범위의 문제는 수록하지 않고, 오버레이 저장소의 제외 목록에 회차·번호·사유만 남긴다.
 - 유료 서비스 로그인이나 접근 제한은 우회하지 않는다. 공개로 열람 가능한 출처만 쓴다.
 
+## 3.6 면접 트랙 카드 (scopeRefs, 빅테크 기술 직무면접)
+
+주인 결정 2026-12-31 (item 102). 근거와 설계는 `docs/INTERVIEW_RESEARCH.md`. 대상 직무는 ML/AI Engineer·Research Engineer 이고, Research Engineer 는 새 roleId 없이 `mle`+`rs` 태그로 쓴다.
+
+- **범위 manifest**: `pipeline/manifests/interview/bigtech-2027.json` 이 정본이다. 영역 6개(coding·cs·sd·ml·mlsd·llm) → 주제 89개, 영역마다 카드가 쓸 수 있는 `topicId`(`cardTopics`)와 근거 URL, 목표(`targets`: 주제당 3, 영역당 40)를 담는다. 주제 `template` 이 `design`(설계 사례) 또는 `pattern`(코딩 패턴)이면 아래 형식 규칙이 붙는다.
+- **`scopeRefs`**: manifest 주제 id 배열. 첫 번째가 커버리지·모의면접 영역을 정한다(커버리지는 첫 번째만 센다). 카드 `topicId` 는 첫 주제 영역의 `cardTopics` 안이어야 한다(`ingest check`). **`scopeRefs` 가 있는 카드만** 커버리지와 모의면접 풀에 들어간다. 없는 레거시 카드는 그대로 보이고 복습되지만 둘 다에서 빠진다(주인 결정).
+- **필수 필드** (스키마): `coreAnswerKo`(30초 핵심 답, 80~250자), `pitfalls[]`(흔한 오답·함정, 1개 이상), `references[]`(`{title, url}` https, 1개 이상, 주장의 근거. 법적 출처 `sourceId` 와 별개), `rubric`(유형과 상관없이 채점 기준), `followUps`(정확히 3개). 유형은 `concept`·`open` 만이다(mcq 와 시험 트랙 금지). 이 필드들(`coding` 포함)은 `scopeRefs` 카드에만 쓴다.
+- **깊은 답**: 모든 유형에서 본문 `## 해설` 이 필수다(`ingest check`). open 의 `## 해설` 도 `modelAnswerKo` 와 같은 규칙으로 답 제출(또는 모의면접 공개) 뒤에만 보인다.
+- **설계 사례**(`template: design`, open): `## 해설` 아래에 `### 요구사항` `### 추정` `### 설계` `### 병목` `### 트레이드오프` 5절이 이 순서의 제목으로 있어야 한다(`ingest check`). rubric `criteria` 도 5절에 맞춰 쓴다.
+- **코딩 패턴**(`template: pattern`): `coding: {pattern, problems[]}` 가 필수이고, 다른 주제에서는 금지다. 문제마다 `title`·`selfMade`·`keyIdea`·`time`·`space` 를 적는다. 외부 문제(`selfMade: false`)는 `url` 필수이고 **지문·풀이를 옮기지 않는다**(제목과 링크만, 주인 결정). 자작 문제는 본문에 쓴다. 코드는 `pipeline/tests/` 에서 실행 검증한다. 자작 문제에는 선택으로 `slug`(`^[a-z][a-z0-9_]{0,39}$`, 카드 안에서 유일)를 달 수 있고, 달면 AI 면접관의 손코딩 답(`docs/AI_INTERVIEWER.md` §7 B2)이 켜진다. 그 문제의 숨은 테스트는 `content/judge/<cardId>/<slug>_test.py`(비공개 카드는 오버레이의 같은 자리)에 둔다: `ENTRY`(함수 이름), `CASES`(`(인자 목록, 기대값)` 1–200개, JSON 데이터만), 선택 `compare(expected, actual) -> bool` (기본은 `==`, 실수 답은 `compare = close`). 파일은 96 KiB 이하 (판정 요청 한 줄 256 KiB 에 코드와 함께 들어가야 한다). 외부 문제에는 `slug` 를 달 수 없다 (지문을 옮기지 않으므로 테스트도 없다). 짝이 없는 테스트 파일·테스트 없는 `slug` 는 서버 기동과 `ingest check` 가 막고, `pipeline/tests/test_judge.py` 가 모범 해답이 숨은 테스트를 통과하는지 돌린다. 숨은 테스트는 공개 레포에 있으므로 "숨은" 은 면접 화면에서 안 보인다는 뜻이다.
+- **강의 파생 카드**(CS329Z 등)에 `scopeRefs` 를 달 때 함정·근거는 강의 범위 안에서만 쓰고, 근거는 강의 구간 링크다(§3 체크리스트 "강의 밖 일반 지식 금지" 유지).
+- 흐름·검수는 §3 그대로다(`status: draft`, 다른 계열 교차 검수). 교차 검수는 Gemini 와 Codex 를 병행할 수 있다(주인 결정). 체크리스트에 "`references` 의 URL 이 그 주장을 실제로 뒷받침하는가" 와 "외부 문제의 지문·풀이를 옮기지 않았는가" 를 더한다. 출처가 불확실한 카드는 `hidden` 으로 두고 PR 에 목록을 적는다.
+
 ## 3.1 ID·본문 규칙
 
 - **강의 ID** `<sourceId>-l<NN>`, **구간 ID** `<lectureId>-s<NN>`. 둘 다 `pipeline/manifests/videos.json` 이 정본이다.
@@ -102,6 +115,7 @@ Claude Code(CC)와 Antigravity(AG)가 병렬로 작업하기 위한 계약이다
   - YouTube 챕터가 있는 강의(54/62편)는 챕터 = 구간이다. 챕터가 없는 강의(CS329A 등)는 AG 가 구간을 나누고 `s01` 부터 번호를 매긴 뒤 manifest 반영 PR 을 CC 에 요청한다. 분할은 `pipeline/overrides/segments.yaml`(강의별 `{startSec, title}` 오름차순 목록, 끝 = 다음 구간 시작·마지막은 영상 길이)에 둔다. `ingest scan`·`ingest transcripts` 가 같은 함수(`study_pipeline/segments.py` 의 `segments_for`)로 구간을 얻으므로 manifest·raw 자막이 같은 구간 ID 를 갖는다. YouTube 챕터가 있으면 챕터가 우선하고, 분할 파일과 manifest 의 일치는 `tests/test_segments.py` 가 검사한다.
   - 문항의 `reviewTarget.segmentId` 는 manifest 의 구간 ID 를 가리킨다. manifest 에 없으면 `ingest check` 오류다.
 - **문항 본문**: `## 문제` 로 시작한다. `concept` 은 `## 해설` 이 필수다. `open` 의 모범답안은 `rubric.modelAnswerKo` 에 둔다.
+- **기준 질문 `rubric.criteria[].probeKo`** (선택): AI 면접이 그 기준을 코드로 물을 때 쓰는 질문 문구다. 기준을 가리키되 내용은 말하지 않는다(예: desc "TTL 만료 시점을 설명한다" → probeKo "오래된 값은 언제 버리나요?"). 어느 기준 `desc` 든 그 4자 이상 글자열(공백·기호 제외)을 `## 문제` 에 없는데 되풀이하면 `ingest check` 오류다. 없으면 서버가 주제 이름만 넣은 중립 질문을 쓴다 (`docs/API.md` §8.3). desc 를 소리 내 읽어 주면 답을 알려 주는 셈이라서다 (Sentinel N-1: 질문을 따라 말하기만 해도 기준 0/3 → 3/3).
 - **개념 카드와 퀴즈 카드**: `type` 으로만 가른다. `concept` = 개념 카드(문제 + 해설). 채점하지 않으며 해설(`explanationMd`)을 펼친 뒤 FSRS 1–4 자가 평가만 한다. `open`·`mcq` = 퀴즈 카드(답을 내고 채점받는 카드). API 의 `type=quiz` 가 둘을 묶는다 (PR #7 `docs/API.md`). 채점(`POST /api/attempts`)은 mcq 만 있다(결정적). open 채점이 없는 동안 UI 는 점수를 만들지 않고, draft 문항은 GRADER R2 대로 제출 뒤 모범답안만 보여 준다.
 - **원본 자막 위치**: `~/.cache/study-platform/raw/yt/<lectureId>.json` (전체 cue) 과 `<lectureId>.md` (챕터별 30초 단위 압축본, LLM 입력용). `ingest transcripts` 가 만든다. 두 worktree 가 같은 경로를 공유하며, 어떤 경우에도 repo 에 commit 하지 않는다. `STUDY_RAW_DIR` 로 경로를 바꿀 수 있다.
 - **검증**: `cd pipeline && uv run ingest check`. 스키마, 참조 무결성(topic, source, note, segment), link_only 본문 길이를 검사한다. 0 errors 가 PR 조건이다.
@@ -200,7 +214,7 @@ type ReviewResult = { questionId: string; rating: 1 | 2 | 3 | 4; state: ReviewSt
 // GET /api/review/{questionId} → 상태 + logs(최근 50), GET /api/review/stats → 오늘 평가 수·남은 수 (API.md §4)
 ```
 
-모의 면접(`MockInterview`, `MockReport`)은 범위에서 뺐다 (사용자 승인 2026-11-16).
+모의 면접(`MockInterview`, `MockReport`)은 2026-11-16 범위에서 뺐다가 **주인 결정 2026-12-31 로 되살렸다**(면접 트랙, §3.6). 타입과 엔드포인트는 `docs/API.md` §6 이 정본이다(F3).
 
 에러 형식은 모든 엔드포인트 공통으로 `{ error: { code: string; message: string } }` + 4xx/5xx 다.
 

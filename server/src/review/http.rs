@@ -26,12 +26,12 @@ type=concept|quiz|open|mcq, topic=<id>, role=mle|rs|agent|ds|eip, \
 standard=<examStandard>[,<examStandard>…]";
 const BODY_HELP: &str = "body must be JSON {\"rating\": 1|2|3|4} with no other fields";
 
-fn iso(t: DateTime<Utc>) -> String {
+pub(crate) fn iso(t: DateTime<Utc>) -> String {
     t.to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
 /// Runs DB work off the async runtime.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
 ) -> Result<T, ApiError> {
     tokio::task::spawn_blocking(f)

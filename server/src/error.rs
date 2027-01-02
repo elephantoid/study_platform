@@ -33,13 +33,46 @@ pub enum ApiError {
     /// Open (서술형) cards need the model grader, which is not wired yet (docs/GRADER.md).
     #[error("this card type cannot be graded yet")]
     GraderUnavailable,
+    #[error("mock session not found")]
+    MockSessionNotFound,
+    /// A mock write that conflicts with the session's state (`code`, message).
+    #[error("{1}")]
+    MockConflict(&'static str, &'static str),
+    /// The local model server is down, or the model is missing or remote (docs/API.md §8).
+    #[error("the local AI model is unavailable; continue with self-scoring")]
+    AiUnavailable,
+    #[error("the local AI model is busy; try again in a minute")]
+    AiBusy,
+    #[error("the local AI model took too long; nothing was scored")]
+    AiTimeout,
+    #[error("the local AI model gave an unusable answer; nothing was scored")]
+    AiBadOutput,
+    #[error("AI session not found")]
+    AiSessionNotFound,
+    /// Hand-coding is off (no `STUDY_JUDGE_SOCKET`) or the judge does not answer (B2).
+    #[error("the code judge is unavailable")]
+    JudgeUnavailable,
+    #[error("the code judge is running another submission; try again in a few seconds")]
+    JudgeBusy,
+    /// An AI session write that conflicts with its state (`code`, message).
+    #[error("{1}")]
+    AiConflict(&'static str, &'static str),
+    #[error("presentation not found")]
+    PresentationNotFound,
+    /// Speech input is off (no `STUDY_STT_PATH_SECRET`) or whisper-server does not answer (C1).
+    #[error("speech-to-text is unavailable; type the talk instead")]
+    SttUnavailable,
 }
 
 impl ApiError {
     #[must_use]
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::CardNotFound(_) | Self::RouteNotFound => StatusCode::NOT_FOUND,
+            Self::CardNotFound(_)
+            | Self::RouteNotFound
+            | Self::MockSessionNotFound
+            | Self::AiSessionNotFound
+            | Self::PresentationNotFound => StatusCode::NOT_FOUND,
             Self::InvalidId | Self::InvalidQuery(_) | Self::InvalidBody(_) => {
                 StatusCode::BAD_REQUEST
             }
@@ -48,7 +81,14 @@ impl ApiError {
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::GraderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::GraderUnavailable
+            | Self::AiUnavailable
+            | Self::JudgeUnavailable
+            | Self::SttUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::MockConflict(..) | Self::AiConflict(..) => StatusCode::CONFLICT,
+            Self::AiBusy | Self::JudgeBusy => StatusCode::TOO_MANY_REQUESTS,
+            Self::AiTimeout => StatusCode::GATEWAY_TIMEOUT,
+            Self::AiBadOutput => StatusCode::BAD_GATEWAY,
         }
     }
 
@@ -66,6 +106,17 @@ impl ApiError {
             Self::UnsupportedMediaType => "UNSUPPORTED_MEDIA_TYPE",
             Self::Storage => "STORAGE_ERROR",
             Self::GraderUnavailable => "GRADER_UNAVAILABLE",
+            Self::MockSessionNotFound => "MOCK_SESSION_NOT_FOUND",
+            Self::MockConflict(code, _) | Self::AiConflict(code, _) => code,
+            Self::AiUnavailable => "AI_UNAVAILABLE",
+            Self::AiBusy => "AI_BUSY",
+            Self::AiTimeout => "AI_TIMEOUT",
+            Self::AiBadOutput => "AI_BAD_OUTPUT",
+            Self::AiSessionNotFound => "AI_SESSION_NOT_FOUND",
+            Self::JudgeUnavailable => "JUDGE_UNAVAILABLE",
+            Self::JudgeBusy => "JUDGE_BUSY",
+            Self::PresentationNotFound => "AI_PRESENTATION_NOT_FOUND",
+            Self::SttUnavailable => "STT_UNAVAILABLE",
         }
     }
 

@@ -11,6 +11,7 @@ const PAGES = [
   "/eip/mock?seed=1",
   "/eip/weak",
   "/review",
+  "/interview",
 ];
 
 for (const width of [375, 1440]) {

@@ -661,6 +661,11 @@
               "points": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "probeKo": {
+                "type": "string",
+                "minLength": 1,
+                "description": "기준 내용을 말하지 않고 그 기준을 가리키는 꼬리질문 문구 (CONTRACT §3.1)"
               }
             }
           }
@@ -932,6 +937,135 @@
         },
         "pastExam": {
           "$ref": "#/$defs/pastExam"
+        },
+        "scopeRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/interviewRef"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "면접 트랙 카드의 범위 주제. 첫 번째가 커버리지·모의면접 영역을 정한다. 이 필드가 있는 카드만 커버리지와 모의면접 풀에 들어간다 (CONTRACT §3.6)"
+        },
+        "coreAnswerKo": {
+          "type": "string",
+          "minLength": 80,
+          "maxLength": 250,
+          "description": "30초 핵심 답 (말하기 약 30초 분량)"
+        },
+        "pitfalls": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "description": "흔한 오답·함정"
+        },
+        "references": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "url"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "url": {
+                "$ref": "#/$defs/url"
+              }
+            }
+          },
+          "description": "주장의 근거 출처(1차 출처 우선). 카드의 법적 출처(sourceId)와는 별개다"
+        },
+        "coding": {
+          "type": "object",
+          "required": [
+            "pattern",
+            "problems"
+          ],
+          "additionalProperties": false,
+          "description": "코딩 패턴 카드. 외부 문제는 제목과 URL 만 두고 지문·풀이를 옮기지 않는다 (주인 결정 2026-12-31)",
+          "properties": {
+            "pattern": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "problems": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "title",
+                  "selfMade",
+                  "keyIdea",
+                  "time",
+                  "space"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "selfMade": {
+                    "type": "boolean"
+                  },
+                  "url": {
+                    "$ref": "#/$defs/url"
+                  },
+                  "slug": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                    "description": "자작 문제만. 숨은 테스트 content/judge/<cardId>/<slug>_test.py 의 이름 (손코딩 B2, docs/AI_INTERVIEWER.md §5.4)"
+                  },
+                  "keyIdea": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "time": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "space": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "if": {
+                  "properties": {
+                    "selfMade": {
+                      "const": false
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "url"
+                  ],
+                  "not": {
+                    "required": [
+                      "slug"
+                    ]
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "allOf": [
@@ -1186,6 +1320,64 @@
               }
             }
           }
+        },
+        {
+          "description": "면접 트랙 카드(scopeRefs): 핵심 답·함정·근거·채점 기준·꼬리질문 필수, mcq·시험 트랙 금지. 새 필드는 scopeRefs 카드에만 쓴다 (CONTRACT §3.6)",
+          "if": {
+            "required": [
+              "scopeRefs"
+            ]
+          },
+          "then": {
+            "required": [
+              "coreAnswerKo",
+              "pitfalls",
+              "references",
+              "rubric",
+              "followUps"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "concept",
+                  "open"
+                ]
+              },
+              "roles": {
+                "not": {
+                  "contains": {
+                    "$ref": "#/$defs/examTrack"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "coreAnswerKo"
+                  ]
+                },
+                {
+                  "required": [
+                    "pitfalls"
+                  ]
+                },
+                {
+                  "required": [
+                    "references"
+                  ]
+                },
+                {
+                  "required": [
+                    "coding"
+                  ]
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -1389,6 +1581,12 @@
           "pattern": "\\S"
         }
       }
+    },
+    "interviewRef": {
+      "type": "string",
+      "pattern": "^[a-z]+(-[a-z0-9]+)+$",
+      "maxLength": 40,
+      "description": "면접 범위 manifest(pipeline/manifests/interview/*.json)의 주제 id. 존재 여부는 ingest check 가 검사한다 (CONTRACT §3.6)"
     }
   }
 }

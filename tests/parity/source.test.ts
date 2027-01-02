@@ -61,8 +61,12 @@ test("API 모드: 모든 카드 상세가 같다 (개념/퀴즈 필드, followUp
     }
     kinds[viaApi.type === "concept" ? "concept" : "quiz"] += 1;
     if (viaApi.followUps) kinds.followUps += 1;
-    // PR #4 규칙: concept 만 explanationMd, open 만 modelAnswerKo, 꼬리질문은 정확히 3개 order 1→3, 출처는 항상
-    if (viaApi.type !== "concept") assert.equal(viaApi.explanationMd, undefined, `${id}: quiz 에 explanationMd`);
+    // PR #4 규칙: concept 만 explanationMd(면접 카드는 유형과 상관없이 깊은 답을 싣는다, CONTRACT §3.6), open 만 modelAnswerKo,
+    // 꼬리질문은 정확히 3개 order 1→3, 출처는 항상
+    if (viaApi.type !== "concept" && !viaApi.interview)
+      assert.equal(viaApi.explanationMd, undefined, `${id}: quiz 에 explanationMd`);
+    if (viaApi.interview)
+      assert.equal(typeof viaApi.explanationMd, "string", `${id}: 면접 카드에 깊은 답(explanationMd) 없음`);
     if (viaApi.type !== "open") assert.equal(viaApi.modelAnswerKo, undefined, `${id}: open 아닌데 modelAnswerKo`);
     if (viaApi.followUps) assert.deepEqual(viaApi.followUps.map((f) => f.order), [1, 2, 3]);
     assert.ok(viaApi.attribution.license && viaApi.attribution.url, `${id}: attribution 없음`);

@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { href: "/roles/agent", matchPrefix: "/roles", label: "직무 대시보드" },
   { href: "/questions", matchPrefix: "/questions", label: "문항" },
   { href: "/review", matchPrefix: "/review", label: "복습 큐" },
+  { href: "/interview", matchPrefix: "/interview", label: "모의면접" },
 ];
 
 function SearchDialog({ onClose }: { onClose: () => void }) {

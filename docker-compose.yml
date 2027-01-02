@@ -20,6 +20,8 @@ services:
       STUDY_API_URL: ${WEB_STUDY_API_URL-http://server:8080}
       # 설정하면 복습 평가(POST)에 Bearer 토큰을 붙인다. server 와 같은 값. 브라우저로는 가지 않는다.
       STUDY_API_TOKEN: ${STUDY_API_TOKEN:-}
+      # localhost·127.0.0.1·*.localhost 말고 다른 이름(Tailscale 등)으로 열 때만. 쉼표 구분 (proxy.ts, DNS rebinding).
+      STUDY_ALLOWED_HOSTS: ${STUDY_ALLOWED_HOSTS:-}
     # server 가 healthy(콘텐츠 검증 통과)가 된 뒤에 뜬다. server 가 나중에 죽으면 카드 페이지만 500 이 된다.
     depends_on:
       server:
@@ -55,6 +57,22 @@ services:
       STUDY_NEW_CARDS_PER_DAY: ${STUDY_NEW_CARDS_PER_DAY:-20}
       STUDY_UTC_OFFSET: ${STUDY_UTC_OFFSET:-+09:00}
       STUDY_API_TOKEN: ${STUDY_API_TOKEN:-}
+      # 로컬 AI (비용 $0, docs/SELF_HOSTING.md 로컬 AI). 호스트의 Ollama·whisper-server 에 루프백으로만 닿는다.
+      # 그 밖의 주소는 server 가 기동을 거부한다. AI 라우트는 STUDY_API_TOKEN 이 있을 때만 생긴다.
+      # host.docker.internal 은 Docker/Rancher Desktop 이 제공한다. extra_hosts: host-gateway 를 넣으면 오히려 닿지 않는다.
+      STUDY_LLM_URL: ${STUDY_LLM_URL:-http://host.docker.internal:11434}
+      STUDY_LLM_MODEL: ${STUDY_LLM_MODEL:-gemma4:12b}
+      STUDY_STT_URL: ${STUDY_STT_URL:-http://host.docker.internal:8178}
+      STUDY_STT_PATH_SECRET: ${STUDY_STT_PATH_SECRET:-}
+      STUDY_AI_READINESS: ${STUDY_AI_READINESS:-0}
+      # 손코딩 숨은 테스트 (docs/AI_INTERVIEWER.md §7 B2). judge 서비스의 Unix 소켓. 빈 값이면 손코딩이 꺼진다.
+      STUDY_JUDGE_SOCKET: ${STUDY_JUDGE_SOCKET-/run/judge/judge.sock}
+    # judge 컨테이너가 먼저 만들어져야 소켓 볼륨의 소유자(65532)·권한(700)이 judge 이미지 것으로 잡힌다.
+    # healthy 까지는 기다리지 않는다: judge 가 못 떠도(Landlock 없는 커널 등) 카드·복습은 돈다 (손코딩만 503).
+    depends_on:
+      judge:
+        condition: service_started
+        required: false
     # 이미지에 구운 콘텐츠 대신 레포의 것을 읽기 전용으로 쓴다. 콘텐츠를 고친 뒤엔
     # `docker compose restart server` 로 다시 읽는다 (기동 때 검증, 틀리면 뜨지 않는다).
     volumes:
@@ -64,13 +82,38 @@ services:
       # 복습 기록 DB. 기본은 이름 있는 볼륨이라 `down`·재빌드에도 호스트(Docker 데이터 영역)에 남는다.
       # `down -v` 만 지운다. 호스트 디렉터리로 두려면 .env 에 STUDY_DATA=./data (백업: SELF_HOSTING.md).
       - ${STUDY_DATA:-study-data}:/data
+      # judge 소켓만 든 볼륨. 둘 다 uid 65532 라 server 만 접속한다 (소켓 0600, 디렉터리 0700).
+      - judge-sock:/run/judge:ro
     # 이미지의 HEALTHCHECK(`study-server --healthcheck`)를 그대로 쓴다.
     restart: unless-stopped
     init: true
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 128m
+    # 발표 오디오(최대 12 MiB)·이미지를 잠시 들고 있으므로 128m → 256m (docs/AI_INTERVIEWER.md §10).
+    mem_limit: 256m
+
+  # 손코딩 숨은 테스트 실행기 (judge/, docs/AI_INTERVIEWER.md §7 B2). 후보자 코드를 돌리므로 가장 좁게 가둔다:
+  # 네트워크 없음(Unix 소켓만), 읽기 전용, 권한 전부 버림, 프로세스·메모리·CPU 상한. 실행마다 자식 프로세스에 rlimit 을 건다.
+  # 후보자 코드가 judge 부모를 죽여도 restart 가 다시 띄운다 (그동안 server 는 503 JUDGE_UNAVAILABLE).
+  judge:
+    image: ghcr.io/elephantoid/study_platform-judge:${IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: judge/Dockerfile
+    network_mode: none
+    volumes:
+      - judge-sock:/run/judge
+    restart: unless-stopped
+    init: true
+    read_only: true
+    # 후보 코드가 쓰는 유일한 곳. 크기·inode 상한 (파일 하나는 rlimit 1 MB). 못 지우면 judge 가 재시작해 새로 받는다.
+    tmpfs: ["/tmp:size=64m,nr_inodes=8192"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 0.5
 
   # 일회성 CLI: docker compose run --rm pipeline check
   pipeline:
@@ -96,3 +139,5 @@ services:
 volumes:
   # 복습 기록 (SQLite). `docker compose down -v` 를 하면 사라진다.
   study-data:
+  # judge 소켓. 데이터는 없다.
+  judge-sock:

@@ -20,9 +20,13 @@ ML Engineer · Research Scientist · Agent Engineer · Data Scientist 지원자�
 - ~~로그인(진도 저장), 비로그인은 열람만 가능~~ → 로그인 없는 단일 사용자 앱. 진도는 서버 SQLite 에 저장 (주인 결정 2026-12-01, `docs/API.md` §4)
 - 초기 콘텐츠: boost-devs(MIT) 전체, jbee·gyoogle·jobhope(MIT)에서 관련 섹션, **CS329Z 공개분 전부 (현재 Lecture 1~6, 업로드되는 대로 추가)**, CS329A 9편, CME295 Autumn 2025 9편, CS153 14편, IBM AI Agents Explained 상위 20편
 
+## 면접 트랙 (2026-12-31~)
+
+빅테크 기술 직무면접 대비. 모의면접(영역 선택·타이머·자가평가 1~4·낮은 점수 우선 재출제)과 준비도 지표를 범위에 넣었다(주인 결정 2026-12-31, 텍스트 모의면접만). 계획은 `docs/INTERVIEW_RESEARCH.md` §3, 계약은 `CONTRACT.md` §3.6.
+
 ## 비범위 (MVP 이후)
 
-결제·멤버십, 커뮤니티·댓글, Reddit 수집(로그인 의존), 모바일 앱, 모의 면접(세트·음성 모두), 시즌 스킨, 사용자 업로드.
+결제·멤버십, 커뮤니티·댓글, Reddit 수집(로그인 의존), 모바일 앱, 음성 모의 면접, 시즌 스킨, 사용자 업로드.
 
 ## 마일스톤
 

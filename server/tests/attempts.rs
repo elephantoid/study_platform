@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
@@ -44,12 +45,15 @@ generation: {{ by: claude-code, model: test, at: 2026-12-02 }}
 /// Real schema/sources/topics plus one interview concept card, two eip concept cards and
 /// one eip mcq whose correct answer is index 2.
 fn store() -> Store {
+    // Tests run in parallel and the clock can repeat a value: the counter keeps dirs apart.
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let n = N.fetch_add(1, Ordering::Relaxed);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("attempts-{}-{nanos}", std::process::id()));
+        .join(format!("attempts-{}-{nanos}-{n}", std::process::id()));
     fs::create_dir_all(dir.join("questions/x")).unwrap();
     fs::create_dir_all(dir.join("notes")).unwrap();
     for f in ["schema.json", "sources.yaml", "topics.yaml"] {

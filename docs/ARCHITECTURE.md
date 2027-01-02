@@ -10,7 +10,7 @@
 | 검색 | Postgres FTS → 필요 시 pgvector | Algolia 비용 없이 시작한다. 문항 수천 개 규모에는 충분하다 |
 | 복습 | **FSRS-5** (`rs-fsrs`, 서버) | 참고 사이트에 없는 진짜 SRS다. 차별화 1순위. 스케줄은 서버가 정하고 web 은 표시만 한다 |
 | 인증 | ~~Clerk~~ → 없음 (단일 사용자, 주인 결정 2026-12-01) | 혼자 쓰는 앱이다. 기본 127.0.0.1 바인딩 + 선택적 `STUDY_API_TOKEN`. 외부 노출은 인증 프록시 뒤에서만 (`docs/SELF_HOSTING.md`) |
-| LLM (런타임) | AI SDK 7 + Vercel AI Gateway (`"provider/model"` 문자열) | 서술형 답안 채점·힌트에 쓴다. 공급자를 바꿔도 코드는 그대로 둔다 |
+| LLM (런타임) | **로컬 Ollama** (`gemma4:12b`, 텍스트·이미지) + whisper.cpp `whisper-server` (음성). server 가 루프백으로만 부른다 | 비용 $0 결정 (2027-01-01, `docs/AI_INTERVIEWER.md`). 유료 제공자·Gateway 는 쓰지 않는다. 외부 호출 0 은 테스트로 고정 (API.md §8.1) |
 | 수집 스크립트 | **Python 3.12 + uv** (`pipeline/`) | Agent-Reach·yt-dlp 가 Python 생태계다. 앱(TS)과 분리하고, 둘은 `content/` 파일 계약으로만 연결한다. 특정 에이전트 SDK 에 묶지 않는다 |
 
 기각한 대안: 콘텐츠를 CMS 로 운영하는 안은 출처·라이선스 메타를 PR 리뷰로 강제할 수 없어 기각했다. Algolia 는 MVP 규모 대비 과잉이다.

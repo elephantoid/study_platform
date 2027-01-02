@@ -20,6 +20,8 @@
 - { id: operating-system, name: 운영체제, parentId: cs-core, roles: { mle: 2, agent: 2 } }
 - { id: network, name: 네트워크, parentId: cs-core, roles: { agent: 2, mle: 1 } }
 - { id: data-engineering-sql, name: 데이터 엔지니어링과 SQL, parentId: cs-core, roles: { ds: 3, mle: 1 } }
+- { id: system-design, name: 시스템 디자인, parentId: cs-core, roles: { mle: 2, agent: 2, rs: 1 } }
+- { id: distributed-systems, name: 분산 시스템, parentId: cs-core, roles: { mle: 2, agent: 2, rs: 1 } }
 
 # --- ML 기초 ---
 - { id: statistics-math, name: 통계와 수학, parentId: ml-foundations, roles: { ds: 3, rs: 3, mle: 2 } }

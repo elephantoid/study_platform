@@ -24,6 +24,8 @@ enum StartupError {
     },
     #[error("server error: {0}")]
     Serve(std::io::Error),
+    #[error(transparent)]
+    Ai(#[from] study_server::ai::AiError),
 }
 
 #[tokio::main]
@@ -100,6 +102,32 @@ async fn run() -> Result<(), StartupError> {
         Arc::new(chrono::Utc::now),
     );
 
+    let ai = if cfg.api_token.is_some() {
+        let llm = study_server::ai::Llm::new(&cfg.ai)?;
+        // Not fatal: until the model answers, AI routes return 503 and the screens self-score.
+        match llm.model().await {
+            Ok(m) => tracing::info!(model = %m.name, digest = %m.digest, "local AI model ready"),
+            Err(e) => tracing::warn!("local AI model not ready, AI routes answer 503: {e}"),
+        }
+        tracing::info!(
+            llm = %cfg.ai.llm_url,
+            stt = %cfg.ai.stt_url,
+            stt_secret = cfg.ai.stt_path_secret.is_some(),
+            "AI routes on (local only)"
+        );
+        Some(llm)
+    } else {
+        tracing::info!("AI routes off: they need STUDY_API_TOKEN");
+        None
+    };
+
+    let basis = if ai.is_some() && cfg.ai.readiness {
+        tracing::info!("mock readiness counts AI scores (STUDY_AI_READINESS)");
+        study_server::mock::ScoreBasis::Ai
+    } else {
+        study_server::mock::ScoreBasis::SelfScore
+    };
+
     let addr = std::net::SocketAddr::new(cfg.host, cfg.port);
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -110,7 +138,7 @@ async fn run() -> Result<(), StartupError> {
     tracing::info!(%addr, "listening");
     axum::serve(
         listener,
-        study_server::api::router(Arc::new(store), Arc::new(review)),
+        study_server::api::router_full(Arc::new(store), Arc::new(review), ai, basis),
     )
     .with_graceful_shutdown(shutdown_signal())
     .await

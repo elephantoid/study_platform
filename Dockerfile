@@ -49,6 +49,7 @@ COPY --from=build /app/public ./public
 COPY --from=build /app/content ./content
 COPY --from=build /app/pipeline/manifests/videos.json ./pipeline/manifests/videos.json
 COPY --from=build /app/pipeline/manifests/exams ./pipeline/manifests/exams
+COPY --from=build /app/pipeline/manifests/interview ./pipeline/manifests/interview
 RUN mkdir -p .next/cache && chown 1000:1000 .next/cache
 USER 1000:1000
 EXPOSE 3000

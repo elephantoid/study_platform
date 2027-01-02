@@ -20,6 +20,10 @@ jobs:
       - run: npm run test:unit
       # 데모 로그인 토글을 켠 빌드(e2e 용). 그 외에는 배포 빌드와 같다.
       - run: npm run build:e2e
+      # 외부 유료 AI 호출 0 보장: 빌드한 브라우저 번들에 모델 서버 주소·유료 호스트가 없다 (docs/AI_INTERVIEWER.md §4.1).
+      - run: npx tsx --test tests/unit/no-paid-ai.test.ts
+        env:
+          REQUIRE_BUNDLE: "1"
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:
@@ -84,9 +88,67 @@ jobs:
           STUDY_API_URL: http://127.0.0.1:8080
       # 위 통과가 파일 로더 덕이 아니라는 확인: API 를 끄면 카드 페이지는 500(파일로 되돌아가지 않음), 정적 `/` 는 200.
       - if: steps.srv.outputs.present == 'true'
+        # AI 면접관 (docs/AI_INTERVIEWER.md §7): 토큰을 켠 Rust 서버 + 가짜 Ollama(키워드 판정). 실제 모델·외부 호출 없음.
+        # 토큰은 이 실행에서만 만든다. 앞 단계와 DB 를 나누어 FSRS 숫자를 흔들지 않는다.
+        name: AI interviewer e2e (token + fake Ollama)
+        run: |
+          set -euo pipefail
+          pkill -f target/release/study-server || true
+          sleep 1
+          # 이 단계에서만 쓰는 토큰. 실패하면 set -e 로 멈춘다 (export 가 오류를 가리지 않게 따로 만든다).
+          token="$(openssl rand -hex 24)"
+          export STUDY_API_TOKEN="$token"
+          # 발표 녹음 (C2): 가짜 Ollama 가 가짜 whisper-server 도 한다. 비밀 경로도 이 실행에서만 만든다.
+          stt_secret="$(openssl rand -hex 16)"
+          export STUDY_STT_PATH_SECRET="$stt_secret"
+          npx tsx tests/e2e/ollama-mock.ts > ollama-mock.log 2>&1 &
+          mock=$!
+          # 손코딩 (B2): e2e 전용 카드를 비공개 오버레이로 얹고, 숨은 테스트 실행기를 Unix 소켓으로 띄운다.
+          # 격리(컨테이너)는 judge.yml 이 따로 본다. 여기서는 server → judge → 화면 배선만 본다.
+          cp -R tests/e2e/fixtures/coding-overlay "$RUNNER_TEMP/overlay"
+          export STUDY_PRIVATE_CONTENT_DIR="$RUNNER_TEMP/overlay" STUDY_JUDGE_SOCKET="$RUNNER_TEMP/judge.sock"
+          python3 -I judge/judge.py --socket "$STUDY_JUDGE_SOCKET" > judge.log 2>&1 &
+          judge=$!
+          for i in $(seq 20); do test -S "$STUDY_JUDGE_SOCKET" && break; sleep 0.5; done
+          test -S "$STUDY_JUDGE_SOCKET" || { cat judge.log; exit 1; }
+          STUDY_DB_PATH="$RUNNER_TEMP/ai-e2e.db" ./server/target/release/study-server > server-ai.log 2>&1 &
+          srv=$!
+          trap 'kill $mock $srv $judge 2>/dev/null || true' EXIT
+          for i in $(seq 30); do curl -fsS -o /dev/null http://127.0.0.1:11555/api/tags && break; sleep 0.5; done
+          kill -0 $mock || { cat ollama-mock.log; exit 1; }
+          node tests/parity/wait-for-api.mjs || { cat server-ai.log; exit 1; }
+          kill -0 $srv || { cat server-ai.log; exit 1; }
+          # 방금 띄운 서버가 방금 띄운 가짜 모델을 보는지 (토큰 인증 포함).
+          curl -fsS -H "authorization: Bearer $token" http://127.0.0.1:8080/api/ai/status | grep -q '"available":true' || { cat server-ai.log; exit 1; }
+          curl -fsS -H "authorization: Bearer $token" http://127.0.0.1:8080/api/ai/status | grep -q '"judge":true' || { cat server-ai.log judge.log; exit 1; }
+          curl -fsS -H "authorization: Bearer $token" http://127.0.0.1:8080/api/ai/status | grep -q '"stt":true' || { cat server-ai.log; exit 1; }
+          # 한 워커: AI 동시 호출 상한(1 + 대기 1)에 걸리지 않게 데스크톱·모바일을 차례로.
+          rc=0
+          npx playwright test tests/e2e/ai-interviewer.spec.ts tests/e2e/ai-presentation.spec.ts --no-deps --workers=1 || rc=$?
+          # 테스트가 실패해도 본다: 비밀 경로·토큰은 서버·가짜 로그에 남지 않는다 (docs/API.md §8.4: <stt> 로만).
+          # grep 종료 코드: 0 찾음(누출), 1 없음(깨끗), 2 읽기 오류(실패로 본다). 누출되면 올리기 전에 가린다
+          # (이 실행에서만 만든 값이라 바깥에서 쓸 데는 없지만, 산출물에 남기지 않는다).
+          for v in "$stt_secret" "$token"; do
+            for f in server-ai.log ollama-mock.log; do
+              s=0; grep -qF -- "$v" "$f" || s=$?
+              if [ "$s" -eq 0 ]; then echo "a generated credential leaked into $f"; sed -i "s/$v/<leaked>/g" "$f"; rc=1
+              elif [ "$s" -ne 1 ]; then echo "cannot scan $f"; rc=1; fi
+            done
+          done
+          exit "$rc"
+        env:
+          CI: "1"
+          STUDY_API_URL: http://127.0.0.1:8080
+          STUDY_LLM_URL: http://127.0.0.1:11555
+          STUDY_STT_URL: http://127.0.0.1:11555
+          STUDY_AI_E2E: "1"
+          STUDY_CODING_E2E: "1"
+          STUDY_STT_E2E: "1"
+      - if: steps.srv.outputs.present == 'true'
         name: web fails closed when the API is down
         run: |
-          pkill -f target/release/study-server
+          # 앞 AI 단계의 trap 이 서버를 이미 껐을 수 있다 (pkill 은 못 찾으면 1).
+          pkill -f target/release/study-server || true
           npx next start -p 3200 -H 127.0.0.1 > web.log 2>&1 &
           for i in $(seq 30); do curl -fsS -o /dev/null http://127.0.0.1:3200/ && break; sleep 1; done
           home=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3200/)
@@ -104,5 +166,8 @@ jobs:
             playwright-report/
             test-results/
             server.log
+            server-ai.log
+            ollama-mock.log
+            judge.log
             web.log
           retention-days: 7
