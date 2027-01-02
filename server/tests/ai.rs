@@ -75,6 +75,8 @@ enum Reply {
     OffSchema,
     NotJson,
     CutOff,
+    /// Nothing at all, `done_reason: stop` (Sentinel #115 N-3).
+    Empty,
     Slow(u64),
 }
 
@@ -111,6 +113,7 @@ async fn chat_reply(reply: Reply) -> Response {
         }
         Reply::OffSchema => r#"{"q":1}"#,
         Reply::NotJson => "질문: 왜요?",
+        Reply::Empty => " \n",
     };
     let done_reason = if matches!(reply, Reply::CutOff) {
         "length"
@@ -219,7 +222,7 @@ async fn chat_sends_a_local_structured_request_and_validates_the_answer() {
     assert_eq!(body["format"], schema());
     assert_eq!(body["options"]["temperature"], 0);
     assert_eq!(body["options"]["num_ctx"], 16_384);
-    assert_eq!(body["options"]["num_predict"], 2048);
+    assert_eq!(body["options"]["num_predict"], 1700);
     assert!(body["options"]["seed"].is_u64());
     assert_eq!(body["messages"][0]["role"], "system");
     assert!(body["messages"][0].get("images").is_none());
@@ -239,13 +242,19 @@ async fn grading_thinks_and_gets_more_room() {
 
 #[tokio::test]
 async fn unusable_answers_score_nothing() {
-    for reply in [Reply::OffSchema, Reply::NotJson, Reply::CutOff] {
+    for reply in [
+        Reply::OffSchema,
+        Reply::NotJson,
+        Reply::CutOff,
+        Reply::Empty,
+    ] {
         let (addr, _) = fake_ollama(local_tags(), reply).await;
         let r = llm(addr, Timeouts::default())
             .chat(CallKind::Turn, &messages(), &schema())
             .await;
-        // A cut-off answer has its own error: the turn route falls back on it (no retry).
-        if matches!(reply, Reply::CutOff) {
+        // A cut-off or empty answer has its own error: the turn route falls back on it (no
+        // retry, the same input gives the same answer).
+        if matches!(reply, Reply::CutOff | Reply::Empty) {
             assert!(matches!(r, Err(AiError::CutOff)), "{r:?}");
         } else {
             assert!(matches!(r, Err(AiError::BadOutput(_))), "{r:?}");

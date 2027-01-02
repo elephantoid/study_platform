@@ -410,7 +410,7 @@ pub async fn answer(
                 tracing::warn!(
                     session = id,
                     card = %card.id,
-                    "turn cut off at num_predict; the code picks the next question"
+                    "turn cut off at num_predict or empty; the code picks the next question"
                 );
                 TurnJudgment::default()
             }

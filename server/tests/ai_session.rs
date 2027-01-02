@@ -219,6 +219,9 @@ enum Judge {
     /// Every turn and grade answer hits `num_predict` halfway (`done_reason: length`), like
     /// gemma4:12b on long system-design answers (io-sd-q01, io-sd-q05 after a card follow-up).
     CutOff,
+    /// Every turn answer is empty with `done_reason: stop` (Sentinel #115 N-3); grades are
+    /// honest.
+    EmptyTurn,
 }
 
 #[derive(Clone)]
@@ -365,6 +368,9 @@ async fn fake_chat(State(f): State<Fake>, Json(body): Json<Value>) -> axum::resp
     };
     let mut content = content.to_string();
     let mut done_reason = "stop";
+    if f.judge == Judge::EmptyTurn && body["think"] == false {
+        content = String::new();
+    }
     if f.judge == Judge::CutOff && !has_image {
         let half = content.chars().count() / 2;
         content = content.chars().take(half).collect();
@@ -756,6 +762,35 @@ async fn a_cut_off_turn_falls_back_to_code_questions() {
     assert_eq!(f.grades.load(Ordering::SeqCst), 1, "no retry");
     let (_, v) = app.get(&format!("/api/ai/sessions/{id}")).await;
     assert!(v["score"].is_null(), "{v}");
+}
+
+/// An empty turn answer that ended with `done_reason: stop` gets the same fallback as a cut-off
+/// one (Sentinel #115 N-3): no 502, no retry, the card's follow-ups in order.
+#[tokio::test]
+async fn an_empty_turn_falls_back_like_a_cut_off_one() {
+    let (addr, f) = fake(Judge::EmptyTurn).await;
+    let app = App::new(addr);
+    let id = app.start().await;
+    let mut targets = vec![];
+    for answer in [
+        "TTL 만료 와 쓰기 시 무효화 를 씁니다.",
+        "쓰기 경로에서 키를 지운다",
+        "원본으로 폴백하고 요청을 제한한다",
+    ] {
+        let (s, v) = app.answer(id, answer).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["next"]["fromModel"], false, "{v}");
+        targets.push(v["next"]["target"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(
+        targets,
+        ["followUp:sd1-f1", "followUp:sd1-f2", "followUp:sd1-f3"]
+    );
+    assert_eq!(
+        f.turns.load(Ordering::SeqCst),
+        3,
+        "one call per turn, no retry"
+    );
 }
 
 /// The turn schema bounds its arrays to what the code can use, so a model that repeats claims

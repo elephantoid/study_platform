@@ -51,10 +51,17 @@ impl CallKind {
     #[must_use]
     pub fn num_predict(self) -> u32 {
         match self {
-            // Measured on the longest system-design cards (gemma4:12b, schema with `maxItems`):
-            // up to ~1.5k tokens after a card follow-up answer, so 1024 cut them off. At
-            // ~40 tokens/s, 2048 still ends inside the one-minute turn timeout.
-            Self::Turn => 2048,
+            // Worst case must end inside the turn call deadline, or a long answer ends in 504
+            // before the cut-off fallback: prompt processing + num_predict / slowest rate.
+            // The deadline is `CallKind::Turn.timeout()`, 60 s, in every deployment (no env
+            // override). Production's 130 s is the web's whole-turn wait
+            // (`lib/interview/ai-api.ts`: up to 60 s queued for the permit + 60 s call + slack);
+            // it does not give the call more time.
+            // Measured (gemma4:12b, schema with `maxItems`, Sentinel #115): prompts up to
+            // 7,950 tokens take 6.0 s, generation runs 34.3-40 tokens/s, turn outputs reach
+            // 1,410 tokens. 6.0 s + 1,700 / 34.3 ≈ 55.6 s (2048 gave ≈ 65.7 s). A longer
+            // answer is cut and falls back to code questions (`AiError::CutOff`).
+            Self::Turn => 1700,
             // Thinking tokens count against `num_predict`, so the thinking kinds get more room.
             Self::Grade | Self::Read => 4096,
         }
@@ -398,7 +405,7 @@ impl Llm {
     /// # Errors
     ///
     /// [`AiError::Busy`], [`AiError::Timeout`], [`AiError::Unavailable`],
-    /// [`AiError::CutOff`] when the answer hit `num_predict`, or [`AiError::BadOutput`] when
+    /// [`AiError::CutOff`] when the answer hit `num_predict` or is empty, or [`AiError::BadOutput`] when
     /// it is not JSON or off-schema.
     pub async fn chat(
         &self,
@@ -458,7 +465,9 @@ impl Llm {
                 "answer not finished (done: false)".into(),
             ));
         }
-        if out.done_reason.as_deref() == Some("length") {
+        // An empty answer that ended normally is no JSON either, and the same input gives it
+        // again: it gets the cut-off fallback, not a retry (Sentinel #115 N-3).
+        if out.done_reason.as_deref() == Some("length") || out.message.content.trim().is_empty() {
             return Err(AiError::CutOff);
         }
         let value: Value = serde_json::from_str(out.message.content.trim())
@@ -644,7 +653,7 @@ mod tests {
         assert!(CallKind::Grade.think() && CallKind::Read.think());
         assert_eq!(CallKind::Turn.timeout(), Duration::from_mins(1));
         assert_eq!(CallKind::Grade.timeout(), Duration::from_mins(3));
-        assert_eq!(CallKind::Turn.num_predict(), 2048);
+        assert_eq!(CallKind::Turn.num_predict(), 1700);
         assert_eq!(CallKind::Grade.num_predict(), 4096);
     }
 }
